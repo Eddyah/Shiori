@@ -8,6 +8,7 @@
   font: 16px/1.5 -apple-system, 'Hiragino Sans', system-ui, sans-serif;
 }
 * { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
 button, select, input { font: inherit; color: inherit; }
 
@@ -37,7 +38,7 @@ button, select, input { font: inherit; color: inherit; }
 #status span { background: rgba(0, 0, 0, 0.6); padding: 4px 10px; border-radius: 8px; }
 
 #bar {
-  position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; justify-content: center;
+  position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; justify-content: center;
   padding: 12px 12px max(16px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0, 0, 0, 0.7));
 }
 #bar button, #bar .btn {
@@ -47,7 +48,7 @@ button, select, input { font: inherit; color: inherit; }
 #bar button.on { background: var(--accent); border-color: var(--accent); }
 
 #panel {
-  position: absolute; left: 0; right: 0; bottom: 0; max-height: 72%; overflow: auto;
+  position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; max-height: 72%; overflow: auto;
   background: var(--panel); padding: 16px 16px calc(84px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0;
 }
 #panel h2 { font-size: 15px; margin: 14px 0 6px; color: var(--mute); }
