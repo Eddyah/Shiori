@@ -46,6 +46,9 @@ Google Lens. Construite à partir de zéro.
 - **Kanji couverts** : tous ceux de KANJIDIC2, pas seulement ceux du JLPT.
 - **Premier jalon** : un prototype de mesure (caméra, OCR, furigana) pour
   mesurer la vitesse sur l'iPhone de test, avant de construire le reste.
+- **Hébergement** : repo public et GitHub Pages (gratuit). Un hébergement
+  HTTPS est obligatoire : Safari n'ouvre la caméra que sur une page sécurisée.
+  GitHub Pages ne permet pas d'en-têtes HTTP personnalisés (COOP/COEP).
 - **Téléphone de test** : iPhone 16 Pro Max, iOS 27.3 (WebGPU disponible).
 
 ### Recommandations, à valider avant de coder
@@ -61,7 +64,6 @@ https://claude.ai/artifact/Jmm863hcitvJDkAHX8nrVM
 - Prononciation : voix japonaise d'iOS (Web Speech API).
 - Révisions : FSRS (ts-fsrs).
 - Stockage : IndexedDB, stockage persistant demandé, export et import.
-- Hébergement : Cloudflare Pages (repo privé) ou GitHub Pages (repo public).
 
 ### Pas encore décidé
 
@@ -69,9 +71,6 @@ Ne l'invente pas et ne le suppose pas : demande avant de trancher.
 
 - Framework de l'interface (Svelte, Preact ou aucun). Le langage sera
   TypeScript dans tous les cas.
-- Hébergement (Cloudflare Pages ou repo public sur GitHub Pages). Un
-  hébergement HTTPS est obligatoire : Safari n'ouvre la caméra que sur une
-  page sécurisée.
 
 Mets à jour cette section quand une décision est prise.
 
