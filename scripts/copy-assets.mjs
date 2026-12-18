@@ -34,6 +34,32 @@ const files = [
   'recognition/PP-OCRv5_mobile_rec_infer.onnx',
   'recognition/ppocrv5_dict.txt',
 ]
+// Les fichiers .ort ci-dessus sont optimisés pour le processeur et ne marchent pas
+// avec WebGPU. On cherche dans la liste du repo de modèles leurs versions .onnx.
+const onnx = {}
+try {
+  const res = await fetch('https://huggingface.co/api/models/snowfluke/ppu-paddle-ocr-models/tree/main?recursive=true', {
+    signal: AbortSignal.timeout(30000),
+  })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const tree = (await res.json()).map((e) => e.path)
+  console.log('Modèles de détection et de reconnaissance disponibles :')
+  for (const p of tree.filter((p) => /^(detection|recognition)\//.test(p))) console.log('  ' + p)
+  for (const size of ['tiny', 'small']) {
+    const find = (kind) =>
+      tree.find((p) => p.startsWith(`${kind}/`) && !p.includes('/ort/') && new RegExp(`PP-OCRv6_${size}_${kind.slice(0, 3)}[^/]*\\.onnx$`, 'i').test(p) && !/int8|quant/i.test(p))
+    const det = find('detection')
+    const rec = find('recognition')
+    if (det && rec) {
+      onnx[`v6-${size}`] = { detection: det, recognition: rec }
+      files.push(det, rec)
+    }
+  }
+} catch (e) {
+  console.warn(`Liste des modèles indisponible : ${e.message}`)
+}
+console.log('Versions .onnx retenues pour WebGPU :', JSON.stringify(onnx))
+
 const exists = (p) => access(p).then(() => true, () => false)
 const ok = []
 for (const f of files) {
@@ -50,5 +76,5 @@ for (const f of files) {
   }
 }
 await mkdir(path.join(pub, 'models'), { recursive: true })
-await writeFile(path.join(pub, 'models', 'manifest.json'), JSON.stringify({ files: ok }, null, 2))
+await writeFile(path.join(pub, 'models', 'manifest.json'), JSON.stringify({ files: ok, onnx }, null, 2))
 console.log(`Fichiers copiés. Modèles servis localement : ${ok.length}/${files.length}`)

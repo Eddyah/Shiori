@@ -24,15 +24,25 @@ let canvas: OffscreenCanvas | null = null
 const post = (msg: OcrResponse) => self.postMessage(msg)
 
 // Utilise les modèles servis par l'app quand ils existent, sinon ceux de Hugging Face.
-async function modelUrls(model: ModelId) {
-  const preset = PRESETS[model]
+// Avec WebGPU, on prend la version .onnx du modèle quand l'app la sert :
+// les fichiers .ort sont optimisés pour le processeur et WebGPU les refuse.
+type Manifest = { files?: string[]; onnx?: Partial<Record<ModelId, { detection: string; recognition: string }>> }
+
+async function modelUrls(model: ModelId, webgpu: boolean) {
   const base = new URL('models/', appBase).href
-  let local: string[] = []
+  let manifest: Manifest = {}
   try {
     const res = await fetch(base + 'manifest.json')
-    if (res.ok) local = (await res.json()).files ?? []
+    if (res.ok) manifest = await res.json()
   } catch {
     // pas de manifeste : tout vient de Hugging Face
+  }
+  const local = manifest.files ?? []
+  const preset = { ...PRESETS[model] }
+  const alt = webgpu ? manifest.onnx?.[model] : undefined
+  if (alt && local.includes(alt.detection) && local.includes(alt.recognition)) {
+    preset.detection = `${MODEL_BASE_URL}/${alt.detection}`
+    preset.recognition = `${MODEL_BASE_URL}/${alt.recognition}`
   }
   const pick = (url: string) => {
     const rel = url.slice(MODEL_BASE_URL.length + 1)
@@ -50,9 +60,9 @@ async function modelUrls(model: ModelId) {
 async function init(model: ModelId, backend: 'auto' | 'wasm') {
   const t0 = performance.now()
   const webgpuAvailable = await isWebGpuAvailable()
-  const { urls, isLocal } = await modelUrls(model)
-  let fallback: string | null = null
   const providers = backend === 'wasm' || !webgpuAvailable ? ['wasm'] : ['webgpu', 'wasm']
+  const { urls, isLocal } = await modelUrls(model, providers[0] === 'webgpu')
+  let fallback: string | null = null
   service = new PaddleOcrService({
     model: urls,
     session: {
@@ -68,7 +78,7 @@ async function init(model: ModelId, backend: 'auto' | 'wasm') {
     type: 'ready',
     initMs: Math.round(performance.now() - t0),
     webgpuAvailable,
-    providers: fallback ? 'wasm (repli)' : providers.join(' + '),
+    providers: `${fallback ? 'wasm (repli)' : providers.join(' + ')} · modèles .${urls.detection.split('.').pop()}`,
     fallback,
     localModels: isLocal,
     crossOriginIsolated: self.crossOriginIsolated === true,
