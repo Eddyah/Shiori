@@ -1,8 +1,8 @@
 import { defineConfig } from 'vite'
 
-// Le site est servi par GitHub Pages sous https://eddyah.github.io/toumei/
+// Chemins relatifs : le site marche quelle que soit l'adresse (GitHub Pages ou local).
 export default defineConfig({
-  base: '/toumei/',
+  base: './',
   worker: { format: 'es' },
   build: { target: 'es2022' },
   optimizeDeps: { exclude: ['onnxruntime-web'] },

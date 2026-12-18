@@ -1,10 +1,11 @@
 // Worker de découpage en mots et de lectures, avec kuromoji.js (dictionnaire IPADIC).
 import { TokenizerBuilder } from '@patdx/kuromoji'
+import { appBase } from './base'
 import { kataToHira } from './kana'
 import type { LangRequest, LangResponse, Token } from './protocol'
 
 const post = (msg: LangResponse) => self.postMessage(msg)
-const dictBase = new URL(`${import.meta.env.BASE_URL}dict/`, self.location.origin).href
+const dictBase = new URL('dict/', appBase).href
 
 // Les fichiers du dictionnaire sont compressés en gzip. Selon le serveur, ils arrivent
 // déjà décompressés ou non : on regarde les deux premiers octets.

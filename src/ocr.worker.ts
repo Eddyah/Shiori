@@ -1,6 +1,7 @@
 // Worker de lecture du texte (OCR) avec PaddleOCR.
 // Il tourne à part pour que l'image de la caméra reste fluide.
 import { ort } from './ort-setup'
+import { appBase } from './base'
 import {
   MODEL_BASE_URL,
   PaddleOcrService,
@@ -25,7 +26,7 @@ const post = (msg: OcrResponse) => self.postMessage(msg)
 // Utilise les modèles servis par l'app quand ils existent, sinon ceux de Hugging Face.
 async function modelUrls(model: ModelId) {
   const preset = PRESETS[model]
-  const base = new URL(`${import.meta.env.BASE_URL}models/`, self.location.origin).href
+  const base = new URL('models/', appBase).href
   let local: string[] = []
   try {
     const res = await fetch(base + 'manifest.json')
