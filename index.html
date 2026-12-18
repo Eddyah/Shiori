@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#111111" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Toumei" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <title>Toumei, prototype de scan</title>
+  </head>
+  <body>
+    <main id="stage">
+      <video id="video" playsinline muted autoplay></video>
+      <canvas id="still" hidden></canvas>
+      <canvas id="overlay"></canvas>
+
+      <section id="intro">
+        <h1>Toumei</h1>
+        <p>Prototype de mesure : la caméra lit le texte japonais et ajoute les furigana.</p>
+        <p class="small">Tout se passe sur ce téléphone : aucune image ni aucun texte n'est envoyé. Au premier lancement, l'app télécharge les modèles (6 à 30 Mo selon le réglage).</p>
+        <button id="start" type="button">Démarrer la caméra</button>
+        <label class="link">ou choisir une photo<input id="photo-intro" type="file" accept="image/*" hidden /></label>
+        <p id="intro-error" class="error" hidden></p>
+      </section>
+
+      <div id="status" aria-live="polite"></div>
+
+      <nav id="bar" hidden>
+        <button id="freeze" type="button">Figer</button>
+        <label class="btn">Photo<input id="photo" type="file" accept="image/*" hidden /></label>
+        <button id="toggle-panel" type="button">Mesures</button>
+      </nav>
+
+      <section id="panel" hidden>
+        <div class="row">
+          <h2>Mesures</h2>
+          <button id="copy" type="button">Copier les mesures</button>
+        </div>
+        <table id="metrics"></table>
+        <h2>Réglages</h2>
+        <div class="settings">
+          <label>Modèle OCR
+            <select id="set-model">
+              <option value="v6-tiny">PP-OCRv6 tiny (6 Mo, rapide)</option>
+              <option value="v6-small">PP-OCRv6 small (30 Mo)</option>
+              <option value="v5-mobile">PP-OCRv5 mobile (japonais, vertical)</option>
+            </select>
+          </label>
+          <label>Résolution envoyée à l'OCR
+            <select id="set-res">
+              <option value="480">480 px</option>
+              <option value="640">640 px</option>
+              <option value="960">960 px</option>
+              <option value="1280">1280 px</option>
+            </select>
+          </label>
+          <label>Intervalle entre deux lectures
+            <select id="set-interval">
+              <option value="0">Aussi vite que possible</option>
+              <option value="500">0,5 s</option>
+              <option value="1000">1 s</option>
+              <option value="2000">2 s</option>
+            </select>
+          </label>
+          <label>Calcul
+            <select id="set-backend">
+              <option value="auto">WebGPU si possible</option>
+              <option value="wasm">WebAssembly seulement</option>
+            </select>
+          </label>
+          <label class="check"><input id="set-boxes" type="checkbox" /> Afficher les cadres de l'OCR</label>
+        </div>
+        <h2>Dernier texte lu</h2>
+        <p id="last-text" class="jp"></p>
+        <p class="small">Licences : PaddleOCR (Apache 2.0), ppu-paddle-ocr (MIT), ONNX Runtime (MIT), kuromoji.js (Apache 2.0), dictionnaire IPADIC.</p>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

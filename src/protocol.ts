@@ -1,0 +1,37 @@
+// Messages échangés entre la page et les deux workers.
+
+export type ModelId = 'v6-tiny' | 'v6-small' | 'v5-mobile'
+export type Backend = 'auto' | 'wasm'
+
+export type Box = { x: number; y: number; width: number; height: number }
+export type OcrItem = { text: string; box: Box; confidence: number }
+
+export type OcrRequest =
+  | { type: 'init'; model: ModelId; backend: Backend }
+  | { type: 'run'; id: number; bitmap: ImageBitmap }
+
+export type OcrResponse =
+  | {
+      type: 'ready'
+      initMs: number
+      webgpuAvailable: boolean
+      providers: string
+      fallback: string | null
+      localModels: boolean
+      crossOriginIsolated: boolean
+    }
+  | { type: 'result'; id: number; ms: number; items: OcrItem[] }
+  | { type: 'error'; id?: number; message: string }
+
+export type Token = {
+  surface: string
+  reading: string // en hiragana, vide si inconnue
+  start: number // position du premier caractère dans le texte de la ligne
+}
+
+export type LangRequest = { type: 'tokenize'; id: number; texts: string[] }
+
+export type LangResponse =
+  | { type: 'ready'; loadMs: number }
+  | { type: 'result'; id: number; ms: number; tokens: Token[][] }
+  | { type: 'error'; id?: number; message: string }

@@ -1,0 +1,103 @@
+// Worker de lecture du texte (OCR) avec PaddleOCR.
+// Il tourne à part pour que l'image de la caméra reste fluide.
+import { ort } from './ort-setup'
+import {
+  MODEL_BASE_URL,
+  PaddleOcrService,
+  V5_MOBILE_MODEL,
+  V6_SMALL_MODEL,
+  V6_TINY_MODEL,
+  isWebGpuAvailable,
+} from 'ppu-paddle-ocr/web'
+import type { ModelId, OcrItem, OcrRequest, OcrResponse } from './protocol'
+
+const PRESETS: Record<ModelId, { detection: string; recognition: string; charactersDictionary: string }> = {
+  'v6-tiny': V6_TINY_MODEL,
+  'v6-small': V6_SMALL_MODEL,
+  'v5-mobile': V5_MOBILE_MODEL,
+}
+
+let service: PaddleOcrService | null = null
+let canvas: OffscreenCanvas | null = null
+
+const post = (msg: OcrResponse) => self.postMessage(msg)
+
+// Utilise les modèles servis par l'app quand ils existent, sinon ceux de Hugging Face.
+async function modelUrls(model: ModelId) {
+  const preset = PRESETS[model]
+  const base = new URL(`${import.meta.env.BASE_URL}models/`, self.location.origin).href
+  let local: string[] = []
+  try {
+    const res = await fetch(base + 'manifest.json')
+    if (res.ok) local = (await res.json()).files ?? []
+  } catch {
+    // pas de manifeste : tout vient de Hugging Face
+  }
+  const pick = (url: string) => {
+    const rel = url.slice(MODEL_BASE_URL.length + 1)
+    return local.includes(rel) ? base + rel : url
+  }
+  const urls = {
+    detection: pick(preset.detection),
+    recognition: pick(preset.recognition),
+    charactersDictionary: pick(preset.charactersDictionary),
+  }
+  const isLocal = Object.values(urls).every((u) => u.startsWith(base))
+  return { urls, isLocal }
+}
+
+async function init(model: ModelId, backend: 'auto' | 'wasm') {
+  const t0 = performance.now()
+  const webgpuAvailable = await isWebGpuAvailable()
+  const { urls, isLocal } = await modelUrls(model)
+  let fallback: string | null = null
+  const providers = backend === 'wasm' || !webgpuAvailable ? ['wasm'] : ['webgpu', 'wasm']
+  service = new PaddleOcrService({
+    model: urls,
+    session: {
+      executionProviders: providers,
+      graphOptimizationLevel: 'all',
+      onSessionFallback: (e: unknown) => {
+        fallback = e instanceof Error ? e.message : String(e)
+      },
+    },
+  })
+  await service.initialize()
+  post({
+    type: 'ready',
+    initMs: Math.round(performance.now() - t0),
+    webgpuAvailable,
+    providers: fallback ? 'wasm (repli)' : providers.join(' + '),
+    fallback,
+    localModels: isLocal,
+    crossOriginIsolated: self.crossOriginIsolated === true,
+  })
+  void ort
+}
+
+async function run(id: number, bitmap: ImageBitmap) {
+  if (!service) throw new Error('OCR pas encore prêt')
+  if (!canvas || canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
+    canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+  }
+  const ctx = canvas.getContext('2d')!
+  ctx.drawImage(bitmap, 0, 0)
+  bitmap.close()
+  const t0 = performance.now()
+  const result = await service.recognize(canvas, { flatten: true })
+  const ms = Math.round(performance.now() - t0)
+  const items: OcrItem[] = result.results
+    .filter((r) => r.text.trim().length > 0)
+    .map((r) => ({ text: r.text, box: r.box, confidence: r.confidence }))
+  post({ type: 'result', id, ms, items })
+}
+
+self.onmessage = async (event: MessageEvent<OcrRequest>) => {
+  const msg = event.data
+  try {
+    if (msg.type === 'init') await init(msg.model, msg.backend)
+    else if (msg.type === 'run') await run(msg.id, msg.bitmap)
+  } catch (e) {
+    post({ type: 'error', id: msg.type === 'run' ? msg.id : undefined, message: e instanceof Error ? e.message : String(e) })
+  }
+}

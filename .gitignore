@@ -1,0 +1,7 @@
+node_modules/
+dist/
+public/dict/
+public/ort/
+public/models/
+*.log
+.DS_Store
