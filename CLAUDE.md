@@ -27,6 +27,29 @@ Google Lens. Construite à partir de zéro.
 - Dictionnaire perso, révisions en répétition espacée façon Anki.
 - Historique des scans sur le téléphone, avec export et import.
 
+### Ergonomie de la première version (choisie le 2026-12-18)
+
+- Figer automatiquement quand le téléphone reste stable une demi-seconde.
+- Toucher n'importe où sur l'écran pour figer, en plus du bouton.
+- Zoom au pincement sur l'image figée, pour les petits textes.
+- Mode manga ou livre détecté automatiquement (texte vertical ou horizontal).
+- Retour haptique léger quand une lecture est terminée. Safari sur iPhone ne
+  gère pas l'API Vibration : passer par une astuce (interrupteur
+  `<input type="checkbox" switch>`), à vérifier.
+- Ajouter un mot au dictionnaire d'un seul geste (appui long).
+- Premier lancement guidé en trois écrans : viser, figer, toucher un mot.
+- Réglages techniques (résolution, modèle) rangés dans un menu avancé.
+- Pas de lampe torche (écartée).
+
+### Déjà en place dans le prototype
+
+- OCR sur WebGPU (modèles `.onnx` ; les `.ort` ne marchent qu'en
+  WebAssembly) : environ 0,27 s par lecture sur l'iPhone de test.
+- Manga : furigana à droite des colonnes, dans l'espace libre ; toucher une
+  bulle ouvre son texte à l'horizontale avec les furigana.
+- Les furigana suivent le texte quand la caméra bouge (suivi du mouvement
+  entre deux lectures, `src/track.ts`).
+
 ### Décisions prises
 
 - **Plateforme** : web app (PWA) pour iPhone, ouverte dans Safari et ajoutée à
