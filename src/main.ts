@@ -1,5 +1,6 @@
 import './style.css'
 import { hasKanji, splitFurigana } from './kana'
+import { grabThumb, estimateShift, halfThumb, THUMB_W, type Thumb } from './track'
 import type { Backend, LangResponse, ModelId, OcrItem, OcrResponse, Token } from './protocol'
 
 // ---------- Éléments ----------
@@ -298,14 +299,20 @@ function drawStill() {
 }
 
 // ---------- Dessin des furigana ----------
-type Scene = { src: Source; ratio: number; items: OcrItem[]; tokens: Token[][] }
+// ref : vignette de l'image lue, pour suivre ensuite le mouvement de la caméra.
+type Scene = { src: Source; ratio: number; items: OcrItem[]; tokens: Token[][]; ref?: Thumb; refHalf?: Thumb }
 let scene: Scene | null = null
+// Décalage (en points d'écran) entre l'image lue et l'image affichée maintenant.
+let offset = { x: 0, y: 0 }
+let trackingLost = false
 
 // Zones de texte à l'écran et regroupement en bulles.
 type Rect = { x: number; y: number; w: number; h: number }
 type Placed = { i: number; r: Rect; n: number; orient: 'v' | 'h' | '?' }
 type Bubble = { r: Rect; members: Placed[]; vertical: boolean }
 let bubbles: Bubble[] = []
+let placed: Placed[] = []
+let layoutKey: { scene: Scene; w: number; h: number } | null = null
 let selectedPoint: { x: number; y: number } | null = null
 
 function placeItems(sc: Scene): Placed[] {
@@ -395,12 +402,24 @@ function bubbleAt(x: number, y: number) {
 
 function draw() {
   const ctx = sizeCanvas(overlay)
-  ctx.clearRect(0, 0, overlay.clientWidth, overlay.clientHeight)
-  bubbles = []
-  if (!scene) return
+  const W = overlay.clientWidth
+  const H = overlay.clientHeight
+  ctx.clearRect(0, 0, W, H)
+  if (!scene) {
+    bubbles = []
+    placed = []
+    return
+  }
   const sc = scene
-  const placed = placeItems(sc).filter((p) => p.n > 0)
-  bubbles = groupBubbles(placed)
+  // La mise en page ne change qu'avec une nouvelle lecture ; ensuite on la décale.
+  if (!layoutKey || layoutKey.scene !== sc || layoutKey.w !== W || layoutKey.h !== H) {
+    placed = placeItems(sc).filter((p) => p.n > 0)
+    bubbles = groupBubbles(placed)
+    layoutKey = { scene: sc, w: W, h: H }
+  }
+  // Mouvement trop grand pour être suivi : on n'affiche rien jusqu'à la lecture suivante.
+  if (trackingLost) return
+  ctx.translate(offset.x, offset.y)
 
   // Bulle ouverte dans le panneau : on l'entoure.
   const sel = selectedPoint && !sheet.hidden ? bubbleAt(selectedPoint.x, selectedPoint.y) : null
@@ -508,6 +527,35 @@ function closeSheet() {
   draw()
 }
 
+// ---------- Suivi du mouvement ----------
+// À chaque image de la caméra, on mesure de combien le texte a bougé depuis
+// l'image lue, et on décale les furigana d'autant.
+function trackStep(fresh = false) {
+  const sc = scene
+  if (!sc?.ref || video.readyState < 2) return
+  const cur = grabThumb(video, sc.src.w, sc.src.h)
+  const d = estimateShift(sc.ref, cur, sc.refHalf)
+  trackingLost = d.lost
+  const m = mapper(sc.src)
+  const k = (sc.src.w / THUMB_W) * m.scale // pixels de vignette vers points d'écran
+  const next = { x: d.dx * k, y: d.dy * k }
+  // Léger lissage pour éviter les petits sauts.
+  const a = fresh ? 1 : 0.6
+  offset = { x: offset.x + (next.x - offset.x) * a, y: offset.y + (next.y - offset.y) * a }
+}
+
+type VideoWithFrameCallback = HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
+function onVideoFrame() {
+  if (mode === 'live' && scene?.ref) {
+    trackStep()
+    draw()
+  }
+  const v = video as VideoWithFrameCallback
+  if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(onVideoFrame)
+  else requestAnimationFrame(onVideoFrame)
+}
+onVideoFrame()
+
 // ---------- Boucle de lecture ----------
 let busy = false
 let running = false
@@ -521,6 +569,8 @@ async function processOnce(maxSide: number) {
     const s = Math.min(1, maxSide / Math.max(src.w, src.h))
     const w = Math.round(src.w * s)
     const h = Math.round(src.h * s)
+    // Vignette de la même image, prise juste avant, pour suivre le mouvement ensuite.
+    const ref = mode === 'live' ? grabThumb(src.el, src.w, src.h) : undefined
     const bitmap = await createImageBitmap(src.el as ImageBitmapSource, { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' })
     const capture = performance.now() - t0
     await ocrReady
@@ -528,7 +578,10 @@ async function processOnce(maxSide: number) {
     await langReady
     const lang = await runLang(ocr.items.map((it) => it.text))
     if (mode === 'live' || src.el === currentSource()?.el) {
-      scene = { src, ratio: src.w / w, items: ocr.items, tokens: lang.tokens }
+      scene = { src, ratio: src.w / w, items: ocr.items, tokens: lang.tokens, ref, refHalf: ref && halfThumb(ref) }
+      offset = { x: 0, y: 0 }
+      trackingLost = false
+      if (ref && mode === 'live') trackStep(true)
       draw()
     }
     const total = performance.now() - t0
@@ -702,8 +755,8 @@ $('stage').addEventListener('click', (e) => {
   const rect = overlay.getBoundingClientRect()
   const x = e.clientX - rect.left
   const y = e.clientY - rect.top
-  const b = bubbleAt(x, y)
-  if (b) void openSheet(b, x, y)
+  const b = trackingLost ? null : bubbleAt(x - offset.x, y - offset.y)
+  if (b) void openSheet(b, x - offset.x, y - offset.y)
   else closeSheet()
 })
 $('sheet-close').addEventListener('click', closeSheet)
