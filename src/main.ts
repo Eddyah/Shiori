@@ -41,6 +41,32 @@ sel.interval.value = String(settings.interval)
 sel.backend.value = settings.backend
 sel.boxes.checked = settings.boxes
 
+// ---------- Mise à jour ----------
+// GitHub Pages laisse le navigateur garder la page 10 minutes en cache : l'app
+// pourrait tourner sur une ancienne version. On compare avec version.json et,
+// si une autre version est en ligne, on recharge une fois avec une adresse neuve.
+async function checkForUpdate() {
+  if (import.meta.env.DEV) return
+  try {
+    const res = await fetch('./version.json', { cache: 'no-store' })
+    if (!res.ok) return
+    const { version } = (await res.json()) as { version: string }
+    if (version === __APP_VERSION__) return
+    const key = 'shiori-reloaded-for'
+    if (sessionStorage.getItem(key) === version) return
+    sessionStorage.setItem(key, version)
+    const url = new URL(location.href)
+    url.searchParams.set('v', version.slice(0, 7))
+    location.replace(url.href)
+  } catch {
+    // hors ligne : on garde la version actuelle
+  }
+}
+void checkForUpdate()
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') void checkForUpdate()
+})
+
 // ---------- Mesures ----------
 type Run = { key: string; capture: number; ocr: number; lang: number; total: number; chars: number; items: number }
 const runs: Run[] = []
@@ -86,6 +112,7 @@ function renderMetrics() {
   const last = cur[cur.length - 1]
   const ms = (n: number) => `${n} ms`
   const rows: [string, string][] = [
+    ['Version de l\u2019app', __APP_VERSION__],
     ['Réglage en cours', settingsKey()],
     ['Lectures mesurées', String(cur.length)],
     ['OCR, médiane (90 % sous)', cur.length ? `${ms(median(cur.map((r) => r.ocr)))} (${ms(p90(cur.map((r) => r.ocr)))})` : '—'],
@@ -123,6 +150,7 @@ function report() {
   for (const r of runs) groups.set(r.key, [...(groups.get(r.key) ?? []), r])
   const lines = [
     'Shiori, mesures du prototype',
+    `Version : ${__APP_VERSION__}`,
     `Date : ${new Date().toLocaleString('fr-FR')}`,
     `Appareil : ${navigator.userAgent}`,
     `Écran : ${screen.width}×${screen.height} @${devicePixelRatio}x`,

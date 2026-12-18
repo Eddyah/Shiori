@@ -32,7 +32,7 @@ async function modelUrls(model: ModelId, webgpu: boolean) {
   const base = new URL('models/', appBase).href
   let manifest: Manifest = {}
   try {
-    const res = await fetch(base + 'manifest.json')
+    const res = await fetch(base + 'manifest.json', { cache: 'no-store' })
     if (res.ok) manifest = await res.json()
   } catch {
     // pas de manifeste : tout vient de Hugging Face
