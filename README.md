@@ -4,7 +4,7 @@ Lire le japonais avec la caméra du téléphone : l'app ajoute les furigana
 au-dessus des kanji. Web app pour iPhone, tout tourne sur le téléphone.
 
 État actuel : prototype de mesure (caméra, OCR, furigana), en ligne sur
-https://eddyah.github.io/toumei/
+https://eddyah.github.io/Toumei/
 
 ## Lancer en local
 

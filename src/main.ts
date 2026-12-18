@@ -21,7 +21,7 @@ const sel = {
 
 // ---------- Réglages, gardés sur le téléphone ----------
 type Settings = { model: ModelId; res: number; interval: number; backend: Backend; boxes: boolean }
-const DEFAULTS: Settings = { model: 'v6-tiny', res: 960, interval: 1000, backend: 'auto', boxes: false }
+const DEFAULTS: Settings = { model: 'v6-small', res: 960, interval: 1000, backend: 'auto', boxes: false }
 let settings: Settings = { ...DEFAULTS }
 try {
   settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('toumei-proto') ?? '{}') }
@@ -293,7 +293,7 @@ function draw() {
     }
     const cell = vertical ? bh / n : bw / n // taille d'un caractère à l'écran
     const thick = vertical ? bw : bh
-    const size = Math.max(9, Math.min(26, Math.min(cell, thick) * 0.48))
+    const size = Math.max(10, Math.min(26, Math.min(cell, thick) * 0.55))
     ctx.font = `600 ${size}px "Hiragino Sans", system-ui, sans-serif`
     ctx.lineJoin = 'round'
     ctx.lineWidth = Math.max(2.5, size * 0.28)

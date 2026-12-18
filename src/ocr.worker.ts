@@ -85,7 +85,7 @@ async function run(id: number, bitmap: ImageBitmap) {
   ctx.drawImage(bitmap, 0, 0)
   bitmap.close()
   const t0 = performance.now()
-  const result = await service.recognize(canvas, { flatten: true })
+  const result = await service.recognize(canvas, { flatten: true, noCache: true })
   const ms = Math.round(performance.now() - t0)
   const items: OcrItem[] = result.results
     .filter((r) => r.text.trim().length > 0)
