@@ -44,6 +44,8 @@ Google Lens. Construite à partir de zéro.
 - **Traduction** : vers l'anglais, modèle opus-mt-ja-en (Apache 2.0) avec
   transformers.js, téléchargé à la demande.
 - **Kanji couverts** : tous ceux de KANJIDIC2, pas seulement ceux du JLPT.
+- **Premier jalon** : un prototype de mesure (caméra, OCR, furigana) pour
+  mesurer la vitesse sur l'iPhone de test, avant de construire le reste.
 - **Téléphone de test** : iPhone 16 Pro Max, iOS 27.3 (WebGPU disponible).
 
 ### Recommandations, à valider avant de coder
@@ -70,7 +72,6 @@ Ne l'invente pas et ne le suppose pas : demande avant de trancher.
 - Hébergement (Cloudflare Pages ou repo public sur GitHub Pages). Un
   hébergement HTTPS est obligatoire : Safari n'ouvre la caméra que sur une
   page sécurisée.
-- Premier jalon (prototype de mesure de l'OCR ou première version complète).
 
 Mets à jour cette section quand une décision est prise.
 
