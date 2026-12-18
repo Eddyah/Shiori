@@ -41,6 +41,10 @@ Google Lens. Construite à partir de zéro.
   CC BY-SA 4.0). Les gloses françaises de JMdict ne sont pas sous licence
   libre : ne pas les embarquer sans l'accord de leurs auteurs.
 - **Entrée** : caméra en direct, plus un mode photo.
+- **Traduction** : vers l'anglais, modèle opus-mt-ja-en (Apache 2.0) avec
+  transformers.js, téléchargé à la demande.
+- **Kanji couverts** : tous ceux de KANJIDIC2, pas seulement ceux du JLPT.
+- **Téléphone de test** : iPhone 16 Pro Max, iOS 27.3 (WebGPU disponible).
 
 ### Recommandations, à valider avant de coder
 
@@ -52,7 +56,6 @@ https://claude.ai/artifact/Jmm863hcitvJDkAHX8nrVM
   secours, dans un Web Worker. WebGPU si disponible (iOS 26), sinon WebAssembly.
 - Découpage en mots et lectures : kuromoji.js (IPADIC), derrière une
   interface pour pouvoir passer à Lindera ou UniDic.
-- Traduction : modèle opus-mt avec transformers.js, téléchargé à la demande.
 - Prononciation : voix japonaise d'iOS (Web Speech API).
 - Révisions : FSRS (ts-fsrs).
 - Stockage : IndexedDB, stockage persistant demandé, export et import.
@@ -62,10 +65,11 @@ https://claude.ai/artifact/Jmm863hcitvJDkAHX8nrVM
 
 Ne l'invente pas et ne le suppose pas : demande avant de trancher.
 
-- Framework de l'interface (Svelte, Preact ou aucun).
-- Hébergement (Cloudflare Pages ou repo public sur GitHub Pages).
-- Langue de la traduction (anglais, français ou les deux).
-- Kanji couverts (les 2 211 du JLPT ou tout KANJIDIC2).
+- Framework de l'interface (Svelte, Preact ou aucun). Le langage sera
+  TypeScript dans tous les cas.
+- Hébergement (Cloudflare Pages ou repo public sur GitHub Pages). Un
+  hébergement HTTPS est obligatoire : Safari n'ouvre la caméra que sur une
+  page sécurisée.
 - Premier jalon (prototype de mesure de l'OCR ou première version complète).
 
 Mets à jour cette section quand une décision est prise.
