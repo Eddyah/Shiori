@@ -10,6 +10,8 @@ const overlay = $<HTMLCanvasElement>('overlay')
 const statusEl = $('status')
 const panel = $('panel')
 const bar = $('bar')
+const sheet = $('sheet')
+const sheetText = $('sheet-text')
 const freezeBtn = $<HTMLButtonElement>('freeze')
 const sel = {
   model: $<HTMLSelectElement>('set-model'),
@@ -299,64 +301,211 @@ function drawStill() {
 type Scene = { src: Source; ratio: number; items: OcrItem[]; tokens: Token[][] }
 let scene: Scene | null = null
 
+// Zones de texte à l'écran et regroupement en bulles.
+type Rect = { x: number; y: number; w: number; h: number }
+type Placed = { i: number; r: Rect; n: number; orient: 'v' | 'h' | '?' }
+type Bubble = { r: Rect; members: Placed[]; vertical: boolean }
+let bubbles: Bubble[] = []
+let selectedPoint: { x: number; y: number } | null = null
+
+function placeItems(sc: Scene): Placed[] {
+  const m = mapper(sc.src)
+  const k = sc.ratio // de l'image envoyée à l'OCR vers l'image source
+  return sc.items.map((item, i) => {
+    const r = {
+      x: m.x(item.box.x * k),
+      y: m.y(item.box.y * k),
+      w: item.box.width * k * m.scale,
+      h: item.box.height * k * m.scale,
+    }
+    const n = [...item.text].length
+    // Un seul caractère : impossible de savoir s'il est écrit en colonne ou en ligne.
+    const orient = n < 2 ? '?' : r.h > r.w * 1.4 ? 'v' : 'h'
+    return { i, r, n, orient }
+  })
+}
+
+const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.min(a1, b1) - Math.max(a0, b0)
+
+// Deux zones vont dans la même bulle si elles sont voisines, de même sens et de taille proche.
+function sameBubble(a: Placed, b: Placed) {
+  if (a.orient !== '?' && b.orient !== '?' && a.orient !== b.orient) return false
+  // Deux caractères isolés : on suppose des colonnes, le cas le plus courant dans un manga.
+  const vertical = a.orient !== 'h' && b.orient !== 'h'
+  const A = a.r
+  const B = b.r
+  if (vertical) {
+    const wa = Math.min(A.w, A.h)
+    const wb = Math.min(B.w, B.h)
+    if (Math.max(wa, wb) > 1.8 * Math.min(wa, wb)) return false
+    const gap = Math.max(B.x - (A.x + A.w), A.x - (B.x + B.w))
+    return gap <= 0.9 * Math.max(wa, wb) && overlap(A.y, A.y + A.h, B.y, B.y + B.h) > 0
+  }
+  if (Math.max(A.h, B.h) > 1.8 * Math.min(A.h, B.h)) return false
+  const gap = Math.max(B.y - (A.y + A.h), A.y - (B.y + B.h))
+  return gap <= 0.9 * Math.max(A.h, B.h) && overlap(A.x, A.x + A.w, B.x, B.x + B.w) > 0
+}
+
+function groupBubbles(ps: Placed[]): Bubble[] {
+  const parent = ps.map((_, i) => i)
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])))
+  for (let a = 0; a < ps.length; a++)
+    for (let b = a + 1; b < ps.length; b++) if (sameBubble(ps[a], ps[b])) parent[find(a)] = find(b)
+  const groups = new Map<number, Placed[]>()
+  ps.forEach((p, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), p]))
+  return [...groups.values()].map((members) => {
+    const v = members.filter((p) => p.orient === 'v').length
+    const h = members.filter((p) => p.orient === 'h').length
+    const vertical = v > h || (v === h && members.every((p) => p.orient === '?'))
+    // Ordre de lecture : colonnes de droite à gauche, lignes de haut en bas.
+    members.sort((a, b) => (vertical ? b.r.x + b.r.w / 2 - (a.r.x + a.r.w / 2) : a.r.y - b.r.y))
+    const x0 = Math.min(...members.map((p) => p.r.x))
+    const y0 = Math.min(...members.map((p) => p.r.y))
+    const x1 = Math.max(...members.map((p) => p.r.x + p.r.w))
+    const y1 = Math.max(...members.map((p) => p.r.y + p.r.h))
+    return { r: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, members, vertical }
+  })
+}
+
+// Place libre à droite d'une colonne (ou au-dessus d'une ligne) avant la zone voisine.
+function freeSpace(p: Placed, ps: Placed[], vertical: boolean) {
+  let gap = Infinity
+  for (const q of ps) {
+    if (q === p) continue
+    if (vertical) {
+      if (q.r.x + q.r.w / 2 <= p.r.x + p.r.w) continue
+      if (overlap(p.r.y, p.r.y + p.r.h, q.r.y, q.r.y + q.r.h) <= 0) continue
+      gap = Math.min(gap, q.r.x - (p.r.x + p.r.w))
+    } else {
+      if (q.r.y + q.r.h / 2 >= p.r.y) continue
+      if (overlap(p.r.x, p.r.x + p.r.w, q.r.x, q.r.x + q.r.w) <= 0) continue
+      gap = Math.min(gap, p.r.y - (q.r.y + q.r.h))
+    }
+  }
+  return gap
+}
+
+function bubbleAt(x: number, y: number) {
+  const pad = 14
+  const hits = bubbles.filter(
+    (b) => x >= b.r.x - pad && x <= b.r.x + b.r.w + pad && y >= b.r.y - pad && y <= b.r.y + b.r.h + pad,
+  )
+  return hits.sort((a, b) => a.r.w * a.r.h - b.r.w * b.r.h)[0] ?? null
+}
+
 function draw() {
   const ctx = sizeCanvas(overlay)
   ctx.clearRect(0, 0, overlay.clientWidth, overlay.clientHeight)
+  bubbles = []
   if (!scene) return
-  const m = mapper(scene.src)
-  const k = scene.ratio // de l'image envoyée à l'OCR vers l'image source
-  scene.items.forEach((item, i) => {
-    const text = item.text
-    const n = [...text].length
-    if (!n) return
-    const bx = m.x(item.box.x * k)
-    const by = m.y(item.box.y * k)
-    const bw = item.box.width * k * m.scale
-    const bh = item.box.height * k * m.scale
-    const vertical = n > 1 && bh > bw * 1.4
-    if (settings.boxes) {
-      ctx.strokeStyle = 'rgba(232, 84, 58, 0.8)'
-      ctx.lineWidth = 1
-      ctx.strokeRect(bx, by, bw, bh)
-    }
-    const cell = vertical ? bh / n : bw / n // taille d'un caractère à l'écran
-    const thick = vertical ? bw : bh
-    const size = Math.max(10, Math.min(26, Math.min(cell, thick) * 0.55))
-    ctx.font = `600 ${size}px "Hiragino Sans", system-ui, sans-serif`
-    ctx.lineJoin = 'round'
-    ctx.lineWidth = Math.max(2.5, size * 0.28)
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)'
-    ctx.fillStyle = '#fff6c8'
-    for (const tk of scene!.tokens[i] ?? []) {
-      if (!hasKanji(tk.surface)) continue
-      for (const seg of splitFurigana(tk.surface, tk.reading)) {
-        if (!seg.ruby) continue
-        const from = tk.start + seg.start
-        const len = [...seg.text].length
-        if (vertical) {
-          const chars = [...seg.ruby]
-          const y0 = by + from * cell
-          const span = len * cell
-          const step = Math.min(size * 1.05, span / chars.length)
-          const top = y0 + (span - step * chars.length) / 2
-          const x = bx + bw + size * 0.15
-          ctx.textAlign = 'left'
-          ctx.textBaseline = 'top'
-          chars.forEach((c, j) => {
-            ctx.strokeText(c, x, top + j * step)
-            ctx.fillText(c, x, top + j * step)
-          })
-        } else {
-          const cx = bx + (from + len / 2) * cell
-          const maxW = Math.max(len * cell * 1.25, size * 1.2)
-          ctx.textAlign = 'center'
-          ctx.textBaseline = 'bottom'
-          ctx.strokeText(seg.ruby, cx, by - 1, maxW)
-          ctx.fillText(seg.ruby, cx, by - 1, maxW)
+  const sc = scene
+  const placed = placeItems(sc).filter((p) => p.n > 0)
+  bubbles = groupBubbles(placed)
+
+  // Bulle ouverte dans le panneau : on l'entoure.
+  const sel = selectedPoint && !sheet.hidden ? bubbleAt(selectedPoint.x, selectedPoint.y) : null
+  if (sel) {
+    ctx.strokeStyle = '#e8543a'
+    ctx.lineWidth = 2.5
+    ctx.beginPath()
+    ctx.roundRect(sel.r.x - 6, sel.r.y - 6, sel.r.w + 12, sel.r.h + 12, 8)
+    ctx.stroke()
+  }
+
+  for (const b of bubbles) {
+    for (const p of b.members) {
+      const { r, n } = p
+      const vertical = b.vertical && p.orient !== 'h'
+      if (settings.boxes) {
+        ctx.strokeStyle = 'rgba(232, 84, 58, 0.8)'
+        ctx.lineWidth = 1
+        ctx.strokeRect(r.x, r.y, r.w, r.h)
+      }
+      const cell = vertical ? r.h / n : r.w / n // taille d'un caractère à l'écran
+      const thick = vertical ? r.w : r.h
+      // Petits furigana, qui tiennent dans l'espace libre sans couvrir la colonne voisine.
+      const room = freeSpace(p, placed, vertical)
+      const size = Math.max(8, Math.min(18, Math.min(cell, thick) * 0.45, room * 0.85))
+      ctx.font = `600 ${size}px "Hiragino Sans", system-ui, sans-serif`
+      ctx.lineJoin = 'round'
+      ctx.lineWidth = Math.max(2, size * 0.24)
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'
+      ctx.fillStyle = '#fff6c8'
+      for (const tk of sc.tokens[p.i] ?? []) {
+        if (!hasKanji(tk.surface)) continue
+        for (const seg of splitFurigana(tk.surface, tk.reading)) {
+          if (!seg.ruby) continue
+          const from = tk.start + seg.start
+          const len = [...seg.text].length
+          if (vertical) {
+            const chars = [...seg.ruby]
+            const y0 = r.y + from * cell
+            const span = len * cell
+            const step = Math.min(size * 1.02, Math.max(span, chars.length * size * 0.8) / chars.length)
+            const top = y0 + (span - step * chars.length) / 2
+            const x = r.x + r.w + 1
+            ctx.textAlign = 'left'
+            ctx.textBaseline = 'top'
+            chars.forEach((c, j) => {
+              ctx.strokeText(c, x, top + j * step)
+              ctx.fillText(c, x, top + j * step)
+            })
+          } else {
+            const cx = r.x + (from + len / 2) * cell
+            const maxW = Math.max(len * cell * 1.25, size * 1.2)
+            ctx.textAlign = 'center'
+            ctx.textBaseline = 'bottom'
+            ctx.strokeText(seg.ruby, cx, r.y - 1, maxW)
+            ctx.fillText(seg.ruby, cx, r.y - 1, maxW)
+          }
         }
       }
     }
-  })
+  }
+}
+
+// ---------- Panneau de la bulle touchée ----------
+// Le texte de la bulle, remis à l'horizontale, en grand, avec les furigana.
+let sheetSeq = 0
+async function openSheet(b: Bubble, x: number, y: number) {
+  if (!scene) return
+  const sc = scene
+  const text = b.members.map((p) => sc.items[p.i].text).join('')
+  const mine = ++sheetSeq
+  selectedPoint = { x, y }
+  panel.hidden = true
+  sheet.hidden = false
+  sheetText.textContent = text
+  draw()
+  // On redécoupe le texte entier : un mot peut être coupé entre deux colonnes.
+  const { tokens } = await runLang([text])
+  if (mine !== sheetSeq) return
+  sheetText.textContent = ''
+  for (const tk of tokens[0] ?? []) {
+    if (!hasKanji(tk.surface)) {
+      sheetText.append(tk.surface)
+      continue
+    }
+    for (const seg of splitFurigana(tk.surface, tk.reading)) {
+      if (!seg.ruby) {
+        sheetText.append(seg.text)
+        continue
+      }
+      const ruby = document.createElement('ruby')
+      const rt = document.createElement('rt')
+      ruby.append(seg.text)
+      rt.textContent = seg.ruby
+      ruby.append(rt)
+      sheetText.append(ruby)
+    }
+  }
+}
+
+function closeSheet() {
+  sheetSeq++
+  sheet.hidden = true
+  selectedPoint = null
+  draw()
 }
 
 // ---------- Boucle de lecture ----------
@@ -508,6 +657,7 @@ for (const id of ['photo', 'photo-intro']) {
 
 $('toggle-panel').addEventListener('click', () => {
   panel.hidden = !panel.hidden
+  if (!panel.hidden) closeSheet()
   renderMetrics()
 })
 
@@ -540,6 +690,23 @@ function onSettingsChange() {
   renderMetrics()
 }
 Object.values(sel).forEach((el) => el.addEventListener('change', onSettingsChange))
+
+// Toucher une bulle ouvre son texte en bas ; toucher ailleurs le ferme.
+$('stage').addEventListener('click', (e) => {
+  const t = e.target as HTMLElement
+  if (t !== video && t !== still && t.id !== 'stage') return
+  if (!panel.hidden) {
+    panel.hidden = true
+    return
+  }
+  const rect = overlay.getBoundingClientRect()
+  const x = e.clientX - rect.left
+  const y = e.clientY - rect.top
+  const b = bubbleAt(x, y)
+  if (b) void openSheet(b, x, y)
+  else closeSheet()
+})
+$('sheet-close').addEventListener('click', closeSheet)
 
 addEventListener('resize', () => {
   drawStill()

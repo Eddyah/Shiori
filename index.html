@@ -20,7 +20,7 @@
 
       <section id="intro">
         <h1>Shiori <span lang="ja">栞</span></h1>
-        <p>Prototype de mesure : la caméra lit le texte japonais et ajoute les furigana.</p>
+        <p>Prototype de mesure : la caméra lit le texte japonais et ajoute les furigana. Touche une bulle pour lire son texte en grand.</p>
         <p class="small">Tout se passe sur ce téléphone : aucune image ni aucun texte n'est envoyé. Au premier lancement, l'app télécharge les modèles (6 à 30 Mo selon le réglage).</p>
         <button id="start" type="button">Démarrer la caméra</button>
         <label class="link">ou choisir une photo<input id="photo-intro" type="file" accept="image/*" hidden /></label>
@@ -34,6 +34,14 @@
         <label class="btn">Photo<input id="photo" type="file" accept="image/*" hidden /></label>
         <button id="toggle-panel" type="button">Mesures</button>
       </nav>
+
+      <section id="sheet" hidden>
+        <div class="row">
+          <h2>Texte de la bulle</h2>
+          <button id="sheet-close" type="button">Fermer</button>
+        </div>
+        <p id="sheet-text" lang="ja"></p>
+      </section>
 
       <section id="panel" hidden>
         <div class="row">
