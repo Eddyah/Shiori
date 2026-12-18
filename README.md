@@ -1,4 +1,6 @@
-# Toumei
+# Shiori (栞)
+
+Le repo s'appelle Toumei ; l'app s'appelle Shiori.
 
 Lire le japonais avec la caméra du téléphone : l'app ajoute les furigana
 au-dessus des kanji. Web app pour iPhone, tout tourne sur le téléphone.

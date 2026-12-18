@@ -122,7 +122,7 @@ function report() {
   const groups = new Map<string, Run[]>()
   for (const r of runs) groups.set(r.key, [...(groups.get(r.key) ?? []), r])
   const lines = [
-    'Toumei, mesures du prototype',
+    'Shiori, mesures du prototype',
     `Date : ${new Date().toLocaleString('fr-FR')}`,
     `Appareil : ${navigator.userAgent}`,
     `Écran : ${screen.width}×${screen.height} @${devicePixelRatio}x`,

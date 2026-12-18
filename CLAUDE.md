@@ -9,7 +9,8 @@ Ce fichier guide Claude quand il travaille dans ce repo.
 
 ## Le projet
 
-Toumei est une app pour lire le japonais : on scanne un texte avec la caméra
+L'app s'appelle **Shiori** (栞, « marque-page ») ; le repo garde le nom
+Toumei. C'est une app pour lire le japonais : on scanne un texte avec la caméra
 du téléphone et l'app ajoute les furigana au-dessus des kanji, un peu comme
 Google Lens. Construite à partir de zéro.
 
