@@ -41,14 +41,26 @@ Google Lens. Construite à partir de zéro.
 - Réglages techniques (résolution, modèle) rangés dans un menu avancé.
 - Pas de lampe torche (écartée).
 
-### Déjà en place dans le prototype
+### Prototype de mesure : résultats (iPhone de test, 2026-12-18)
 
-- OCR sur WebGPU (modèles `.onnx` ; les `.ort` ne marchent qu'en
-  WebAssembly) : environ 0,27 s par lecture sur l'iPhone de test.
-- Manga : furigana à droite des colonnes, dans l'espace libre ; toucher une
-  bulle ouvre son texte à l'horizontale avec les furigana.
+En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404).
+
+- OCR PP-OCRv6 small : environ 600 ms par lecture en WebAssembly (un seul
+  cœur), **270 ms avec WebGPU** (300 ms au total avec les furigana).
+  PP-OCRv6 tiny est plus rapide mais lit mal les kana.
+- WebGPU exige les modèles `.onnx` : les `.ort` (optimisés processeur)
+  échouent (`com.ms.internal.nhwc:Conv`). Le build télécharge les deux.
+- La détection de ppu-paddle-ocr réduisait l'image à 960 px : on fixe
+  `detection.maxSideLength` à 1920. Résolution conseillée 1280 px ; image
+  figée et photo lues à 1920 px.
+- GitHub Pages fait garder la page 10 minutes en cache : l'app affiche sa
+  version (commit) et se recharge quand `version.json` change.
+- Manga (choisi par l'utilisatrice) : furigana discrets à droite des
+  colonnes, dans l'espace libre ; toucher une bulle ouvre son texte à
+  l'horizontale, en grand, avec les furigana.
 - Les furigana suivent le texte quand la caméra bouge (suivi du mouvement
   entre deux lectures, `src/track.ts`).
+- Reste fragile : petits signes (す/ず, が/か), mots isolés.
 
 ### Décisions prises
 
@@ -74,6 +86,7 @@ Google Lens. Construite à partir de zéro.
   HTTPS est obligatoire : Safari n'ouvre la caméra que sur une page sécurisée.
   GitHub Pages ne permet pas d'en-têtes HTTP personnalisés (COOP/COEP).
 - **Téléphone de test** : iPhone 16 Pro Max, iOS 27.3 (WebGPU disponible).
+- **Push** : Claude peut pousser directement sur `main` dans ce repo.
 
 ### Recommandations, à valider avant de coder
 
@@ -95,8 +108,35 @@ Ne l'invente pas et ne le suppose pas : demande avant de trancher.
 
 - Framework de l'interface (Svelte, Preact ou aucun). Le langage sera
   TypeScript dans tous les cas.
+- Design visuel. Maquettes : https://claude.ai/artifact/TtuFhTEYnVHQsEDDqkYdVR
+  En lice : Washi, Aizome, Ruban, et le mélange « Washi × Ruban » demandé par
+  l'utilisatrice. Écartées : « Surligneur » et « Verre », à ne pas reproposer.
+  Le design doit gérer le texte vertical des mangas.
 
 Mets à jour cette section quand une décision est prise.
+
+### Cadre juridique
+
+Rapport (pas un avis d'avocat) : https://claude.ai/artifact/9afvQ6yEbvYuwtCM3jMify
+
+- Aucun scan ni aucune traduction stockés sur un serveur, pas de partage de
+  pages traduites, pas d'entraînement sur les scans.
+- Gloses françaises de JMdict et sens français de KANJIDIC2 : ne pas les
+  embarquer (garder seulement l'anglais à l'import).
+- Codes SKIP de KANJIDIC2 : licence séparée, ne pas les afficher.
+- Mettre à jour régulièrement les données EDRDG.
+- Si l'app passe un jour sur les stores : politique de confidentialité, accord
+  explicite avant tout envoi à un tiers.
+
+### Sécurité : points à corriger (revue du 2026-12-18)
+
+- `deploy.yml` : donner `pages: write` et `id-token: write` au seul job
+  deploy, pas au job build qui lance `npm ci`.
+- Modèles téléchargés depuis Hugging Face sans version figée : figer un
+  commit et vérifier une empreinte SHA-256.
+- Plus faibles : ajouter une CSP (balise meta) ; garder `ort-setup` importé
+  avant ppu-paddle-ocr (sinon repli vers jsdelivr) ; activer secret scanning,
+  push protection, Dependabot et la protection de `main`.
 
 ### Licences
 
