@@ -65,6 +65,9 @@ async function init(model: ModelId, backend: 'auto' | 'wasm') {
   let fallback: string | null = null
   service = new PaddleOcrService({
     model: urls,
+    // Par défaut, la détection réduit l'image à 960 px : les petits caractères d'une
+    // page entière disparaissent. On garde la taille envoyée (le réglage « Résolution »).
+    detection: { maxSideLength: 1920 },
     session: {
       executionProviders: providers,
       graphOptimizationLevel: 'all',

@@ -24,12 +24,21 @@ const sel = {
 
 // ---------- Réglages, gardés sur le téléphone ----------
 type Settings = { model: ModelId; res: number; interval: number; backend: Backend; boxes: boolean }
-const DEFAULTS: Settings = { model: 'v6-small', res: 960, interval: 1000, backend: 'auto', boxes: false }
+const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: 1000, backend: 'auto', boxes: false }
 let settings: Settings = { ...DEFAULTS }
 try {
   settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('toumei-proto') ?? '{}') }
 } catch {
   // réglages par défaut
+}
+// Avec WebGPU, 1280 px devient le réglage conseillé : on y passe une fois les anciens réglages.
+if (localStorage.getItem('shiori-res-1280') !== '1') {
+  if (settings.res < 1280) settings.res = 1280
+  try {
+    localStorage.setItem('shiori-res-1280', '1')
+  } catch {
+    // stockage indisponible
+  }
 }
 const saveSettings = () => {
   try {
@@ -650,7 +659,7 @@ async function openPhoto(file: File) {
   showApp()
   setStatus('Lecture de la photo…')
   while (busy) await new Promise((r) => setTimeout(r, 50))
-  await processOnce(Math.max(settings.res, 1600))
+  await processOnce(1920)
 }
 
 async function backToLive() {
@@ -693,7 +702,7 @@ freezeBtn.addEventListener('click', async () => {
     // Sur une image figée, on prend le temps de lire en meilleure résolution.
     while (busy) await new Promise((r) => setTimeout(r, 50))
     setStatus('Lecture de l\u2019image figée…')
-    await processOnce(Math.max(settings.res, 1280))
+    await processOnce(1920)
   } else {
     await backToLive()
   }
