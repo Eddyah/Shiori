@@ -20,7 +20,7 @@ export type OcrResponse =
       localModels: boolean
       crossOriginIsolated: boolean
     }
-  | { type: 'result'; id: number; ms: number; items: OcrItem[] }
+  | { type: 'result'; id: number; ms: number; items: OcrItem[]; detect?: string }
   | { type: 'error'; id?: number; message: string }
 
 export type Token = {

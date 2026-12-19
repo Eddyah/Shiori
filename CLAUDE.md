@@ -70,8 +70,18 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   (image figée, caméra coupée) après 90 s sans mouvement. Figer coupe aussi
   la caméra. Le suivi du mouvement ne traite qu'une image sur trois quand la
   caméra est immobile.
+- Mémoire (photo qui plantait, 2026-12-19) : le texte est repéré sur
+  1 million de pixels au plus (une photo de 1920 px d'un bloc demandait au
+  GPU trois fois plus et iOS fermait la page), mais les caractères sont lus
+  sur l'image entière. Détecter par morceaux a été essayé : moins bon (le
+  modèle colle les colonnes voisines). Le cache de tampons WebGPU d'ONNX
+  Runtime est plafonné à 2 tampons par taille à partir de 16 Mo (plugin
+  dans `vite.config.ts`). Si iOS ferme quand même la page pendant une
+  lecture de photo, les suivantes sont lues en 1280 px jusqu'à la version
+  suivante.
 - Mode photo : la caméra en direct est coupée avant d'ouvrir l'appareil
-  photo d'iOS (sinon écran noir) ; photo réduite à 1920 px. Ne pas relancer
+  photo d'iOS (sinon écran noir) ; photo réduite à 1920 px, sans
+  `img.decode()` (décodage pleine taille). Ne pas relancer
   le worker OCR à chaque photo (la mémoire WebGPU grimpe, la page plante).
   Si l'iPhone ferme la page pendant une photo, l'écran d'accueil le signale.
 - Mise au point : sur iPhone Pro, l'objectif principal ne fait pas le point

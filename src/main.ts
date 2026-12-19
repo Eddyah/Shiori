@@ -99,7 +99,7 @@ document.addEventListener('visibilitychange', () => {
 })
 
 // ---------- Mesures ----------
-type Run = { key: string; at: number; capture: number; ocr: number; lang: number; total: number; chars: number; items: number }
+type Run = { key: string; at: number; capture: number; ocr: number; lang: number; total: number; chars: number; items: number; size: string; detect: string }
 const runs: Run[] = []
 const env = {
   ocrInitMs: 0,
@@ -151,7 +151,7 @@ function renderMetrics() {
     ['Mots et lectures, médiane', cur.length ? ms(median(cur.map((r) => r.lang))) : '—'],
     ['Capture de l\u2019image, médiane', cur.length ? ms(median(cur.map((r) => r.capture))) : '—'],
     ['Total par lecture, médiane', cur.length ? ms(median(cur.map((r) => r.total))) : '—'],
-    ['Dernière lecture', last ? `${ms(last.total)}, ${last.items} zones, ${last.chars} caractères` : '—'],
+    ['Dernière lecture', last ? `${ms(last.total)}, ${last.items} zones, ${last.chars} caractères, image ${last.size}${last.detect && last.detect !== last.size ? `, texte repéré en ${last.detect}` : ''}` : '—'],
     ['Chargement de l\u2019OCR', env.ocrInitMs ? ms(env.ocrInitMs) : '…'],
     ['Chargement du dictionnaire', env.dictMs ? ms(env.dictMs) : '…'],
     ['Calcul utilisé', env.providers || '…'],
@@ -198,6 +198,8 @@ function report() {
       `${key} : ${rs.length} · ${median(rs.map((r) => r.ocr))} (${p90(rs.map((r) => r.ocr))}) · ${median(rs.map((r) => r.lang))} · ${median(rs.map((r) => r.capture))} · ${median(rs.map((r) => r.total))}`,
     )
   }
+  const last = runs[runs.length - 1]
+  if (last) lines.push(`Dernière lecture : ${last.total} ms, image ${last.size}${last.detect && last.detect !== last.size ? `, texte repéré en ${last.detect}` : ''}`)
   if (lastError) lines.push('', `Dernière erreur : ${lastError}`)
   lines.push('', 'Dernier texte lu :', lastText)
   return lines.filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n')
@@ -206,7 +208,7 @@ function report() {
 // ---------- Workers ----------
 // Résultat d'une lecture. `aborted` : le worker a été relancé ou a planté
 // pendant la lecture ; on garde alors les furigana déjà affichés.
-type OcrResult = { ms: number; items: OcrItem[]; aborted?: boolean }
+type OcrResult = { ms: number; items: OcrItem[]; detect?: string; aborted?: boolean }
 let ocrWorker: Worker
 let ocrReady: Promise<void>
 let ocrFailed: string | null = null // modèles impossibles à charger
@@ -254,7 +256,7 @@ function startOcrWorker() {
         resolve()
       } else if (m.type === 'result') {
         ocrErrorsInRow = 0
-        pendingOcr.get(m.id)?.({ ms: m.ms, items: m.items })
+        pendingOcr.get(m.id)?.({ ms: m.ms, items: m.items, detect: m.detect })
         pendingOcr.delete(m.id)
       } else if (m.type === 'error') {
         lastError = `OCR : ${m.message}`
@@ -870,6 +872,8 @@ async function processOnce(maxSide: number) {
       total: Math.round(total),
       chars: ocr.items.reduce((a, it) => a + [...it.text].length, 0),
       items: ocr.items.length,
+      size: `${w}×${h}`,
+      detect: ocr.detect ?? '',
     })
     if (runs.length > 500) runs.shift()
     renderMetrics()
@@ -1099,8 +1103,14 @@ async function decodePhoto(file: File): Promise<ImageBitmap> {
   const url = URL.createObjectURL(file)
   try {
     const img = new Image()
-    img.src = url
-    await img.decode()
+    // On attend seulement le chargement (taille connue), sans img.decode() :
+    // decode() prépare l'image en pleine taille (jusqu'à 200 Mo pour 48 Mpx),
+    // alors que Safari peut la décoder directement réduite au moment du dessin.
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve()
+      img.onerror = () => reject(new Error('format d\u2019image illisible'))
+      img.src = url
+    })
     const s = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight))
     const c = document.createElement('canvas')
     c.width = Math.round(img.naturalWidth * s)
@@ -1121,6 +1131,27 @@ async function decodePhoto(file: File): Promise<ImageBitmap> {
 // à ce moment-là, on l'explique à la réouverture.
 const PHOTO_KEY = 'shiori-photo'
 const PICKING_KEY = 'shiori-picking'
+// Étape en cours de la photo (ouverture ou lecture), pour le message.
+const STAGE_KEY = 'shiori-photo-stage'
+const stage = (s: 'ouverture' | 'lecture') => {
+  try {
+    sessionStorage.setItem(STAGE_KEY, s)
+  } catch {
+    // stockage indisponible
+  }
+}
+
+// Si l'iPhone a quand même fermé la page pendant une lecture, les photos et
+// images figées suivantes sont lues en 1280 px au lieu de 1920 (jusqu'à la
+// prochaine version de l'app).
+const SAFE_KEY = 'shiori-safe-still'
+let safeStill = false
+try {
+  safeStill = localStorage.getItem(SAFE_KEY) === __APP_VERSION__
+} catch {
+  // stockage indisponible
+}
+const stillSide = () => (safeStill ? 1280 : 1920)
 const note = (key: string, on: boolean) => {
   try {
     if (on) sessionStorage.setItem(key, String(Date.now()))
@@ -1146,6 +1177,7 @@ async function openPhoto(file: File) {
   freezeBtn.textContent = 'Caméra'
   freezeBtn.classList.add('on')
   note(PHOTO_KEY, true)
+  stage('ouverture')
   showApp()
   setStatus('Ouverture de la photo…')
   let bitmap: ImageBitmap
@@ -1165,9 +1197,10 @@ async function openPhoto(file: File) {
   still.hidden = false
   drawStill()
   setStatus('Lecture de la photo…')
+  stage('lecture')
   while (busy) await new Promise((r) => setTimeout(r, 50))
   try {
-    if (gen === photoGen) await processOnce(1920)
+    if (gen === photoGen) await processOnce(stillSide())
   } catch (e) {
     setStatus(`Lecture impossible (${e instanceof Error ? e.message : e})`)
   } finally {
@@ -1241,7 +1274,7 @@ freezeBtn.addEventListener('click', async () => {
     if (!frozen()) return
     setStatus('Lecture de l\u2019image figée…')
     try {
-      await processOnce(1920)
+      await processOnce(stillSide())
     } catch (e) {
       setStatus(`Lecture impossible (${e instanceof Error ? e.message : e})`)
     }
@@ -1307,14 +1340,24 @@ try {
     return t > 0 && Date.now() - t < 5 * 60 * 1000
   }
   const duringPick = recent(PICKING_KEY)
-  const duringRead = recent(PHOTO_KEY)
-  if (duringPick || duringRead) {
+  const duringPhoto = recent(PHOTO_KEY)
+  const photoStage = sessionStorage.getItem(STAGE_KEY) ?? 'lecture'
+  sessionStorage.removeItem(STAGE_KEY)
+  if (duringPick || duringPhoto) {
+    const what = duringPhoto ? `${photoStage === 'ouverture' ? 'l\u2019ouverture' : 'la lecture'} de la photo` : 'la prise de la photo'
+    if (duringPhoto && photoStage === 'lecture' && !safeStill) {
+      safeStill = true
+      localStorage.setItem(SAFE_KEY, __APP_VERSION__)
+    }
     const err = $('intro-error')
     err.hidden = false
     err.textContent =
-      `L\u2019app a été fermée par l\u2019iPhone pendant ${duringRead ? 'la lecture' : 'la prise'} de la photo, sans doute faute de mémoire. ` +
-      'Essaie « ou choisir une photo » dès ce premier écran, ou prends d\u2019abord la photo avec l\u2019app Appareil photo puis choisis-la dans la Photothèque.'
-    lastError = `Page rechargée pendant ${duringRead ? 'la lecture' : 'la prise'} d\u2019une photo`
+      `L\u2019app a été fermée par l\u2019iPhone pendant ${what}, sans doute faute de mémoire. ` +
+      (safeStill
+        ? 'Les prochaines photos seront lues en 1280 px pour en demander moins. '
+        : '') +
+      'Tu peux réessayer, ou prendre la photo avec l\u2019app Appareil photo puis la choisir dans la Photothèque.'
+    lastError = `Page rechargée pendant ${what}${safeStill ? ' (photos lues en 1280 px)' : ''}`
   }
 } catch {
   // stockage indisponible

@@ -93,8 +93,27 @@ async function init(model: ModelId, backend: 'auto' | 'wasm') {
   void ort
 }
 
+// Repérage du texte des grandes images (photo, image figée) : au plus
+// 1 million de pixels, comme une lecture de la caméra en 1280 × 720. Passer
+// une photo de 1920 px d'un bloc dans le modèle de détection demandait au GPU
+// environ trois fois plus de mémoire et iOS fermait la page. La lecture des
+// caractères, elle, se fait toujours sur l'image entière : les petits signes
+// restent nets. (Essayé aussi : détecter par morceaux. Moins bon, le modèle
+// voit les lignes plus épaisses et colle les colonnes voisines.)
+const DETECT_MAX_PIXELS = 1_000_000
+let lastDetect = ''
+
+function setDetectionSize(w: number, h: number) {
+  const det = (service as unknown as { detector: { options: { maxSideLength: number } } | null }).detector
+  if (!det) return
+  const s = Math.min(1, Math.sqrt(DETECT_MAX_PIXELS / (w * h)))
+  det.options.maxSideLength = Math.min(1920, Math.floor(Math.max(w, h) * s))
+  lastDetect = `${Math.round(w * s)}×${Math.round(h * s)}`
+}
+
 async function run(id: number, bitmap: ImageBitmap) {
   if (!service) throw new Error('OCR pas encore prêt')
+  setDetectionSize(bitmap.width, bitmap.height)
   if (!canvas || canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
     canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
   }
@@ -107,7 +126,7 @@ async function run(id: number, bitmap: ImageBitmap) {
   const items: OcrItem[] = result.results
     .filter((r) => r.text.trim().length > 0)
     .map((r) => ({ text: r.text, box: r.box, confidence: r.confidence }))
-  post({ type: 'result', id, ms, items })
+  post({ type: 'result', id, ms, items, detect: lastDetect })
 }
 
 self.onmessage = async (event: MessageEvent<OcrRequest>) => {
