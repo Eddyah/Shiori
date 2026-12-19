@@ -69,7 +69,8 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   mouvement. Le suivi du mouvement ne traite qu'une image sur trois quand la
   caméra est immobile.
 - Mode photo : la caméra en direct et l'OCR sont coupés avant d'ouvrir
-  l'appareil photo d'iOS (sinon écran noir) ; photo réduite à 2400 px.
+  l'appareil photo d'iOS (sinon écran noir) ; photo réduite à 1920 px. Si l'iPhone ferme la page pendant la prise ou la
+  lecture d'une photo, l'écran d'accueil le signale.
 - Reste fragile : petits signes (す/ず, が/か), mots isolés.
 
 ### Décisions prises
