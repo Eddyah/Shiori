@@ -105,9 +105,28 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   `img.decode()` (décodage pleine taille). Ne pas relancer
   le worker OCR à chaque photo (la mémoire WebGPU grimpe, la page plante).
   Si l'iPhone ferme la page pendant une photo, l'écran d'accueil le signale.
+  Le sélecteur d'iOS (prendre une photo) enregistre aussi la photo dans
+  Photos et n'indique pas l'orientation : on n'y peut rien depuis une page
+  web. Bouton « Tourner » (quart de tour, puis nouvelle lecture) ; « Figer »
+  reste la capture dans l'app, sans rien enregistrer.
 - Mise au point : sur iPhone Pro, l'objectif principal ne fait pas le point
   de près. On choisit la caméra virtuelle « triple » ou « double grand-angle »
-  (macro automatique) avec un zoom ×2.
+  (macro automatique) avec un zoom ×2. Le zoom se règle après la première
+  image reçue : réglé avant, iOS l'annonçait sans l'appliquer au premier
+  démarrage (vue plus large qu'après « Reprendre »). L'identifiant de la
+  caméra virtuelle est gardé (`shiori.camera`) pour l'ouvrir directement.
+- Écran de scan : `touch-action: manipulation` et `gesturestart` bloqué
+  (pas de zoom de la page au double appui ni au pincement). En direct, le
+  panneau des bulles serrées reste replié (une ligne) ; le toucher l'ouvre.
+- Traduction (prototype, 2026-12-19) : bouton « Traduire » du panneau, la
+  traduction anglaise s'affiche sous le texte de chaque bulle. opus-mt-ja-en
+  quantifié (q8, environ 93 Mo) avec transformers.js dans un worker en
+  WebAssembly, même onnxruntime-web que l'OCR (`overrides` dans
+  package.json). Le build copie le modèle depuis Hugging Face (sans faire
+  échouer le build) et le sert depuis le site ; le service worker le garde
+  hors ligne. Bouton « Supprimer le modèle de traduction » dans Mesures.
+- CI : les modèles sont gardés en cache (`actions/cache`) et les
+  téléchargements réessayés : Hugging Face répond parfois 429.
 - Revue de bugs du 2026-12-19 corrigée (rapport
   `/mnt/project-files/prototype/revue-bugs-cd5c4c1.md`) : panne des modèles
   ou du worker signalée au lieu de boucler, délais d'attente sur l'OCR,

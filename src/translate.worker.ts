@@ -9,10 +9,12 @@ import type { TranslateRequest, TranslateResponse } from './protocol'
 
 const MODEL = 'Xenova/opus-mt-ja-en'
 
-// Fichiers servis par l'app (models/Xenova/opus-mt-ja-en/…), sinon Hugging Face.
-env.localModelPath = new URL('models/', appBase).href
+// Fichiers servis par l'app seulement (models/Xenova/opus-mt-ja-en/…).
+// Chemin sans origine : avec une URL complète, transformers.js croit le
+// fichier distant et va le chercher sur Hugging Face.
+env.localModelPath = new URL('models/', appBase).pathname
 env.allowLocalModels = true
-env.allowRemoteModels = true
+env.allowRemoteModels = false
 // Le service worker de l'app garde déjà les fichiers : pas de deuxième copie.
 env.useBrowserCache = false
 const wasm = env.backends.onnx.wasm
