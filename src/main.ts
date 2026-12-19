@@ -309,11 +309,23 @@ function drawStill() {
 
 // ---------- Dessin des furigana ----------
 // ref : vignette de l'image lue, pour suivre ensuite le mouvement de la caméra.
-type Scene = { src: Source; ratio: number; items: OcrItem[]; tokens: Token[][]; ref?: Thumb; refHalf?: Thumb }
+// prev : où étaient affichées les zones de la lecture précédente, pour éviter les sauts.
+type Scene = {
+  src: Source
+  ratio: number
+  items: OcrItem[]
+  tokens: Token[][]
+  ref?: Thumb
+  refHalf?: Thumb
+  prev?: { text: string; r: Rect }[]
+}
 let scene: Scene | null = null
 // Décalage (en points d'écran) entre l'image lue et l'image affichée maintenant.
 let offset = { x: 0, y: 0 }
 let trackingLost = false
+// Image de référence du suivi. Quand la caméra s'en éloigne trop, on en prend
+// une nouvelle (base = décalage cumulé, en pixels de vignette).
+let anchor: { thumb: Thumb; half: Thumb; base: { x: number; y: number } } | null = null
 
 // Zones de texte à l'écran et regroupement en bulles.
 type Rect = { x: number; y: number; w: number; h: number }
@@ -419,6 +431,46 @@ function freeSpace(p: Placed, ps: Placed[], vertical: boolean) {
   return gap
 }
 
+// Une nouvelle lecture redonne presque les mêmes cadres, à quelques points près :
+// sans correction, les furigana sautent à chaque lecture. Pour chaque zone déjà
+// affichée au même endroit avec le même texte, on garde l'ancienne position et
+// on ne la corrige que d'un quart vers la nouvelle mesure.
+const similarText = (a: string, b: string) => {
+  const x = [...a]
+  const y = [...b]
+  if (x.length !== y.length) return false
+  return x.filter((c, i) => c === y[i]).length * 2 >= x.length
+}
+
+function stabilize(ps: Placed[], sc: Scene, prev: { text: string; r: Rect }[]) {
+  for (const p of ps) {
+    const text = sc.items[p.i].text
+    const cx = p.r.x + p.r.w / 2 + offset.x
+    const cy = p.r.y + p.r.h / 2 + offset.y
+    const tol = Math.max(10, 0.8 * Math.min(p.r.w, p.r.h))
+    let best: Rect | null = null
+    let bestD = Infinity
+    for (const q of prev) {
+      if (!similarText(text, q.text)) continue
+      const d = Math.hypot(q.r.x + q.r.w / 2 - cx, q.r.y + q.r.h / 2 - cy)
+      if (d < tol && d < bestD) {
+        best = q.r
+        bestD = d
+      }
+    }
+    if (!best) continue
+    const k = 0.25 // part de la nouvelle mesure
+    const ox = best.x - offset.x
+    const oy = best.y - offset.y
+    p.r = {
+      x: ox + (p.r.x - ox) * k,
+      y: oy + (p.r.y - oy) * k,
+      w: best.w + (p.r.w - best.w) * k,
+      h: best.h + (p.r.h - best.h) * k,
+    }
+  }
+}
+
 function bubbleAt(x: number, y: number) {
   const pad = 14
   const hits = bubbles.filter(
@@ -441,6 +493,10 @@ function draw() {
   // La mise en page ne change qu'avec une nouvelle lecture ; ensuite on la décale.
   if (!layoutKey || layoutKey.scene !== sc || layoutKey.w !== W || layoutKey.h !== H) {
     placed = placeItems(sc).filter((p) => p.n > 0)
+    if (sc.prev) {
+      stabilize(placed, sc, sc.prev)
+      sc.prev = undefined
+    }
     bubbles = groupBubbles(placed)
     layoutKey = { scene: sc, w: W, h: H }
   }
@@ -560,14 +616,26 @@ function closeSheet() {
 function trackStep(fresh = false) {
   const sc = scene
   if (!sc?.ref || video.readyState < 2) return
+  if (fresh || !anchor) anchor = { thumb: sc.ref, half: sc.refHalf ?? halfThumb(sc.ref), base: { x: 0, y: 0 } }
   const cur = grabThumb(video, sc.src.w, sc.src.h)
-  const d = estimateShift(sc.ref, cur, sc.refHalf)
-  trackingLost = d.lost
+  const d = estimateShift(anchor.thumb, cur, anchor.half)
+  if (d.lost) {
+    trackingLost = true
+    return
+  }
+  trackingLost = false
+  const tx = anchor.base.x + d.dx
+  const ty = anchor.base.y + d.dy
+  // Loin de la référence : l'image actuelle devient la nouvelle référence, pour
+  // pouvoir suivre de grands mouvements sans perdre le texte.
+  if (Math.hypot(d.dx, d.dy) > 16) anchor = { thumb: cur, half: halfThumb(cur), base: { x: tx, y: ty } }
   const m = mapper(sc.src)
   const k = (sc.src.w / THUMB_W) * m.scale // pixels de vignette vers points d'écran
-  const next = { x: d.dx * k, y: d.dy * k }
-  // Léger lissage pour éviter les petits sauts.
-  const a = fresh ? 1 : 0.6
+  const next = { x: tx * k, y: ty * k }
+  // Lissage adaptatif : les petits écarts (bruit de mesure, main qui tremble)
+  // sont fortement amortis ; les vrais mouvements sont suivis tout de suite.
+  const dist = Math.hypot(next.x - offset.x, next.y - offset.y)
+  const a = fresh ? 1 : dist < 3 ? 0.2 : dist < 10 ? 0.5 : 1
   offset = { x: offset.x + (next.x - offset.x) * a, y: offset.y + (next.y - offset.y) * a }
 }
 
@@ -605,7 +673,15 @@ async function processOnce(maxSide: number) {
     await langReady
     const lang = await runLang(ocr.items.map((it) => it.text))
     if (mode === 'live' || src.el === currentSource()?.el) {
-      scene = { src, ratio: src.w / w, items: ocr.items, tokens: lang.tokens, ref, refHalf: ref && halfThumb(ref) }
+      // Positions affichées de la lecture précédente (avec le décalage actuel).
+      const prev =
+        mode === 'live' && scene?.ref && !trackingLost && layoutKey?.scene === scene
+          ? placed.map((p) => ({
+              text: scene!.items[p.i].text,
+              r: { x: p.r.x + offset.x, y: p.r.y + offset.y, w: p.r.w, h: p.r.h },
+            }))
+          : undefined
+      scene = { src, ratio: src.w / w, items: ocr.items, tokens: lang.tokens, ref, refHalf: ref && halfThumb(ref), prev }
       offset = { x: 0, y: 0 }
       trackingLost = false
       if (ref && mode === 'live') trackStep(true)

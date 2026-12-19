@@ -5,7 +5,7 @@
 
 export type Thumb = { w: number; h: number; px: Float32Array }
 
-export const THUMB_W = 96
+export const THUMB_W = 192
 
 let canvas: HTMLCanvasElement | null = null
 
@@ -66,11 +66,14 @@ function cost(ref: Thumb, cur: Thumb, dx: number, dy: number, margin: number) {
 const COARSE_RANGE = 12
 
 // Décalage du contenu de `ref` vers `cur`, en pixels de vignette.
+// Recherche large sur la vignette réduite 4 fois, puis affinage à chaque niveau.
 // `lost` vaut vrai si le mouvement est trop grand pour être suivi.
 export function estimateShift(ref: Thumb, cur: Thumb, refHalf?: Thumb) {
   if (ref.w !== cur.w || ref.h !== cur.h) return { dx: 0, dy: 0, lost: true }
-  const r2 = refHalf ?? half(ref)
-  const c2 = half(cur)
+  const r1 = refHalf ?? half(ref)
+  const c1 = half(cur)
+  const r2 = half(r1)
+  const c2 = half(c1)
   let best = { dx: 0, dy: 0, c: Infinity }
   const R = COARSE_RANGE
   for (let dy = -R; dy <= R; dy++)
@@ -79,26 +82,24 @@ export function estimateShift(ref: Thumb, cur: Thumb, refHalf?: Thumb) {
       if (c < best.c) best = { dx, dy, c }
     }
   const lost = Math.abs(best.dx) >= R || Math.abs(best.dy) >= R
-  const costs = new Map<string, number>()
-  const at = (dx: number, dy: number) => {
-    const k = `${dx},${dy}`
-    let c = costs.get(k)
-    if (c === undefined) costs.set(k, (c = cost(ref, cur, dx, dy, 3)))
-    return c
+  const refine = (a: Thumb, b: Thumb, cx: number, cy: number) => {
+    let r = { dx: cx, dy: cy, c: Infinity }
+    for (let dy = cy - 2; dy <= cy + 2; dy++)
+      for (let dx = cx - 2; dx <= cx + 2; dx++) {
+        const c = cost(a, b, dx, dy, 3)
+        if (c < r.c) r = { dx, dy, c }
+      }
+    return r
   }
-  let fine = { dx: best.dx * 2, dy: best.dy * 2, c: Infinity }
-  for (let dy = best.dy * 2 - 2; dy <= best.dy * 2 + 2; dy++)
-    for (let dx = best.dx * 2 - 2; dx <= best.dx * 2 + 2; dx++) {
-      const c = at(dx, dy)
-      if (c < fine.c) fine = { dx, dy, c }
-    }
+  const mid = refine(r1, c1, best.dx * 2, best.dy * 2)
+  const fine = refine(ref, cur, mid.dx * 2, mid.dy * 2)
   // Précision sous le pixel : sommet de la parabole passant par les trois coûts voisins.
   const sub = (a: number, b: number, c: number) => {
     const d = a - 2 * b + c
     return d > 0 ? Math.max(-0.5, Math.min(0.5, (a - c) / (2 * d))) : 0
   }
-  const sx = sub(at(fine.dx - 1, fine.dy), fine.c, at(fine.dx + 1, fine.dy))
-  const sy = sub(at(fine.dx, fine.dy - 1), fine.c, at(fine.dx, fine.dy + 1))
+  const sx = sub(cost(ref, cur, fine.dx - 1, fine.dy, 3), fine.c, cost(ref, cur, fine.dx + 1, fine.dy, 3))
+  const sy = sub(cost(ref, cur, fine.dx, fine.dy - 1, 3), fine.c, cost(ref, cur, fine.dx, fine.dy + 1, 3))
   return { dx: fine.dx + sx, dy: fine.dy + sy, lost }
 }
 
