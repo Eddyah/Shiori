@@ -455,7 +455,9 @@ function fromScreen(r: Rect): Rect {
 
 // Zones de texte à l'écran et regroupement en bulles.
 type Rect = { x: number; y: number; w: number; h: number }
-type Placed = { i: number; r: Rect; n: number; orient: 'v' | 'h' | '?' }
+// r : texte lui-même, pour poser les furigana. g : cadre pour regrouper les
+// zones en bulles (celui d'avant la mesure de l'encre, qui regroupait mieux).
+type Placed = { i: number; r: Rect; g: Rect; n: number; orient: 'v' | 'h' | '?' }
 // tight : bulle trop serrée pour ses furigana, montrée dans le panneau du bas
 // (num : son numéro sur la page). size : taille commune de ses furigana.
 type Bubble = { r: Rect; members: Placed[]; vertical: boolean; tight: boolean; num: number; size: number; text: string }
@@ -478,7 +480,7 @@ function placeItems(sc: Scene): Placed[] {
     // Boîte de l'encre mesurée dans l'image quand elle est plausible, sinon estimation.
     const ink = item.ink ? screen(item.ink) : null
     const ok = ink && ink.w > 2 && ink.h > 2 && (orient === 'v' ? ink.h > ink.w * (n / 3) : orient === 'h' ? ink.w > ink.h * (n / 3) : true)
-    return { i, r: ok ? ink! : tighten(r, n, orient), n, orient }
+    return { i, r: ok ? ink! : tighten(r, n, orient), g: groupRect(r, n, orient), n, orient }
   })
 }
 
@@ -507,15 +509,32 @@ function tighten(r: Rect, n: number, orient: 'v' | 'h' | '?'): Rect {
   return { x: cx - side / 2, y: cy - side / 2, w: side, h: side }
 }
 
+// Cadre de regroupement : épaisseur ramenée à un caractère environ.
+function groupRect(r: Rect, n: number, orient: 'v' | 'h' | '?'): Rect {
+  const cx = r.x + r.w / 2
+  const cy = r.y + r.h / 2
+  if (orient === 'v') {
+    const w = Math.min(r.w, (r.h / n) * 1.05)
+    return { x: cx - w / 2, y: r.y, w, h: r.h }
+  }
+  if (orient === 'h') {
+    const h = Math.min(r.h, (r.w / n) * 1.05)
+    return { x: r.x, y: cy - h / 2, w: r.w, h }
+  }
+  const side = Math.min(r.w, r.h)
+  return { x: cx - side / 2, y: cy - side / 2, w: side, h: side }
+}
+
 const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.min(a1, b1) - Math.max(a0, b0)
 
 // Deux zones vont dans la même bulle si elles sont voisines, de même sens et de taille proche.
-function sameBubble(a: Placed, b: Placed) {
+function sameBubble(a: Placed, b: Placed, items: OcrItem[]) {
+  if (items[a.i].walls?.includes(b.i)) return false
   if (a.orient !== '?' && b.orient !== '?' && a.orient !== b.orient) return false
   // Deux caractères isolés : on suppose des colonnes, le cas le plus courant dans un manga.
   const vertical = a.orient !== 'h' && b.orient !== 'h'
-  const A = a.r
-  const B = b.r
+  const A = a.g
+  const B = b.g
   if (vertical) {
     const wa = Math.min(A.w, A.h)
     const wb = Math.min(B.w, B.h)
@@ -528,11 +547,11 @@ function sameBubble(a: Placed, b: Placed) {
   return gap <= 0.9 * Math.max(A.h, B.h) && overlap(A.x, A.x + A.w, B.x, B.x + B.w) > 0
 }
 
-function groupBubbles(ps: Placed[]): Bubble[] {
+function groupBubbles(ps: Placed[], items: OcrItem[]): Bubble[] {
   const parent = ps.map((_, i) => i)
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])))
   for (let a = 0; a < ps.length; a++)
-    for (let b = a + 1; b < ps.length; b++) if (sameBubble(ps[a], ps[b])) parent[find(a)] = find(b)
+    for (let b = a + 1; b < ps.length; b++) if (sameBubble(ps[a], ps[b], items)) parent[find(a)] = find(b)
   const groups = new Map<number, Placed[]>()
   ps.forEach((p, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), p]))
   return [...groups.values()].map((members) => {
@@ -540,11 +559,11 @@ function groupBubbles(ps: Placed[]): Bubble[] {
     const h = members.filter((p) => p.orient === 'h').length
     const vertical = v > h || (v === h && members.every((p) => p.orient === '?'))
     // Ordre de lecture : colonnes de droite à gauche, lignes de haut en bas.
-    members.sort((a, b) => (vertical ? b.r.x + b.r.w / 2 - (a.r.x + a.r.w / 2) : a.r.y - b.r.y))
-    const x0 = Math.min(...members.map((p) => p.r.x))
-    const y0 = Math.min(...members.map((p) => p.r.y))
-    const x1 = Math.max(...members.map((p) => p.r.x + p.r.w))
-    const y1 = Math.max(...members.map((p) => p.r.y + p.r.h))
+    members.sort((a, b) => (vertical ? b.g.x + b.g.w / 2 - (a.g.x + a.g.w / 2) : a.g.y - b.g.y))
+    const x0 = Math.min(...members.map((p) => p.g.x))
+    const y0 = Math.min(...members.map((p) => p.g.y))
+    const x1 = Math.max(...members.map((p) => p.g.x + p.g.w))
+    const y1 = Math.max(...members.map((p) => p.g.y + p.g.h))
     return { r: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, members, vertical, tight: false, num: 0, size: 0, text: '' }
   })
 }
@@ -688,7 +707,7 @@ function draw() {
       stabilize(placed, sc, sc.prev)
       sc.prev = undefined
     }
-    bubbles = groupBubbles(placed)
+    bubbles = groupBubbles(placed, sc.items)
     planBubbles(sc)
     layoutKey = { scene: sc, w: W, h: H }
     afterLayout()

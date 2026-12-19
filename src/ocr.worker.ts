@@ -11,7 +11,7 @@ import {
   isWebGpuAvailable,
 } from 'ppu-paddle-ocr/web'
 import type { Box, ModelId, OcrItem, OcrRequest, OcrResponse } from './protocol'
-import { inkBox } from './ink'
+import { background, inkBox, wallBetween } from './ink'
 
 const PRESETS: Record<ModelId, { detection: string; recognition: string; charactersDictionary: string }> = {
   'v6-tiny': V6_TINY_MODEL,
@@ -129,6 +129,56 @@ function findInk(ctx: OffscreenCanvasRenderingContext2D, text: string, box: Box)
   }
 }
 
+// Pour chaque paire de lignes voisines et de même sens, cherche un trait qui
+// les sépare (bord de bulle, de case, ou pli d'une page voisine) : deux
+// colonnes ainsi séparées ne sont pas dans la même bulle.
+function findWalls(ctx: OffscreenCanvasRenderingContext2D, items: OcrItem[]) {
+  const rect = (it: OcrItem) => it.ink ?? it.box
+  const orient = (it: OcrItem) => {
+    const n = [...it.text].length
+    const b = it.box
+    return n < 2 ? '?' : b.height > b.width * 1.4 ? 'v' : 'h'
+  }
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      const oa = orient(items[i])
+      const ob = orient(items[j])
+      if (oa !== '?' && ob !== '?' && oa !== ob) continue
+      const vertical = oa !== 'h' && ob !== 'h'
+      const A = rect(items[i])
+      const B = rect(items[j])
+      const thick = vertical ? Math.max(Math.min(A.width, A.height), Math.min(B.width, B.height)) : Math.max(A.height, B.height)
+      let x: number, y: number, w: number, h: number
+      if (vertical) {
+        const [L, R] = A.x <= B.x ? [A, B] : [B, A]
+        x = L.x + L.width
+        w = R.x - x
+        y = Math.max(A.y, B.y)
+        h = Math.min(A.y + A.height, B.y + B.height) - y
+      } else {
+        const [T, U] = A.y <= B.y ? [A, B] : [B, A]
+        y = T.y + T.height
+        h = U.y - y
+        x = Math.max(A.x, B.x)
+        w = Math.min(A.x + A.width, B.x + B.width) - x
+      }
+      // Seulement les voisines assez proches pour être regroupées, avec une bande entre elles.
+      const gap = vertical ? w : h
+      if (gap < 2 || gap > thick * 2 || (vertical ? h : w) < 4) continue
+      try {
+        const data = ctx.getImageData(Math.round(x), Math.round(y), Math.round(w), Math.round(h)).data
+        const around = ctx.getImageData(Math.round(Math.min(A.x, B.x)), Math.round(Math.min(A.y, B.y)), Math.round(Math.max(A.x + A.width, B.x + B.width) - Math.min(A.x, B.x)), Math.round(Math.max(A.y + A.height, B.y + B.height) - Math.min(A.y, B.y))).data
+        if (wallBetween(data, Math.round(w), Math.round(h), vertical, background(around))) {
+          ;(items[i].walls ??= []).push(j)
+          ;(items[j].walls ??= []).push(i)
+        }
+      } catch {
+        // zone hors de l'image : pas de trait
+      }
+    }
+  }
+}
+
 async function run(id: number, bitmap: ImageBitmap) {
   if (!service) throw new Error('OCR pas encore prêt')
   setDetectionSize(bitmap.width, bitmap.height)
@@ -144,6 +194,7 @@ async function run(id: number, bitmap: ImageBitmap) {
   const items: OcrItem[] = result.results
     .filter((r) => r.text.trim().length > 0)
     .map((r) => ({ text: r.text, box: r.box, confidence: r.confidence, ink: findInk(ctx, r.text, r.box) }))
+  findWalls(ctx, items)
   post({ type: 'result', id, ms, items, detect: lastDetect })
 }
 

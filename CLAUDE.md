@@ -78,6 +78,10 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   le cadre de l'OCR (qui déborde, pas toujours également). Un caractère
   isolé lu à moins de 0,7 de confiance est ignoré (motifs pris pour des
   kanji).
+- Bulles : le regroupement des colonnes garde les cadres d'avant la mesure
+  de l'encre (avec l'encre, des bulles voisines se collaient, 2026-12-19),
+  et deux lignes séparées par un trait (bord de bulle, de case, pli de
+  page) ne vont jamais dans la même bulle (`wallBetween`, `src/ink.ts`).
 - Les furigana suivent le texte quand la caméra bouge ou s'approche (suivi
   du décalage et du zoom entre deux lectures, `src/track.ts`). Un zoom de
   plus de 12 % relance une lecture une fois la caméra stable.

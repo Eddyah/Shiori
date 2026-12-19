@@ -98,3 +98,41 @@ export function inkBox(rgba: Uint8ClampedArray, w: number, h: number, vertical: 
     ? { x: band[0], y: ext[0], w: band[1] - band[0], h: ext[1] - ext[0] }
     : { x: ext[0], y: band[0], w: ext[1] - ext[0], h: band[1] - band[0] }
 }
+
+/**
+ * Y a-t-il un trait (bord de bulle, bord de case, pli entre deux pages) entre
+ * deux lignes voisines ? `rgba` : pixels de la bande qui les sépare (largeur
+ * `w`, hauteur `h`), prise sur leur longueur commune. `vertical` : deux
+ * colonnes côte à côte (bande haute et étroite) ; sinon deux lignes l'une
+ * au-dessus de l'autre. Il y a un trait si presque toutes les rangées de la
+ * bande (dans le sens des lignes) contiennent de l'encre : un trait la
+ * traverse de bout en bout, même en biais ou en courbe, alors que l'espace
+ * entre deux colonnes d'une même bulle est presque vide.
+ */
+export function wallBetween(rgba: Uint8ClampedArray, w: number, h: number, vertical: boolean, bg: number): boolean {
+  if (w < 1 || h < 4) return false
+  const len = vertical ? h : w
+  const across = vertical ? w : h
+  if (len < 4) return false
+  let hit = 0
+  for (let i = 0; i < len; i++) {
+    for (let j = 0; j < across; j++) {
+      const p = (vertical ? i * w + j : j * w + i) * 4
+      const v = (rgba[p] * 77 + rgba[p + 1] * 150 + rgba[p + 2] * 29) >> 8
+      if (Math.abs(v - bg) > 70) {
+        hit++
+        break
+      }
+    }
+  }
+  return hit >= len * 0.85
+}
+
+/** Luminosité la plus fréquente : le fond (papier de la bulle). */
+export function background(rgba: Uint8ClampedArray): number {
+  const hist = new Uint32Array(256)
+  for (let p = 0; p < rgba.length; p += 4) hist[(rgba[p] * 77 + rgba[p + 1] * 150 + rgba[p + 2] * 29) >> 8]++
+  let bg = 0
+  for (let v = 1; v < 256; v++) if (hist[v] > hist[bg]) bg = v
+  return bg
+}
