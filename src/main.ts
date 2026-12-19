@@ -73,17 +73,27 @@ async function checkForUpdate() {
     if (!res.ok) return
     const { version } = (await res.json()) as { version: string }
     if (version === __APP_VERSION__) return
+    // Pas de rechargement pendant une photo ou une image figée : on attendra.
+    if (mode === 'photo' || mode === 'picking' || mode === 'frozen') return
     const key = 'shiori-reloaded-for'
     if (sessionStorage.getItem(key) === version) return
     sessionStorage.setItem(key, version)
     const url = new URL(location.href)
     url.searchParams.set('v', version.slice(0, 7))
+    note(PICKING_KEY, false)
+    note(PHOTO_KEY, false)
     location.replace(url.href)
   } catch {
     // hors ligne : on garde la version actuelle
   }
 }
 void checkForUpdate()
+// Service worker : l'app de l'écran d'accueil s'ouvre aussi sans réseau.
+if ('serviceWorker' in navigator && !import.meta.env.DEV) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {
+    // pas de mode hors ligne : tant pis
+  })
+}
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') void checkForUpdate()
 })
@@ -194,18 +204,41 @@ function report() {
 }
 
 // ---------- Workers ----------
+// Résultat d'une lecture. `aborted` : le worker a été relancé ou a planté
+// pendant la lecture ; on garde alors les furigana déjà affichés.
+type OcrResult = { ms: number; items: OcrItem[]; aborted?: boolean }
 let ocrWorker: Worker
 let ocrReady: Promise<void>
-let pendingOcr = new Map<number, (r: { ms: number; items: OcrItem[] }) => void>()
+let ocrFailed: string | null = null // modèles impossibles à charger
+let pendingOcr = new Map<number, (r: OcrResult) => void>()
+let ocrErrorsInRow = 0
+
+const timeout = <T,>(p: Promise<T>, ms: number, message: string) =>
+  Promise.race([p, new Promise<T>((_, reject) => setTimeout(() => reject(new Error(message)), ms))])
+
+function abortPendingOcr() {
+  pendingOcr.forEach((resolve) => resolve({ ms: 0, items: [], aborted: true }))
+  pendingOcr = new Map()
+}
 
 function startOcrWorker() {
   ocrWorker?.terminate()
-  pendingOcr.forEach((resolve) => resolve({ ms: 0, items: [] }))
-  pendingOcr = new Map()
+  abortPendingOcr()
+  ocrFailed = null
+  ocrErrorsInRow = 0
   env.ocrInitMs = 0
   env.providers = ''
   ocrWorker = new Worker(new URL('./ocr.worker.ts', import.meta.url), { type: 'module' })
-  ocrReady = new Promise((resolve, reject) => {
+  const ready = new Promise<void>((resolve, reject) => {
+    // Worker qui ne démarre pas ou qui est tué par iOS.
+    ocrWorker.onerror = (e) => {
+      e.preventDefault()
+      abortPendingOcr()
+      reject(new Error(e.message || 'le worker de lecture s\u2019est arrêté'))
+      ocrReady = Promise.reject(new Error('worker arrêté'))
+      ocrReady.catch(() => {})
+      ocrFailed ??= 'le worker de lecture s\u2019est arrêté'
+    }
     ocrWorker.onmessage = (e: MessageEvent<OcrResponse>) => {
       const m = e.data
       if (m.type === 'ready') {
@@ -220,6 +253,7 @@ function startOcrWorker() {
         renderMetrics()
         resolve()
       } else if (m.type === 'result') {
+        ocrErrorsInRow = 0
         pendingOcr.get(m.id)?.({ ms: m.ms, items: m.items })
         pendingOcr.delete(m.id)
       } else if (m.type === 'error') {
@@ -227,61 +261,103 @@ function startOcrWorker() {
         renderMetrics()
         if (m.id === undefined) reject(new Error(m.message))
         else {
-          pendingOcr.get(m.id)?.({ ms: 0, items: [] })
+          ocrErrorsInRow++
+          pendingOcr.get(m.id)?.({ ms: 0, items: [], aborted: true })
           pendingOcr.delete(m.id)
         }
       }
     }
+  })
+  // Premier lancement : jusqu'à 30 Mo de modèles à télécharger.
+  ocrReady = timeout(ready, 120_000, 'chargement des modèles trop long')
+  ocrReady.catch((e) => {
+    ocrFailed = e instanceof Error ? e.message : String(e)
   })
   ocrWorker.postMessage({ type: 'init', model: settings.model, backend: settings.backend })
 }
 
 const langWorker = new Worker(new URL('./lang.worker.ts', import.meta.url), { type: 'module' })
 const pendingLang = new Map<number, (r: { ms: number; tokens: Token[][] }) => void>()
-const langReady = new Promise<void>((resolve) => {
-  langWorker.onmessage = (e: MessageEvent<LangResponse>) => {
-    const m = e.data
-    if (m.type === 'ready') {
-      env.dictMs = m.loadMs
-      renderMetrics()
-      resolve()
-    } else if (m.type === 'result') {
-      pendingLang.get(m.id)?.({ ms: m.ms, tokens: m.tokens })
-      pendingLang.delete(m.id)
-    } else {
-      lastError = m.message
-      renderMetrics()
-      if (m.id !== undefined) {
-        pendingLang.get(m.id)?.({ ms: 0, tokens: [] })
+let langFailed: string | null = null
+const langReady = timeout(
+  new Promise<void>((resolve, reject) => {
+    langWorker.onerror = (e) => {
+      e.preventDefault()
+      reject(new Error(e.message || 'le worker du dictionnaire s\u2019est arrêté'))
+    }
+    langWorker.onmessage = (e: MessageEvent<LangResponse>) => {
+      const m = e.data
+      if (m.type === 'ready') {
+        env.dictMs = m.loadMs
+        renderMetrics()
+        resolve()
+      } else if (m.type === 'result') {
+        pendingLang.get(m.id)?.({ ms: m.ms, tokens: m.tokens })
         pendingLang.delete(m.id)
+      } else {
+        lastError = m.message
+        renderMetrics()
+        // Erreur sans numéro : le dictionnaire n'a pas pu se charger.
+        if (m.id === undefined) reject(new Error(m.message))
+        else {
+          pendingLang.get(m.id)?.({ ms: 0, tokens: [] })
+          pendingLang.delete(m.id)
+        }
       }
     }
-  }
+  }),
+  60_000,
+  'chargement du dictionnaire trop long',
+)
+langReady.catch((e) => {
+  langFailed = e instanceof Error ? e.message : String(e)
 })
 
 let seq = 0
+// Une lecture qui ne répond pas en 20 s (GPU perdu, worker bloqué) est abandonnée
+// et le worker relancé.
 const runOcr = (bitmap: ImageBitmap) =>
-  new Promise<{ ms: number; items: OcrItem[] }>((resolve) => {
+  new Promise<OcrResult>((resolve) => {
     const id = ++seq
-    pendingOcr.set(id, resolve)
+    const timer = setTimeout(() => {
+      if (!pendingOcr.has(id)) return
+      lastError = 'OCR : pas de réponse en 20 s, relance du worker'
+      startOcrWorker()
+    }, 20_000)
+    pendingOcr.set(id, (r) => {
+      clearTimeout(timer)
+      resolve(r)
+    })
     ocrWorker.postMessage({ type: 'run', id, bitmap }, [bitmap])
   })
 const runLang = (texts: string[]) =>
   new Promise<{ ms: number; tokens: Token[][] }>((resolve) => {
     const id = ++seq
-    pendingLang.set(id, resolve)
+    const timer = setTimeout(() => {
+      pendingLang.delete(id)
+      resolve({ ms: 0, tokens: [] })
+    }, 10_000)
+    pendingLang.set(id, (r) => {
+      clearTimeout(timer)
+      resolve(r)
+    })
     langWorker.postMessage({ type: 'tokenize', id, texts })
   })
 
 // ---------- Source de l'image et correspondance avec l'écran ----------
 type Source = { el: CanvasImageSource; w: number; h: number; fit: 'cover' | 'contain' }
-type Mode = 'live' | 'frozen' | 'photo' | 'picking'
-let mode: Mode = 'live'
+// intro : écran d'accueil ; live : caméra en direct ; frozen : image figée
+// (caméra coupée) ; photo ; picking : sélecteur de photo d'iOS ouvert ;
+// off : caméra coupée après une erreur.
+type Mode = 'intro' | 'live' | 'frozen' | 'photo' | 'picking' | 'off'
+let mode: Mode = 'intro'
 let photoBitmap: ImageBitmap | null = null
+let frozenBitmap: ImageBitmap | null = null
 
 function currentSource(): Source | null {
-  if (mode === 'photo' && photoBitmap) return { el: photoBitmap, w: photoBitmap.width, h: photoBitmap.height, fit: 'contain' }
-  if (video.videoWidth) return { el: video, w: video.videoWidth, h: video.videoHeight, fit: 'cover' }
+  if (mode === 'photo') return photoBitmap ? { el: photoBitmap, w: photoBitmap.width, h: photoBitmap.height, fit: 'contain' } : null
+  if (mode === 'frozen') return frozenBitmap ? { el: frozenBitmap, w: frozenBitmap.width, h: frozenBitmap.height, fit: 'cover' } : null
+  if (mode === 'live' && video.videoWidth) return { el: video, w: video.videoWidth, h: video.videoHeight, fit: 'cover' }
   return null
 }
 
@@ -308,14 +384,26 @@ function sizeCanvas(c: HTMLCanvasElement) {
   return ctx
 }
 
+// Photo ou image figée, dessinée à la place de la vidéo.
 function drawStill() {
-  if (mode !== 'photo' || !photoBitmap) return
+  if (mode !== 'photo' && mode !== 'frozen') return
+  const src = currentSource()
+  if (!src) return
   const ctx = sizeCanvas(still)
-  const src = currentSource()!
   const m = mapper(src)
   ctx.fillStyle = '#000'
   ctx.fillRect(0, 0, still.clientWidth, still.clientHeight)
-  ctx.drawImage(photoBitmap, m.x(0), m.y(0), src.w * m.scale, src.h * m.scale)
+  ctx.drawImage(src.el, m.x(0), m.y(0), src.w * m.scale, src.h * m.scale)
+}
+
+function releaseStill() {
+  photoBitmap?.close()
+  photoBitmap = null
+  frozenBitmap?.close()
+  frozenBitmap = null
+  still.width = 0
+  still.height = 0
+  still.hidden = true
 }
 
 // ---------- Dessin des furigana ----------
@@ -464,7 +552,7 @@ function freeSpace(p: Placed, ps: Placed[], vertical: boolean) {
 // Une nouvelle lecture redonne presque les mêmes cadres, à quelques points près :
 // sans correction, les furigana sautent à chaque lecture. Pour chaque zone déjà
 // affichée au même endroit avec le même texte, on garde l'ancienne position et
-// on ne la corrige que d'un quart vers la nouvelle mesure.
+// on ne la corrige que de 40 % vers la nouvelle mesure.
 const similarText = (a: string, b: string) => {
   const x = [...a]
   const y = [...b]
@@ -490,7 +578,7 @@ function stabilize(ps: Placed[], sc: Scene, prev: { text: string; r: Rect }[]) {
       }
     }
     if (!best) continue
-    const k = 0.25 // part de la nouvelle mesure
+    const k = 0.4 // part de la nouvelle mesure
     const old = fromScreen(best)
     p.r = {
       x: old.x + (p.r.x - old.x) * k,
@@ -648,16 +736,24 @@ function closeSheet() {
 // l'image lue, et on décale les furigana d'autant.
 let lastMotionAt = performance.now()
 let lastTarget: View | null = null
+// Image précédente : quand le texte est perdu de vue, on la compare à l'image
+// actuelle pour savoir si la caméra s'est arrêtée (et relancer une lecture).
+let prevFrame: Pyramid | null = null
 
 function trackStep(fresh = false) {
   const sc = scene
   if (!sc?.ref || video.readyState < 2) return
   if (fresh || !anchor) anchor = { pyr: sc.ref, base: { s: 1, dx: 0, dy: 0 }, last: { s: 1, dx: 0, dy: 0 } }
   const cur = pyramid(grabThumb(video, sc.src.w, sc.src.h))
+  const before = prevFrame
+  prevFrame = cur
   const d = estimateMotion(anchor.pyr, cur, anchor.last)
   if (d.lost) {
     trackingLost = true
-    lastMotionAt = performance.now()
+    // Perdu de vue : on ne compte du mouvement que si l'image bouge encore
+    // d'une image à l'autre. Sinon la caméra est stable et une lecture repart.
+    const step = before ? estimateMotion(before, cur) : null
+    if (!step || step.lost || Math.hypot(step.dx, step.dy) > 0.5 || Math.abs(step.s - 1) > 0.005) lastMotionAt = performance.now()
     return
   }
   trackingLost = false
@@ -673,8 +769,10 @@ function trackStep(fresh = false) {
   const next: View = { s: total.s, x: total.dx * k, y: total.dy * k }
   // Écart en points d'écran entre deux vues (le zoom compte au bord de l'écran).
   const gap = (a: View, z: View) => Math.hypot(a.x - z.x, a.y - z.y) + Math.abs(a.s - z.s) * 200
-  // Plus de 1,5 point d'une image à l'autre : la caméra bouge.
-  if (!fresh && lastTarget && gap(next, lastTarget) > 1.5) lastMotionAt = performance.now()
+  // Plus de 1,5 point d'une image à l'autre : la caméra bouge (on ignore les
+  // très petites variations de zoom, qui sont du bruit de mesure).
+  const moved = (a: View, z: View) => Math.hypot(a.x - z.x, a.y - z.y) + Math.max(0, Math.abs(a.s - z.s) - 0.003) * 200
+  if (!fresh && lastTarget && moved(next, lastTarget) > 1.5) lastMotionAt = performance.now()
   lastTarget = next
   // Lissage adaptatif : les petits écarts (bruit de mesure, main qui tremble)
   // sont fortement amortis ; les vrais mouvements sont suivis tout de suite.
@@ -685,7 +783,11 @@ function trackStep(fresh = false) {
 
 type VideoWithFrameCallback = HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
 let frameCount = 0
-function onVideoFrame() {
+// Une seule chaîne de rappels à la fois : on la relance à chaque nouveau flux
+// caméra (iOS peut abandonner les rappels en attente quand le flux change).
+let frameLoop = 0
+function onVideoFrame(token: number) {
+  if (token !== frameLoop) return
   // Caméra immobile depuis plus d'une seconde : on ne suit qu'une image sur trois.
   const calm = performance.now() - lastMotionAt > 1000
   if (mode === 'live' && scene?.ref && (!calm || ++frameCount % 3 === 0)) {
@@ -693,33 +795,56 @@ function onVideoFrame() {
     draw()
   }
   const v = video as VideoWithFrameCallback
-  if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(onVideoFrame)
-  else requestAnimationFrame(onVideoFrame)
+  if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => onVideoFrame(token))
+  else requestAnimationFrame(() => onVideoFrame(token))
 }
-onVideoFrame()
+function startFrameLoop() {
+  onVideoFrame(++frameLoop)
+}
 
 // ---------- Boucle de lecture ----------
 let busy = false
 let running = false
 
+// Les modèles ou le dictionnaire n'ont pas pu se charger : la lecture est impossible.
+class Unavailable extends Error {}
+
 async function processOnce(maxSide: number) {
   const src = currentSource()
   if (!src || busy) return
   busy = true
+  let bitmap: ImageBitmap | null = null
   try {
+    if (ocrFailed) throw new Unavailable(`modèles de lecture : ${ocrFailed}`)
+    if (langFailed) throw new Unavailable(`dictionnaire : ${langFailed}`)
+    // On attend les modèles avant de préparer l'image (sinon une image par tour, jamais libérée).
+    try {
+      await ocrReady
+    } catch (e) {
+      throw new Unavailable(`modèles de lecture : ${e instanceof Error ? e.message : e}`)
+    }
+    try {
+      await langReady
+    } catch (e) {
+      throw new Unavailable(`dictionnaire : ${e instanceof Error ? e.message : e}`)
+    }
+    if (src.el !== currentSource()?.el) return
     const t0 = performance.now()
     const s = Math.min(1, maxSide / Math.max(src.w, src.h))
     const w = Math.round(src.w * s)
     const h = Math.round(src.h * s)
     // Vignette de la même image, prise juste avant, pour suivre le mouvement ensuite.
     const ref = mode === 'live' ? pyramid(grabThumb(src.el, src.w, src.h)) : undefined
-    const bitmap = await createImageBitmap(src.el as ImageBitmapSource, { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' })
+    bitmap = await createImageBitmap(src.el as ImageBitmapSource, { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' })
     const capture = performance.now() - t0
-    await ocrReady
-    const ocr = await runOcr(bitmap)
-    await langReady
+    const sent = bitmap
+    bitmap = null // transféré au worker
+    const ocr = await runOcr(sent)
+    // Plusieurs erreurs de suite (GPU perdu au retour d'arrière-plan…) : on relance le worker.
+    if (ocrErrorsInRow >= 3) startOcrWorker()
+    if (ocr.aborted) return
     const lang = await runLang(ocr.items.map((it) => it.text))
-    if (mode === 'live' || src.el === currentSource()?.el) {
+    if (src.el === currentSource()?.el) {
       // Positions affichées de la lecture précédente (avec le décalage actuel).
       const prev =
         mode === 'live' && scene?.ref && !trackingLost && layoutKey?.scene === scene
@@ -752,62 +877,81 @@ async function processOnce(maxSide: number) {
   } catch (e) {
     lastError = e instanceof Error ? e.message : String(e)
     renderMetrics()
+    if (e instanceof Unavailable) throw e
   } finally {
+    bitmap?.close()
     busy = false
   }
 }
 
 // Lecture économe : l'OCR est ce qui fait chauffer le téléphone. On ne relit que
-// si la caméra a bougé (ou perdu le texte) puis s'est stabilisée, si rien n'a
-// été trouvé, ou au bout de 10 s. Sans mouvement pendant 90 s, l'app se met en
-// veille (image figée) jusqu'à ce qu'on touche Reprendre.
+// si la caméra a bougé (ou perdu le texte) puis s'est stabilisée. Une fois
+// stable, au plus deux relectures de contrôle (toutes les 10 s, ou toutes les
+// 2 s si rien n'a été trouvé). Sans mouvement pendant 90 s, l'app se met en
+// veille (image figée, caméra coupée) jusqu'à ce qu'on touche Reprendre.
 const STABLE_MS = 350
 const SLEEP_MS = 90_000
 let lastReadAt = 0
+let idleReads = 0 // relectures de contrôle depuis le dernier mouvement
+let idleSince = 0 // dernier mouvement pris en compte pour ces relectures
 
 function needRead(now: number) {
-  if (!scene?.ref) return true
+  if (!scene) return true
   if (now - lastMotionAt < STABLE_MS) return false
-  if (trackingLost) return true
+  if (lastMotionAt !== idleSince) {
+    idleSince = lastMotionAt
+    idleReads = 0
+  }
+  if (!scene.ref) return true
+  if (trackingLost) return lastReadAt < lastMotionAt
   // Décalé de plus de 24 points, ou zoom de plus de 12 % (on s'est approché) :
   // la lecture d'avant ne colle plus assez, on relit.
-  if (Math.hypot(view.x, view.y) > 24 || Math.abs(view.s - 1) > 0.12) return true
-  if (scene.items.length === 0) return now - lastReadAt > 2000
-  return now - lastReadAt > 10_000
+  if (Math.hypot(view.x, view.y) > 24 || Math.abs(view.s - 1) > 0.12) return lastReadAt < lastMotionAt || now - lastReadAt > 2000
+  const wait = scene.items.length === 0 ? 2000 : 10_000
+  if (idleReads < 2 && now - lastReadAt > wait) {
+    idleReads++
+    return true
+  }
+  return false
 }
 
-function goToSleep() {
-  mode = 'frozen'
-  video.pause()
-  freezeBtn.textContent = 'Reprendre'
-  freezeBtn.classList.add('on')
-  setStatus('En veille pour ne pas chauffer : touche Reprendre')
+// Lecture impossible (modèles ou dictionnaire) : on arrête tout et on le dit.
+function showUnavailable(e: unknown) {
+  const msg = e instanceof Error ? e.message : String(e)
+  freezeFrame()
+  setStatus(`Lecture impossible (${msg}). Vérifie la connexion puis touche Reprendre.`)
 }
 
 async function loop() {
   if (running) return
   running = true
   lastMotionAt = performance.now()
-  while (mode === 'live') {
-    const t = performance.now()
-    if (settings.interval >= 0) {
-      await processOnce(settings.res)
-      lastReadAt = performance.now()
-      const wait = settings.interval - (performance.now() - t)
-      await new Promise((r) => setTimeout(r, Math.max(30, wait)))
-      continue
+  try {
+    while (mode === 'live') {
+      const t = performance.now()
+      if (settings.interval >= 0) {
+        await processOnce(settings.res)
+        lastReadAt = performance.now()
+        const wait = settings.interval - (performance.now() - t)
+        await new Promise((r) => setTimeout(r, Math.max(30, wait)))
+        continue
+      }
+      if (t - lastMotionAt > SLEEP_MS) {
+        freezeFrame()
+        setStatus('En veille pour ne pas chauffer : touche Reprendre')
+        break
+      }
+      if (needRead(t)) {
+        await processOnce(settings.res)
+        lastReadAt = performance.now()
+      }
+      await new Promise((r) => setTimeout(r, 100))
     }
-    if (t - lastMotionAt > SLEEP_MS && t - lastReadAt > SLEEP_MS / 2) {
-      goToSleep()
-      break
-    }
-    if (needRead(t)) {
-      await processOnce(settings.res)
-      lastReadAt = performance.now()
-    }
-    await new Promise((r) => setTimeout(r, 100))
+  } catch (e) {
+    if (e instanceof Unavailable) showUnavailable(e)
+  } finally {
+    running = false
   }
-  running = false
 }
 
 // ---------- Caméra et photo ----------
@@ -829,7 +973,34 @@ function pickVirtualCamera(devices: MediaDeviceInfo[]) {
 
 type ZoomCaps = MediaTrackCapabilities & { zoom?: { min: number; max: number }; focusMode?: string[] }
 
-async function startCamera() {
+// Un seul démarrage de caméra à la fois. `cameraGen` change à chaque arrêt :
+// un démarrage devenu inutile entre-temps (photo ouverte…) ferme son flux.
+let cameraStarting: Promise<void> | null = null
+let cameraGen = 0
+
+function stopCamera() {
+  cameraGen++
+  const stream = video.srcObject as MediaStream | null
+  stream?.getTracks().forEach((t) => t.stop())
+  video.srcObject = null
+}
+
+const cameraLive = () => {
+  const stream = video.srcObject as MediaStream | null
+  return !!stream && stream.getVideoTracks().some((t) => t.readyState === 'live')
+}
+
+function startCamera(): Promise<void> {
+  if (cameraLive()) return Promise.resolve()
+  cameraStarting ??= openCamera().finally(() => {
+    cameraStarting = null
+  })
+  return cameraStarting
+}
+
+async function openCamera() {
+  const gen = cameraGen
+  const stopAll = (st: MediaStream) => st.getTracks().forEach((t) => t.stop())
   let stream = await navigator.mediaDevices.getUserMedia({
     audio: false,
     video: { facingMode: { ideal: 'environment' }, ...SIZE },
@@ -837,14 +1008,18 @@ async function startCamera() {
   let label = stream.getVideoTracks()[0]?.label ?? ''
   try {
     const virtual = pickVirtualCamera(await navigator.mediaDevices.enumerateDevices())
-    if (virtual && virtual.label !== label) {
-      stream.getTracks().forEach((t) => t.stop())
+    if (virtual && virtual.label !== label && gen === cameraGen) {
+      stopAll(stream)
       stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { deviceId: { exact: virtual.deviceId }, ...SIZE } })
       label = virtual.label
     }
   } catch {
     // on garde la caméra par défaut
     if (!stream.active) stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, ...SIZE } })
+  }
+  if (gen !== cameraGen) {
+    stopAll(stream)
+    return
   }
   const track = stream.getVideoTracks()[0]
   let zoom = ''
@@ -859,11 +1034,25 @@ async function startCamera() {
   } catch {
     // réglages non gérés : tant pis
   }
+  if (gen !== cameraGen) {
+    stopAll(stream)
+    return
+  }
+  // Caméra coupée par iOS (appel, autre app) : on la relance si on est en direct.
+  track?.addEventListener('ended', () => {
+    if (mode === 'live' && document.visibilityState === 'visible') void backToLive()
+  })
   video.srcObject = stream
   await video.play()
+  startFrameLoop()
   const t = track?.getSettings()
   env.camera = t ? `${t.width}×${t.height} · ${label || 'caméra par défaut'}${zoom}` : ''
 }
+
+// Retour d'arrière-plan : iOS a pu couper la caméra.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && mode === 'live' && !cameraLive()) void backToLive()
+})
 
 function showApp() {
   $('intro').hidden = true
@@ -871,17 +1060,47 @@ function showApp() {
   renderMetrics()
 }
 
+// Fige l'image : la dernière image de la caméra est gardée et la caméra coupée
+// (plus de capteur allumé ni de lecture tant que l'image est figée).
+function freezeFrame() {
+  if (mode !== 'live') return
+  mode = 'frozen'
+  freezeBtn.textContent = 'Reprendre'
+  freezeBtn.classList.add('on')
+  if (video.videoWidth) {
+    const c = document.createElement('canvas')
+    c.width = video.videoWidth
+    c.height = video.videoHeight
+    c.getContext('2d')!.drawImage(video, 0, 0)
+    const keep = c
+    void createImageBitmap(keep).then((b) => {
+      keep.width = 0
+      keep.height = 0
+      if (mode !== 'frozen') return b.close()
+      frozenBitmap?.close()
+      frozenBitmap = b
+      still.hidden = false
+      drawStill()
+    })
+    // En attendant le bitmap, le canevas sert d'image figée.
+    still.hidden = false
+    const ctx = sizeCanvas(still)
+    const m = mapper({ el: keep, w: keep.width, h: keep.height, fit: 'cover' })
+    ctx.drawImage(keep, m.x(0), m.y(0), keep.width * m.scale, keep.height * m.scale)
+  }
+  stopCamera()
+}
+
 // Ouvre une photo prise ou choisie. On passe par une balise <img> : Safari y
-// applique l'orientation de la photo, et on réduit l'image à 2400 px au plus,
-// car les photos de l'iPhone (12 à 48 Mpx) dépassent ce que Safari accepte
-// de garder en mémoire pour un canevas.
+// applique l'orientation de la photo, et on réduit l'image à 1920 px au plus
+// (taille maximale lue par l'OCR), car les photos de l'iPhone (12 à 48 Mpx)
+// dépassent ce que Safari accepte de garder en mémoire pour un canevas.
 async function decodePhoto(file: File): Promise<ImageBitmap> {
   const url = URL.createObjectURL(file)
   try {
     const img = new Image()
     img.src = url
     await img.decode()
-    // 1920 px : c'est la taille maximale lue par l'OCR, inutile de garder plus.
     const s = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight))
     const c = document.createElement('canvas')
     c.width = Math.round(img.naturalWidth * s)
@@ -898,15 +1117,10 @@ async function decodePhoto(file: File): Promise<ImageBitmap> {
   }
 }
 
-function stopCamera() {
-  const stream = video.srcObject as MediaStream | null
-  stream?.getTracks().forEach((t) => t.stop())
-  video.srcObject = null
-}
-
 // Note posée pendant toute l'ouverture d'une photo : si l'iPhone ferme la page
 // à ce moment-là, on l'explique à la réouverture.
 const PHOTO_KEY = 'shiori-photo'
+const PICKING_KEY = 'shiori-picking'
 const note = (key: string, on: boolean) => {
   try {
     if (on) sessionStorage.setItem(key, String(Date.now()))
@@ -916,11 +1130,19 @@ const note = (key: string, on: boolean) => {
   }
 }
 
+// Change à chaque photo ouverte et à chaque retour à la caméra : une photo
+// dont l'ouverture a été doublée s'arrête d'elle-même.
+let photoGen = 0
+
 async function openPhoto(file: File) {
+  const gen = ++photoGen
   // Mode photo tout de suite : rien d'autre (retour caméra, annulation) ne doit
   // s'intercaler pendant le décodage.
   mode = 'photo'
   stopCamera()
+  releaseStill()
+  scene = null
+  draw()
   freezeBtn.textContent = 'Caméra'
   freezeBtn.classList.add('on')
   note(PHOTO_KEY, true)
@@ -930,112 +1152,135 @@ async function openPhoto(file: File) {
   try {
     bitmap = await decodePhoto(file)
   } catch (e) {
-    note(PHOTO_KEY, false)
-    lastError = `Photo : ${e instanceof Error ? e.message : e} (${file.type || 'type inconnu'}, ${Math.round(file.size / 1024)} Ko)`
-    setStatus('Impossible d\u2019ouvrir cette photo')
-    renderMetrics()
+    if (gen === photoGen) {
+      note(PHOTO_KEY, false)
+      lastError = `Photo : ${e instanceof Error ? e.message : e} (${file.type || 'type inconnu'}, ${Math.round(file.size / 1024)} Ko)`
+      setStatus('Impossible d\u2019ouvrir cette photo')
+      renderMetrics()
+    }
     return
   }
-  photoBitmap?.close()
+  if (gen !== photoGen) return bitmap.close()
   photoBitmap = bitmap
   still.hidden = false
-  freezeBtn.textContent = 'Caméra'
-  freezeBtn.classList.add('on')
-  scene = null
-  draw()
   drawStill()
   setStatus('Lecture de la photo…')
   while (busy) await new Promise((r) => setTimeout(r, 50))
-  await processOnce(1920)
-  note(PHOTO_KEY, false)
+  try {
+    if (gen === photoGen) await processOnce(1920)
+  } catch (e) {
+    setStatus(`Lecture impossible (${e instanceof Error ? e.message : e})`)
+  } finally {
+    if (gen === photoGen) note(PHOTO_KEY, false)
+  }
 }
 
 async function backToLive() {
+  photoGen++
+  note(PHOTO_KEY, false)
   mode = 'live'
-  still.hidden = true
+  releaseStill()
+  // Les furigana de la photo ou de l'image figée ne valent plus pour la vidéo.
+  scene = null
+  anchor = null
+  prevFrame = null
+  draw()
   freezeBtn.textContent = 'Figer'
   freezeBtn.classList.remove('on')
-  if (!video.srcObject) {
-    try {
-      await startCamera()
-    } catch (e) {
-      lastError = `Caméra : ${e instanceof Error ? e.message : e}`
-      renderMetrics()
-      return
-    }
+  if (ocrFailed) startOcrWorker()
+  setStatus('Ouverture de la caméra…')
+  try {
+    await startCamera()
+    await video.play()
+  } catch (e) {
+    if (mode !== 'live') return
+    mode = 'off'
+    freezeBtn.textContent = 'Caméra'
+    freezeBtn.classList.add('on')
+    lastError = `Caméra : ${e instanceof Error ? e.message : e}`
+    setStatus('Impossible d\u2019ouvrir la caméra. Touche Caméra pour réessayer.')
+    renderMetrics()
+    return
   }
-  await video.play()
-  loop()
+  if (mode !== 'live') return
+  setStatus('')
+  void loop()
 }
 
 $('start').addEventListener('click', async () => {
+  if (mode !== 'intro') return
+  mode = 'live'
   try {
     await startCamera()
     showApp()
     setStatus('Chargement des modèles…')
-    loop()
+    void loop()
   } catch (e) {
+    mode = 'intro'
     const err = $('intro-error')
     err.hidden = false
     err.textContent = `Impossible d'ouvrir la caméra : ${e instanceof Error ? e.message : e}. Vérifie que Safari a le droit d'utiliser la caméra.`
   }
 })
 
+let lastFreezeClick = 0
 freezeBtn.addEventListener('click', async () => {
+  // Double appui rapide : on ne garde que le premier.
+  const now = performance.now()
+  if (now - lastFreezeClick < 500) return
+  lastFreezeClick = now
   if (mode === 'live') {
-    mode = 'frozen'
-    video.pause()
-    freezeBtn.textContent = 'Reprendre'
-    freezeBtn.classList.add('on')
+    // Caméra pas encore ouverte : rien à figer.
+    if (!cameraLive() || !video.videoWidth) return
+    freezeFrame()
     // Sur une image figée, on prend le temps de lire en meilleure résolution.
     while (busy) await new Promise((r) => setTimeout(r, 50))
+    // Attendre le bitmap de l'image figée (quelques millisecondes).
+    const frozen = () => (mode as Mode) === 'frozen'
+    for (let i = 0; i < 40 && frozen() && !frozenBitmap; i++) await new Promise((r) => setTimeout(r, 25))
+    if (!frozen()) return
     setStatus('Lecture de l\u2019image figée…')
-    await processOnce(1920)
-  } else {
+    try {
+      await processOnce(1920)
+    } catch (e) {
+      setStatus(`Lecture impossible (${e instanceof Error ? e.message : e})`)
+    }
+  } else if (mode !== 'picking') {
     await backToLive()
   }
 })
 
-// Prendre une photo ouvre l'appareil photo d'iOS par-dessus l'app. Avec la caméra
-// en direct et l'OCR en mémoire, iOS peut alors fermer la page faute de mémoire :
-// on coupe les deux avant d'ouvrir le sélecteur, et on note qu'il est ouvert
-// pour expliquer ce qui s'est passé si la page est rechargée.
-const PICKING_KEY = 'shiori-picking'
-let modeBeforePicking: Mode = 'live'
+// Prendre une photo ouvre l'appareil photo d'iOS par-dessus l'app. Avec la
+// caméra en direct ouverte, il rendait un écran noir : on la coupe avant
+// d'ouvrir le sélecteur (sauf depuis une photo, où elle l'est déjà), et on
+// note que le sélecteur est ouvert pour expliquer un éventuel rechargement.
+let modeBeforePicking: Mode = 'intro'
 
 function startPicking() {
-  try {
-    sessionStorage.setItem(PICKING_KEY, String(Date.now()))
-  } catch {
-    // stockage indisponible
-  }
+  note(PICKING_KEY, true)
   if (mode === 'picking') return
   modeBeforePicking = mode
-  if (mode === 'live') {
+  if (mode === 'live' || mode === 'frozen' || mode === 'off') {
     mode = 'picking'
     stopCamera()
     freezeBtn.textContent = 'Caméra'
     freezeBtn.classList.add('on')
-    scene = null
-    draw()
   }
-  // On libère la photo précédente. L'OCR reste chargé : le relancer à chaque
+  // On libère l'image affichée. L'OCR reste chargé : le relancer à chaque
   // photo faisait grimper la mémoire (WebGPU) jusqu'à la fermeture de la page.
-  if (photoBitmap) {
-    photoBitmap.close()
-    photoBitmap = null
-    still.width = 0
-    still.height = 0
-  }
-}
-
-function endPicking() {
-  note(PICKING_KEY, false)
+  releaseStill()
+  scene = null
+  draw()
 }
 
 function cancelPicking() {
-  endPicking()
-  // Rien de choisi : retour à la caméra (la photo précédente a été libérée).
+  note(PICKING_KEY, false)
+  // Depuis l'écran d'accueil : on y reste.
+  if (modeBeforePicking === 'intro') {
+    if (mode === 'picking') mode = 'intro'
+    return
+  }
+  // Sinon retour à la caméra (l'image d'avant a été libérée).
   if (mode === 'picking' || (mode === 'photo' && !photoBitmap)) void backToLive()
 }
 
@@ -1046,7 +1291,7 @@ for (const id of ['photo', 'photo-intro']) {
     const file = input.files?.[0]
     input.value = ''
     if (file) {
-      endPicking()
+      note(PICKING_KEY, false)
       void openPhoto(file)
     } else cancelPicking()
   })
@@ -1102,6 +1347,7 @@ function onSettingsChange() {
     boxes: sel.boxes.checked,
   }
   saveSettings()
+  // Changer de modèle oblige à relancer le worker OCR (les furigana affichés restent).
   if (prev.model !== settings.model || prev.backend !== settings.backend) {
     setStatus('Chargement du modèle…')
     startOcrWorker()
@@ -1129,9 +1375,36 @@ $('stage').addEventListener('click', (e) => {
 })
 $('sheet-close').addEventListener('click', closeSheet)
 
+// Rotation ou changement de taille : en direct, les dimensions de la vidéo
+// changent et la lecture d'avant ne colle plus ; on l'oublie et on relit.
+let lastVideoSize = ''
 addEventListener('resize', () => {
+  if (mode === 'live') {
+    scene = null
+    anchor = null
+    prevFrame = null
+    lastMotionAt = performance.now()
+  }
   drawStill()
   draw()
 })
+video.addEventListener('resize', () => {
+  const size = `${video.videoWidth}×${video.videoHeight}`
+  if (size === lastVideoSize) return
+  lastVideoSize = size
+  if (mode === 'live') {
+    scene = null
+    anchor = null
+    prevFrame = null
+    draw()
+  }
+})
 
 startOcrWorker()
+
+// Outil de test (seulement en développement).
+if (import.meta.env.DEV) {
+  Object.assign(window, {
+    __shiori: () => ({ mode, running, busy, trackingLost, view, idleReads, sinceMotion: performance.now() - lastMotionAt, sinceRead: performance.now() - lastReadAt, scene: !!scene, ref: !!scene?.ref }),
+  })
+}

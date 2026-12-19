@@ -3,7 +3,7 @@
 // - les fichiers WebAssembly d'ONNX Runtime,
 // - les modèles PaddleOCR, téléchargés depuis Hugging Face si le réseau le permet.
 // Si un modèle ne peut pas être téléchargé, l'app le chargera depuis Hugging Face.
-import { cp, mkdir, writeFile, access } from 'node:fs/promises'
+import { cp, mkdir, writeFile, access, rename, rm, stat } from 'node:fs/promises'
 import { createWriteStream } from 'node:fs'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -62,19 +62,35 @@ console.log('Versions .onnx retenues pour WebGPU :', JSON.stringify(onnx))
 
 const exists = (p) => access(p).then(() => true, () => false)
 const ok = []
+const missing = []
 for (const f of files) {
   const dest = path.join(pub, 'models', f)
-  if (await exists(dest)) { ok.push(f); continue }
+  if (await exists(dest) && (await stat(dest)).size > 0) { ok.push(f); continue }
+  // Téléchargement dans un fichier temporaire, renommé seulement s'il est complet :
+  // un fichier coupé en plein téléchargement n'est jamais pris pour un bon modèle.
+  const tmp = dest + '.part'
   try {
-    const res = await fetch(HF + f, { signal: AbortSignal.timeout(60000) })
+    const res = await fetch(HF + f, { signal: AbortSignal.timeout(120000) })
     if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
     await mkdir(path.dirname(dest), { recursive: true })
-    await pipeline(Readable.fromWeb(res.body), createWriteStream(dest))
+    await pipeline(Readable.fromWeb(res.body), createWriteStream(tmp))
+    // Taille annoncée (seulement si le serveur n'a pas compressé la réponse).
+    const expected = res.headers.get('content-encoding') ? 0 : Number(res.headers.get('content-length'))
+    if (expected && (await stat(tmp)).size !== expected) throw new Error('fichier incomplet')
+    await rename(tmp, dest)
     ok.push(f)
   } catch (e) {
+    await rm(tmp, { force: true })
+    missing.push(f)
     console.warn(`Modèle non téléchargé (${f}) : ${e.message}. L'app le chargera depuis Hugging Face.`)
   }
 }
 await mkdir(path.join(pub, 'models'), { recursive: true })
 await writeFile(path.join(pub, 'models', 'manifest.json'), JSON.stringify({ files: ok, onnx }, null, 2))
 console.log(`Fichiers copiés. Modèles servis localement : ${ok.length}/${files.length}`)
+// Dans la CI, une version sans tous ses modèles (ou sans les .onnx pour WebGPU)
+// serait plus lente sans le dire : on arrête le build.
+if (process.env.CI && (missing.length || Object.keys(onnx).length === 0)) {
+  console.error(`Build arrêté : modèles manquants (${missing.join(', ') || 'versions .onnx introuvables'}).`)
+  process.exit(1)
+}

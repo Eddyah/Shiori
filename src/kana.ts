@@ -1,6 +1,8 @@
 // Outils sur les kana et les kanji, et répartition des furigana.
 
-const KANJI = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff々〆ヵヶ]/
+// Kanji du plan de base et des extensions (𠮟, 𩸽…), plus 々 〆 〇 ヵ ヶ.
+// Les positions sont comptées en caractères (points de code), pas en unités UTF-16.
+const KANJI = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u{20000}-\u{323af}々〆〇ヵヶ]/u
 
 export const hasKanji = (s: string) => KANJI.test(s)
 
@@ -31,7 +33,7 @@ export function splitFurigana(surface: string, reading: string): Segment[] {
   let start = 0
   return parts.map((p, i) => {
     const seg = { text: p.text, start, ruby: p.kanji ? m[i + 1] : null }
-    start += p.text.length
+    start += [...p.text].length
     return seg
   })
 }

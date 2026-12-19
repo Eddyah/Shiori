@@ -35,7 +35,8 @@ self.onmessage = async (event: MessageEvent<LangRequest>) => {
       let pos = 0
       return tokenizer.tokenize(text).map((tk) => {
         const start = pos
-        pos += tk.surface_form.length
+        // En caractères (points de code) : un kanji comme 𠮟 compte pour un.
+        pos += [...tk.surface_form].length
         const reading = tk.reading && tk.reading !== '*' ? kataToHira(tk.reading) : ''
         return { surface: tk.surface_form, reading, start }
       })

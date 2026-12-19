@@ -66,8 +66,9 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   plus de 12 % relance une lecture une fois la caméra stable.
 - Lecture économe par défaut : l'OCR ne tourne que si la caméra a bougé de
   plus de 24 points puis reste stable 0,35 s, si rien n'a été trouvé (toutes
-  les 2 s) ou toutes les 10 s. Veille (image figée) après 90 s sans
-  mouvement. Le suivi du mouvement ne traite qu'une image sur trois quand la
+  les 2 s, deux fois au plus) ou toutes les 10 s (deux fois au plus). Veille
+  (image figée, caméra coupée) après 90 s sans mouvement. Figer coupe aussi
+  la caméra. Le suivi du mouvement ne traite qu'une image sur trois quand la
   caméra est immobile.
 - Mode photo : la caméra en direct est coupée avant d'ouvrir l'appareil
   photo d'iOS (sinon écran noir) ; photo réduite à 1920 px. Ne pas relancer
@@ -76,6 +77,12 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
 - Mise au point : sur iPhone Pro, l'objectif principal ne fait pas le point
   de près. On choisit la caméra virtuelle « triple » ou « double grand-angle »
   (macro automatique) avec un zoom ×2.
+- Revue de bugs du 2026-12-19 corrigée (rapport
+  `/mnt/project-files/prototype/revue-bugs-cd5c4c1.md`) : panne des modèles
+  ou du worker signalée au lieu de boucler, délais d'attente sur l'OCR,
+  une seule caméra à la fois, relecture après un grand mouvement, kanji
+  rares (plans étendus), rotation de l'écran, service worker pour le hors
+  ligne (`public/sw.js`), le build CI échoue si des modèles manquent.
 - Reste fragile : petits signes (す/ず, が/か), mots isolés.
 
 ### Décisions prises
@@ -146,8 +153,8 @@ Rapport (pas un avis d'avocat) : https://claude.ai/artifact/9afvQ6yEbvYuwtCM3jMi
 
 ### Sécurité : points à corriger (revue du 2026-12-18)
 
-- `deploy.yml` : donner `pages: write` et `id-token: write` au seul job
-  deploy, pas au job build qui lance `npm ci`.
+- Fait le 2026-12-19 : `deploy.yml` ne donne `pages: write` et
+  `id-token: write` qu'au job deploy.
 - Modèles téléchargés depuis Hugging Face sans version figée : figer un
   commit et vérifier une empreinte SHA-256.
 - Plus faibles : ajouter une CSP (balise meta) ; garder `ort-setup` importé

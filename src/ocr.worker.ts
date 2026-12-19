@@ -31,11 +31,15 @@ type Manifest = { files?: string[]; onnx?: Partial<Record<ModelId, { detection: 
 async function modelUrls(model: ModelId, webgpu: boolean) {
   const base = new URL('models/', appBase).href
   let manifest: Manifest = {}
-  try {
-    const res = await fetch(base + 'manifest.json', { cache: 'no-store' })
-    if (res.ok) manifest = await res.json()
-  } catch {
-    // pas de manifeste : tout vient de Hugging Face
+  // Deux essais : sans liste, l'app retéléchargerait 30 Mo depuis Hugging Face
+  // et passerait en WebAssembly.
+  for (let attempt = 0; attempt < 2 && !manifest.files; attempt++) {
+    try {
+      const res = await fetch(base + 'manifest.json', { cache: 'no-store' })
+      if (res.ok) manifest = await res.json()
+    } catch {
+      // nouvel essai, puis Hugging Face
+    }
   }
   const local = manifest.files ?? []
   const preset = { ...PRESETS[model] }

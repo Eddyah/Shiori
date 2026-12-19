@@ -106,7 +106,9 @@ const SCALE_STEP = 0.015
 // `lost` vaut vrai si le mouvement est trop grand pour être suivi.
 export function estimateMotion(ref: Pyramid, cur: Pyramid, prior: { s: number; dx: number; dy: number } = { s: 1, dx: 0, dy: 0 }): Motion {
   if (ref.l0.w !== cur.l0.w || ref.l0.h !== cur.l0.h) return { s: 1, dx: 0, dy: 0, lost: true }
-  const sP = prior.s
+  // Échelle de départ arrondie à la grille : sinon l'estimation oscille d'une
+  // image à l'autre autour de la vraie valeur (faux mouvements, image immobile).
+  const sP = 1 + Math.round((prior.s - 1) / SCALE_STEP) * SCALE_STEP
   const R = COARSE_RANGE
 
   // 1. Décalage grossier, sur la vignette réduite 4 fois : d'abord autour du
