@@ -337,8 +337,26 @@ function placeItems(sc: Scene): Placed[] {
     const n = [...item.text].length
     // Un seul caractère : impossible de savoir s'il est écrit en colonne ou en ligne.
     const orient = n < 2 ? '?' : r.h > r.w * 1.4 ? 'v' : 'h'
-    return { i, r, n, orient }
+    return { i, r: tighten(r, n, orient), n, orient }
   })
+}
+
+// L'OCR élargit ses cadres pour bien lire les bords des caractères. Pour placer
+// les furigana, on revient à la largeur réelle d'une colonne (ou à la hauteur
+// d'une ligne) : à peu près la taille d'un caractère.
+function tighten(r: Rect, n: number, orient: 'v' | 'h' | '?'): Rect {
+  const cx = r.x + r.w / 2
+  const cy = r.y + r.h / 2
+  if (orient === 'v') {
+    const w = Math.min(r.w, (r.h / n) * 1.05)
+    return { x: cx - w / 2, y: r.y, w, h: r.h }
+  }
+  if (orient === 'h') {
+    const h = Math.min(r.h, (r.w / n) * 1.05)
+    return { x: r.x, y: cy - h / 2, w: r.w, h }
+  }
+  const side = Math.min(r.w, r.h)
+  return { x: cx - side / 2, y: cy - side / 2, w: side, h: side }
 }
 
 const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.min(a1, b1) - Math.max(a0, b0)
@@ -645,18 +663,56 @@ function showApp() {
   renderMetrics()
 }
 
+// Ouvre une photo prise ou choisie. On passe par une balise <img> : Safari y
+// applique l'orientation de la photo, et on réduit l'image à 2400 px au plus,
+// car les photos de l'iPhone (12 à 48 Mpx) dépassent ce que Safari accepte
+// de garder en mémoire pour un canevas.
+async function decodePhoto(file: File): Promise<ImageBitmap> {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = new Image()
+    img.src = url
+    await img.decode()
+    const s = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight))
+    const c = document.createElement('canvas')
+    c.width = Math.round(img.naturalWidth * s)
+    c.height = Math.round(img.naturalHeight * s)
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+    return await createImageBitmap(c)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+function stopCamera() {
+  const stream = video.srcObject as MediaStream | null
+  stream?.getTracks().forEach((t) => t.stop())
+  video.srcObject = null
+}
+
 async function openPhoto(file: File) {
+  showApp()
+  setStatus('Ouverture de la photo…')
+  let bitmap: ImageBitmap
+  try {
+    bitmap = await decodePhoto(file)
+  } catch (e) {
+    lastError = `Photo : ${e instanceof Error ? e.message : e} (${file.type || 'type inconnu'}, ${Math.round(file.size / 1024)} Ko)`
+    setStatus('Impossible d\u2019ouvrir cette photo')
+    renderMetrics()
+    return
+  }
   photoBitmap?.close()
-  photoBitmap = await createImageBitmap(file)
+  photoBitmap = bitmap
   mode = 'photo'
-  video.pause()
+  // La caméra en direct ne sert plus : on la coupe pour libérer la mémoire.
+  stopCamera()
   still.hidden = false
   freezeBtn.textContent = 'Caméra'
   freezeBtn.classList.add('on')
   scene = null
   draw()
   drawStill()
-  showApp()
   setStatus('Lecture de la photo…')
   while (busy) await new Promise((r) => setTimeout(r, 50))
   await processOnce(1920)
