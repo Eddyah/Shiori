@@ -1,6 +1,6 @@
 import './style.css'
 import { hasKanji, splitFurigana } from './kana'
-import { grabThumb, estimateShift, halfThumb, THUMB_W, type Thumb } from './track'
+import { grabThumb, estimateMotion, pyramid, THUMB_W, type Pyramid } from './track'
 import type { Backend, LangResponse, ModelId, OcrItem, OcrResponse, Token } from './protocol'
 
 // ---------- Éléments ----------
@@ -326,17 +326,36 @@ type Scene = {
   ratio: number
   items: OcrItem[]
   tokens: Token[][]
-  ref?: Thumb
-  refHalf?: Thumb
+  ref?: Pyramid
   prev?: { text: string; r: Rect }[]
 }
 let scene: Scene | null = null
-// Décalage (en points d'écran) entre l'image lue et l'image affichée maintenant.
-let offset = { x: 0, y: 0 }
+// Passage de l'image lue à l'image affichée maintenant, en points d'écran :
+// point affiché = centre + s × (point lu − centre) + (x, y).
+// s change quand on s'approche ou s'éloigne du texte.
+type View = { s: number; x: number; y: number }
+let view: View = { s: 1, x: 0, y: 0 }
 let trackingLost = false
 // Image de référence du suivi. Quand la caméra s'en éloigne trop, on en prend
-// une nouvelle (base = décalage cumulé, en pixels de vignette).
-let anchor: { thumb: Thumb; half: Thumb; base: { x: number; y: number } } | null = null
+// une nouvelle (base = mouvement cumulé depuis l'image lue, en pixels de vignette).
+type Motion = { s: number; dx: number; dy: number }
+let anchor: { pyr: Pyramid; base: Motion; last: Motion } | null = null
+
+// Centre de l'image source à l'écran (centre du zoom).
+function viewCenter() {
+  if (!scene) return { x: 0, y: 0 }
+  const m = mapper(scene.src)
+  return { x: m.x(scene.src.w / 2), y: m.y(scene.src.h / 2) }
+}
+// Point de la mise en page (image lue) vers l'écran, et l'inverse.
+function toScreen(r: Rect): Rect {
+  const c = viewCenter()
+  return { x: c.x + view.s * (r.x - c.x) + view.x, y: c.y + view.s * (r.y - c.y) + view.y, w: r.w * view.s, h: r.h * view.s }
+}
+function fromScreen(r: Rect): Rect {
+  const c = viewCenter()
+  return { x: c.x + (r.x - view.x - c.x) / view.s, y: c.y + (r.y - view.y - c.y) / view.s, w: r.w / view.s, h: r.h / view.s }
+}
 
 // Zones de texte à l'écran et regroupement en bulles.
 type Rect = { x: number; y: number; w: number; h: number }
@@ -456,8 +475,9 @@ const similarText = (a: string, b: string) => {
 function stabilize(ps: Placed[], sc: Scene, prev: { text: string; r: Rect }[]) {
   for (const p of ps) {
     const text = sc.items[p.i].text
-    const cx = p.r.x + p.r.w / 2 + offset.x
-    const cy = p.r.y + p.r.h / 2 + offset.y
+    const shown = toScreen(p.r)
+    const cx = shown.x + shown.w / 2
+    const cy = shown.y + shown.h / 2
     const tol = Math.max(10, 0.8 * Math.min(p.r.w, p.r.h))
     let best: Rect | null = null
     let bestD = Infinity
@@ -471,13 +491,12 @@ function stabilize(ps: Placed[], sc: Scene, prev: { text: string; r: Rect }[]) {
     }
     if (!best) continue
     const k = 0.25 // part de la nouvelle mesure
-    const ox = best.x - offset.x
-    const oy = best.y - offset.y
+    const old = fromScreen(best)
     p.r = {
-      x: ox + (p.r.x - ox) * k,
-      y: oy + (p.r.y - oy) * k,
-      w: best.w + (p.r.w - best.w) * k,
-      h: best.h + (p.r.h - best.h) * k,
+      x: old.x + (p.r.x - old.x) * k,
+      y: old.y + (p.r.y - old.y) * k,
+      w: old.w + (p.r.w - old.w) * k,
+      h: old.h + (p.r.h - old.h) * k,
     }
   }
 }
@@ -513,7 +532,10 @@ function draw() {
   }
   // Mouvement trop grand pour être suivi : on n'affiche rien jusqu'à la lecture suivante.
   if (trackingLost) return
-  ctx.translate(offset.x, offset.y)
+  const c = viewCenter()
+  ctx.translate(c.x + view.x, c.y + view.y)
+  ctx.scale(view.s, view.s)
+  ctx.translate(-c.x, -c.y)
 
   // Bulle ouverte dans le panneau : on l'entoure.
   const sel = selectedPoint && !sheet.hidden ? bubbleAt(selectedPoint.x, selectedPoint.y) : null
@@ -625,36 +647,40 @@ function closeSheet() {
 // À chaque image de la caméra, on mesure de combien le texte a bougé depuis
 // l'image lue, et on décale les furigana d'autant.
 let lastMotionAt = performance.now()
-let lastTarget: { x: number; y: number } | null = null
+let lastTarget: View | null = null
 
 function trackStep(fresh = false) {
   const sc = scene
   if (!sc?.ref || video.readyState < 2) return
-  if (fresh || !anchor) anchor = { thumb: sc.ref, half: sc.refHalf ?? halfThumb(sc.ref), base: { x: 0, y: 0 } }
-  const cur = grabThumb(video, sc.src.w, sc.src.h)
-  const d = estimateShift(anchor.thumb, cur, anchor.half)
+  if (fresh || !anchor) anchor = { pyr: sc.ref, base: { s: 1, dx: 0, dy: 0 }, last: { s: 1, dx: 0, dy: 0 } }
+  const cur = pyramid(grabThumb(video, sc.src.w, sc.src.h))
+  const d = estimateMotion(anchor.pyr, cur, anchor.last)
   if (d.lost) {
     trackingLost = true
     lastMotionAt = performance.now()
     return
   }
   trackingLost = false
-  const tx = anchor.base.x + d.dx
-  const ty = anchor.base.y + d.dy
-  // Loin de la référence : l'image actuelle devient la nouvelle référence, pour
-  // pouvoir suivre de grands mouvements sans perdre le texte.
-  if (Math.hypot(d.dx, d.dy) > 16) anchor = { thumb: cur, half: halfThumb(cur), base: { x: tx, y: ty } }
+  // Mouvement total depuis l'image lue = mouvement de la référence, puis depuis la référence.
+  const b = anchor.base
+  const total = { s: d.s * b.s, dx: d.s * b.dx + d.dx, dy: d.s * b.dy + d.dy }
+  // Loin de la référence (décalage ou zoom) : l'image actuelle devient la
+  // nouvelle référence, pour suivre de grands mouvements sans perdre le texte.
+  if (Math.hypot(d.dx, d.dy) > 16 || Math.abs(d.s - 1) > 0.08) anchor = { pyr: cur, base: total, last: { s: 1, dx: 0, dy: 0 } }
+  else anchor.last = { s: d.s, dx: d.dx, dy: d.dy }
   const m = mapper(sc.src)
   const k = (sc.src.w / THUMB_W) * m.scale // pixels de vignette vers points d'écran
-  const next = { x: tx * k, y: ty * k }
+  const next: View = { s: total.s, x: total.dx * k, y: total.dy * k }
+  // Écart en points d'écran entre deux vues (le zoom compte au bord de l'écran).
+  const gap = (a: View, z: View) => Math.hypot(a.x - z.x, a.y - z.y) + Math.abs(a.s - z.s) * 200
   // Plus de 1,5 point d'une image à l'autre : la caméra bouge.
-  if (!fresh && lastTarget && Math.hypot(next.x - lastTarget.x, next.y - lastTarget.y) > 1.5) lastMotionAt = performance.now()
+  if (!fresh && lastTarget && gap(next, lastTarget) > 1.5) lastMotionAt = performance.now()
   lastTarget = next
   // Lissage adaptatif : les petits écarts (bruit de mesure, main qui tremble)
   // sont fortement amortis ; les vrais mouvements sont suivis tout de suite.
-  const dist = Math.hypot(next.x - offset.x, next.y - offset.y)
+  const dist = gap(next, view)
   const a = fresh ? 1 : dist < 3 ? 0.2 : dist < 10 ? 0.5 : 1
-  offset = { x: offset.x + (next.x - offset.x) * a, y: offset.y + (next.y - offset.y) * a }
+  view = { s: view.s + (next.s - view.s) * a, x: view.x + (next.x - view.x) * a, y: view.y + (next.y - view.y) * a }
 }
 
 type VideoWithFrameCallback = HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
@@ -686,7 +712,7 @@ async function processOnce(maxSide: number) {
     const w = Math.round(src.w * s)
     const h = Math.round(src.h * s)
     // Vignette de la même image, prise juste avant, pour suivre le mouvement ensuite.
-    const ref = mode === 'live' ? grabThumb(src.el, src.w, src.h) : undefined
+    const ref = mode === 'live' ? pyramid(grabThumb(src.el, src.w, src.h)) : undefined
     const bitmap = await createImageBitmap(src.el as ImageBitmapSource, { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' })
     const capture = performance.now() - t0
     await ocrReady
@@ -699,11 +725,11 @@ async function processOnce(maxSide: number) {
         mode === 'live' && scene?.ref && !trackingLost && layoutKey?.scene === scene
           ? placed.map((p) => ({
               text: scene!.items[p.i].text,
-              r: { x: p.r.x + offset.x, y: p.r.y + offset.y, w: p.r.w, h: p.r.h },
+              r: toScreen(p.r),
             }))
           : undefined
-      scene = { src, ratio: src.w / w, items: ocr.items, tokens: lang.tokens, ref, refHalf: ref && halfThumb(ref), prev }
-      offset = { x: 0, y: 0 }
+      scene = { src, ratio: src.w / w, items: ocr.items, tokens: lang.tokens, ref, prev }
+      view = { s: 1, x: 0, y: 0 }
       trackingLost = false
       if (ref && mode === 'live') trackStep(true)
       draw()
@@ -743,7 +769,9 @@ function needRead(now: number) {
   if (!scene?.ref) return true
   if (now - lastMotionAt < STABLE_MS) return false
   if (trackingLost) return true
-  if (Math.hypot(offset.x, offset.y) > 24) return true
+  // Décalé de plus de 24 points, ou zoom de plus de 12 % (on s'est approché) :
+  // la lecture d'avant ne colle plus assez, on relit.
+  if (Math.hypot(view.x, view.y) > 24 || Math.abs(view.s - 1) > 0.12) return true
   if (scene.items.length === 0) return now - lastReadAt > 2000
   return now - lastReadAt > 10_000
 }
@@ -1094,8 +1122,9 @@ $('stage').addEventListener('click', (e) => {
   const rect = overlay.getBoundingClientRect()
   const x = e.clientX - rect.left
   const y = e.clientY - rect.top
-  const b = trackingLost ? null : bubbleAt(x - offset.x, y - offset.y)
-  if (b) void openSheet(b, x - offset.x, y - offset.y)
+  const p = fromScreen({ x, y, w: 0, h: 0 })
+  const b = trackingLost ? null : bubbleAt(p.x, p.y)
+  if (b) void openSheet(b, p.x, p.y)
   else closeSheet()
 })
 $('sheet-close').addEventListener('click', closeSheet)

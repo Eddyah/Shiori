@@ -61,8 +61,9 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
 - Manga (choisi par l'utilisatrice) : furigana discrets à droite des
   colonnes, dans l'espace libre ; toucher une bulle ouvre son texte à
   l'horizontale, en grand, avec les furigana.
-- Les furigana suivent le texte quand la caméra bouge (suivi du mouvement
-  entre deux lectures, `src/track.ts`).
+- Les furigana suivent le texte quand la caméra bouge ou s'approche (suivi
+  du décalage et du zoom entre deux lectures, `src/track.ts`). Un zoom de
+  plus de 12 % relance une lecture une fois la caméra stable.
 - Lecture économe par défaut : l'OCR ne tourne que si la caméra a bougé de
   plus de 24 points puis reste stable 0,35 s, si rien n'a été trouvé (toutes
   les 2 s) ou toutes les 10 s. Veille (image figée) après 90 s sans
