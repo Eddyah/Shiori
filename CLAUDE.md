@@ -70,7 +70,14 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   bulle lue est dessous, glisser vers le bas pour fermer ; fermé à la main,
   il ne se rouvre que pour de nouvelles bulles). Réglage « Kanji que je
   connais » (N5, N5 et N4…) : pas de furigana pour ces kanji, ce qui libère
-  de la place (listes de Jonathan Waller dans `src/jlpt.ts`).
+  de la place (listes de Jonathan Waller dans `src/jlpt.ts`). Le panneau
+  vaut aussi pour le texte horizontal dense (choix du 2026-12-19, capture
+  Instagram) ; il garde les retours à la ligne des blocs horizontaux.
+- Placement : le worker OCR mesure l'encre de chaque ligne dans l'image
+  (`src/ink.ts`) ; les furigana se calent sur cette boîte, plus juste que
+  le cadre de l'OCR (qui déborde, pas toujours également). Un caractère
+  isolé lu à moins de 0,7 de confiance est ignoré (motifs pris pour des
+  kanji).
 - Les furigana suivent le texte quand la caméra bouge ou s'approche (suivi
   du décalage et du zoom entre deux lectures, `src/track.ts`). Un zoom de
   plus de 12 % relance une lecture une fois la caméra stable.

@@ -26,9 +26,9 @@ export function maxRubySize(r: Rect, n: number, vertical: boolean, room: number)
 
 /**
  * Place les lectures à la taille `size`, ou rend null si elles ne tiennent pas
- * le long de la zone.
+ * le long de la zone (sauf avec `strict` à false : on les place quand même).
  */
-export function layoutRuby(r: Rect, n: number, vertical: boolean, segs: Seg[], size: number): Glyph[] | null {
+export function layoutRuby(r: Rect, n: number, vertical: boolean, segs: Seg[], size: number, strict = true): Glyph[] | null {
   const start = vertical ? r.y : r.x
   const length = vertical ? r.h : r.w
   const cell = length / Math.max(1, n)
@@ -53,7 +53,7 @@ export function layoutRuby(r: Rect, n: number, vertical: boolean, segs: Seg[], s
     const limit = i < spans.length - 1 ? spans[i + 1].at - gap - s.l : start + length + slack - s.l
     s.at = Math.min(s.at, limit)
   }
-  for (let i = 0; i < spans.length; i++) {
+  for (let i = 0; strict && i < spans.length; i++) {
     const s = spans[i]
     if (s.at < start - slack - 0.5) return null
     if (s.at + s.l > start + length + slack + 0.5) return null

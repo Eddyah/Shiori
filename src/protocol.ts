@@ -4,7 +4,8 @@ export type ModelId = 'v6-tiny' | 'v6-small' | 'v5-mobile'
 export type Backend = 'auto' | 'wasm'
 
 export type Box = { x: number; y: number; width: number; height: number }
-export type OcrItem = { text: string; box: Box; confidence: number }
+// ink : où est vraiment l'encre de la ligne (le cadre de l'OCR déborde), voir src/ink.ts.
+export type OcrItem = { text: string; box: Box; confidence: number; ink?: Box }
 
 export type OcrRequest =
   | { type: 'init'; model: ModelId; backend: Backend }

@@ -10,7 +10,8 @@ import {
   V6_TINY_MODEL,
   isWebGpuAvailable,
 } from 'ppu-paddle-ocr/web'
-import type { ModelId, OcrItem, OcrRequest, OcrResponse } from './protocol'
+import type { Box, ModelId, OcrItem, OcrRequest, OcrResponse } from './protocol'
+import { inkBox } from './ink'
 
 const PRESETS: Record<ModelId, { detection: string; recognition: string; charactersDictionary: string }> = {
   'v6-tiny': V6_TINY_MODEL,
@@ -111,13 +112,30 @@ function setDetectionSize(w: number, h: number) {
   lastDetect = `${Math.round(w * s)}×${Math.round(h * s)}`
 }
 
+// Boîte de l'encre d'une ligne, en pixels de l'image lue (mêmes repères que box).
+function findInk(ctx: OffscreenCanvasRenderingContext2D, text: string, box: Box): Box | undefined {
+  const x = Math.max(0, Math.floor(box.x))
+  const y = Math.max(0, Math.floor(box.y))
+  const w = Math.min(ctx.canvas.width - x, Math.ceil(box.width))
+  const h = Math.min(ctx.canvas.height - y, Math.ceil(box.height))
+  if (w < 3 || h < 3) return undefined
+  const n = [...text].length
+  const vertical = n < 2 ? null : h > w * 1.4
+  try {
+    const r = inkBox(ctx.getImageData(x, y, w, h).data, w, h, vertical)
+    return r ? { x: x + r.x, y: y + r.y, width: r.w, height: r.h } : undefined
+  } catch {
+    return undefined
+  }
+}
+
 async function run(id: number, bitmap: ImageBitmap) {
   if (!service) throw new Error('OCR pas encore prêt')
   setDetectionSize(bitmap.width, bitmap.height)
   if (!canvas || canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
     canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
   }
-  const ctx = canvas.getContext('2d')!
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
   ctx.drawImage(bitmap, 0, 0)
   bitmap.close()
   const t0 = performance.now()
@@ -125,7 +143,7 @@ async function run(id: number, bitmap: ImageBitmap) {
   const ms = Math.round(performance.now() - t0)
   const items: OcrItem[] = result.results
     .filter((r) => r.text.trim().length > 0)
-    .map((r) => ({ text: r.text, box: r.box, confidence: r.confidence }))
+    .map((r) => ({ text: r.text, box: r.box, confidence: r.confidence, ink: findInk(ctx, r.text, r.box) }))
   post({ type: 'result', id, ms, items, detect: lastDetect })
 }
 

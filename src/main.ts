@@ -469,35 +469,39 @@ let selectedPoint: { x: number; y: number } | null = null
 function placeItems(sc: Scene): Placed[] {
   const m = mapper(sc.src)
   const k = sc.ratio // de l'image envoyée à l'OCR vers l'image source
+  const screen = (b: OcrItem['box']) => ({ x: m.x(b.x * k), y: m.y(b.y * k), w: b.width * k * m.scale, h: b.height * k * m.scale })
   return sc.items.map((item, i) => {
-    const r = {
-      x: m.x(item.box.x * k),
-      y: m.y(item.box.y * k),
-      w: item.box.width * k * m.scale,
-      h: item.box.height * k * m.scale,
-    }
+    const r = screen(item.box)
     const n = [...item.text].length
     // Un seul caractère : impossible de savoir s'il est écrit en colonne ou en ligne.
     const orient = n < 2 ? '?' : r.h > r.w * 1.4 ? 'v' : 'h'
-    return { i, r: tighten(r, n, orient), n, orient }
+    // Boîte de l'encre mesurée dans l'image quand elle est plausible, sinon estimation.
+    const ink = item.ink ? screen(item.ink) : null
+    const ok = ink && ink.w > 2 && ink.h > 2 && (orient === 'v' ? ink.h > ink.w * (n / 3) : orient === 'h' ? ink.w > ink.h * (n / 3) : true)
+    return { i, r: ok ? ink! : tighten(r, n, orient), n, orient }
   })
 }
 
-// L'OCR élargit ses cadres pour bien lire les bords des caractères (de 40 %
-// de l'épaisseur du texte de chaque côté). Pour placer les furigana, on revient
-// à l'épaisseur réelle des caractères : sinon une colonne semble toucher sa
-// voisine et il ne reste aucune place pour ses lectures. Le pas des caractères
-// le long de la colonne compte aussi l'interlettre, d'où le 0,82.
+// L'OCR élargit ses cadres pour bien lire les bords des caractères : de 40 %
+// de l'épaisseur du texte sur les côtés, de 60 % aux deux bouts (cadre =
+// texte + 1,8 × épaisseur en travers). Pour placer les furigana, on revient
+// au texte lui-même : sinon une colonne semble toucher sa voisine, et les
+// lectures glissent vers le kanji d'à côté. Le pas des caractères compte aussi
+// l'interlettre, d'où le 0,82 pour l'épaisseur des caractères.
 function tighten(r: Rect, n: number, orient: 'v' | 'h' | '?'): Rect {
   const cx = r.x + r.w / 2
   const cy = r.y + r.h / 2
   if (orient === 'v') {
-    const w = Math.min(r.w * 0.78, (r.h / n) * 0.82)
-    return { x: cx - w / 2, y: r.y, w, h: r.h }
+    const pad = Math.min(r.w / 3, (r.h - n * r.w * 0.4) / 2) // bouts ajoutés par l'OCR
+    const h = r.h - 2 * Math.max(0, pad)
+    const w = Math.min(r.w * 0.78, (h / n) * 0.82)
+    return { x: cx - w / 2, y: r.y + Math.max(0, pad), w, h }
   }
   if (orient === 'h') {
-    const h = Math.min(r.h * 0.78, (r.w / n) * 0.82)
-    return { x: r.x, y: cy - h / 2, w: r.w, h }
+    const pad = Math.min(r.h / 3, (r.w - n * r.h * 0.4) / 2)
+    const w = r.w - 2 * Math.max(0, pad)
+    const h = Math.min(r.h * 0.78, (w / n) * 0.82)
+    return { x: r.x + Math.max(0, pad), y: cy - h / 2, w, h }
   }
   const side = Math.min(r.w, r.h) * 0.78
   return { x: cx - side / 2, y: cy - side / 2, w: side, h: side }
@@ -564,7 +568,9 @@ function rubySegs(sc: Scene, p: Placed): Seg[] {
 function planBubbles(sc: Scene) {
   glyphs.clear()
   for (const b of bubbles) {
-    b.text = b.members.map((p) => sc.items[p.i].text).join('')
+    // Colonnes d'une bulle verticale : une même phrase qui continue. Lignes d'un
+    // bloc horizontal : on garde les retours à la ligne (listes, adresses…).
+    b.text = b.members.map((p) => sc.items[p.i].text).join(b.vertical ? '' : '\n')
     const parts = b.members.map((p) => {
       const vertical = b.vertical && p.orient !== 'h'
       const segs = rubySegs(sc, p)
@@ -576,7 +582,10 @@ function planBubbles(sc: Scene) {
     b.size = Math.min(...parts.filter((q) => q.segs.length).map((q) => q.size!), 99)
     for (const q of parts) {
       if (!q.segs.length) continue
-      const g = layoutRuby(q.p.r, q.p.n, q.vertical, q.segs, b.size) ?? layoutRuby(q.p.r, q.p.n, q.vertical, q.segs, q.size!)
+      const g =
+        layoutRuby(q.p.r, q.p.n, q.vertical, q.segs, b.size) ??
+        layoutRuby(q.p.r, q.p.n, q.vertical, q.segs, q.size!) ??
+        layoutRuby(q.p.r, q.p.n, q.vertical, q.segs, b.size, false)
       if (g) glyphs.set(q.p, g)
     }
   }
@@ -672,7 +681,9 @@ function draw() {
   const sc = scene
   // La mise en page ne change qu'avec une nouvelle lecture ; ensuite on la décale.
   if (!layoutKey || layoutKey.scene !== sc || layoutKey.w !== W || layoutKey.h !== H) {
-    placed = placeItems(sc).filter((p) => p.n > 0)
+    // Un caractère isolé lu sans assurance est presque toujours un motif de
+    // l'image (gâteau, icône) pris pour un kanji : on l'ignore.
+    placed = placeItems(sc).filter((p) => p.n > 0 && !(p.n === 1 && sc.items[p.i].confidence < 0.7))
     if (sc.prev) {
       stabilize(placed, sc, sc.prev)
       sc.prev = undefined
@@ -1662,7 +1673,7 @@ if (import.meta.env.DEV) {
           const room = freeSpace(p, placed, v)
           const segs = scene ? rubySegs(scene, p) : []
           const max = maxRubySize(p.r, p.n, v, room)
-          return { r: p.r, n: p.n, orient: p.orient, room, max, segs, fit: fitRuby(p.r, p.n, v, segs, max), text: scene?.items[p.i].text }
+          return { r: p.r, n: p.n, orient: p.orient, room, max, segs, fit: fitRuby(p.r, p.n, v, segs, max), text: scene?.items[p.i].text, conf: scene?.items[p.i].confidence }
         }),
       })),
     __shiori: () => ({ mode, running, busy, trackingLost, view, idleReads, sinceMotion: performance.now() - lastMotionAt, sinceRead: performance.now() - lastReadAt, scene: !!scene, ref: !!scene?.ref }),
