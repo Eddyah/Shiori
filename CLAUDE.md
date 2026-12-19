@@ -39,6 +39,9 @@ Google Lens. Construite à partir de zéro.
 - Ajouter un mot au dictionnaire d'un seul geste (appui long).
 - Premier lancement guidé en trois écrans : viser, figer, toucher un mot.
 - Réglages techniques (résolution, modèle) rangés dans un menu avancé.
+- Ne pas faire chauffer le téléphone (demandé le 2026-12-19) : relire le
+  texte seulement quand la caméra a bougé puis s'est stabilisée, rien quand
+  l'image est figée, veille automatique quand rien ne bouge.
 - Pas de lampe torche (écartée).
 
 ### Prototype de mesure : résultats (iPhone de test, 2026-12-18)
@@ -60,6 +63,13 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   l'horizontale, en grand, avec les furigana.
 - Les furigana suivent le texte quand la caméra bouge (suivi du mouvement
   entre deux lectures, `src/track.ts`).
+- Lecture économe par défaut : l'OCR ne tourne que si la caméra a bougé de
+  plus de 24 points puis reste stable 0,35 s, si rien n'a été trouvé (toutes
+  les 2 s) ou toutes les 10 s. Veille (image figée) après 90 s sans
+  mouvement. Le suivi du mouvement ne traite qu'une image sur trois quand la
+  caméra est immobile.
+- Mode photo : la caméra en direct et l'OCR sont coupés avant d'ouvrir
+  l'appareil photo d'iOS (sinon écran noir) ; photo réduite à 2400 px.
 - Reste fragile : petits signes (す/ず, が/か), mots isolés.
 
 ### Décisions prises

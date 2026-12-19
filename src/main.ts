@@ -24,7 +24,7 @@ const sel = {
 
 // ---------- Réglages, gardés sur le téléphone ----------
 type Settings = { model: ModelId; res: number; interval: number; backend: Backend; boxes: boolean }
-const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: 1000, backend: 'auto', boxes: false }
+const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false }
 let settings: Settings = { ...DEFAULTS }
 try {
   settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('toumei-proto') ?? '{}') }
@@ -32,6 +32,15 @@ try {
   // réglages par défaut
 }
 // Avec WebGPU, 1280 px devient le réglage conseillé : on y passe une fois les anciens réglages.
+// Lecture économe (seulement quand la caméra a bougé) par défaut, pour ne pas chauffer.
+if (localStorage.getItem('shiori-eco') !== '1') {
+  settings.interval = -1
+  try {
+    localStorage.setItem('shiori-eco', '1')
+  } catch {
+    // stockage indisponible
+  }
+}
 if (localStorage.getItem('shiori-res-1280') !== '1') {
   if (settings.res < 1280) settings.res = 1280
   try {
@@ -80,7 +89,7 @@ document.addEventListener('visibilitychange', () => {
 })
 
 // ---------- Mesures ----------
-type Run = { key: string; capture: number; ocr: number; lang: number; total: number; chars: number; items: number }
+type Run = { key: string; at: number; capture: number; ocr: number; lang: number; total: number; chars: number; items: number }
 const runs: Run[] = []
 const env = {
   ocrInitMs: 0,
@@ -127,6 +136,7 @@ function renderMetrics() {
     ['Version de l\u2019app', __APP_VERSION__],
     ['Réglage en cours', settingsKey()],
     ['Lectures mesurées', String(cur.length)],
+    ['Lectures sur la dernière minute', String(runs.filter((r) => performance.now() - r.at < 60000).length)],
     ['OCR, médiane (90 % sous)', cur.length ? `${ms(median(cur.map((r) => r.ocr)))} (${ms(p90(cur.map((r) => r.ocr)))})` : '—'],
     ['Mots et lectures, médiane', cur.length ? ms(median(cur.map((r) => r.lang))) : '—'],
     ['Capture de l\u2019image, médiane', cur.length ? ms(median(cur.map((r) => r.capture))) : '—'],
@@ -625,6 +635,9 @@ function closeSheet() {
 // ---------- Suivi du mouvement ----------
 // À chaque image de la caméra, on mesure de combien le texte a bougé depuis
 // l'image lue, et on décale les furigana d'autant.
+let lastMotionAt = performance.now()
+let lastTarget: { x: number; y: number } | null = null
+
 function trackStep(fresh = false) {
   const sc = scene
   if (!sc?.ref || video.readyState < 2) return
@@ -633,6 +646,7 @@ function trackStep(fresh = false) {
   const d = estimateShift(anchor.thumb, cur, anchor.half)
   if (d.lost) {
     trackingLost = true
+    lastMotionAt = performance.now()
     return
   }
   trackingLost = false
@@ -644,6 +658,9 @@ function trackStep(fresh = false) {
   const m = mapper(sc.src)
   const k = (sc.src.w / THUMB_W) * m.scale // pixels de vignette vers points d'écran
   const next = { x: tx * k, y: ty * k }
+  // Plus de 1,5 point d'une image à l'autre : la caméra bouge.
+  if (!fresh && lastTarget && Math.hypot(next.x - lastTarget.x, next.y - lastTarget.y) > 1.5) lastMotionAt = performance.now()
+  lastTarget = next
   // Lissage adaptatif : les petits écarts (bruit de mesure, main qui tremble)
   // sont fortement amortis ; les vrais mouvements sont suivis tout de suite.
   const dist = Math.hypot(next.x - offset.x, next.y - offset.y)
@@ -652,8 +669,11 @@ function trackStep(fresh = false) {
 }
 
 type VideoWithFrameCallback = HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
+let frameCount = 0
 function onVideoFrame() {
-  if (mode === 'live' && scene?.ref) {
+  // Caméra immobile depuis plus d'une seconde : on ne suit qu'une image sur trois.
+  const calm = performance.now() - lastMotionAt > 1000
+  if (mode === 'live' && scene?.ref && (!calm || ++frameCount % 3 === 0)) {
     trackStep()
     draw()
   }
@@ -703,6 +723,7 @@ async function processOnce(maxSide: number) {
     lastText = ocr.items.map((it) => it.text).join('\n')
     runs.push({
       key: settingsKey(),
+      at: performance.now(),
       capture: Math.round(capture),
       ocr: ocr.ms,
       lang: lang.ms,
@@ -721,14 +742,53 @@ async function processOnce(maxSide: number) {
   }
 }
 
+// Lecture économe : l'OCR est ce qui fait chauffer le téléphone. On ne relit que
+// si la caméra a bougé (ou perdu le texte) puis s'est stabilisée, si rien n'a
+// été trouvé, ou au bout de 10 s. Sans mouvement pendant 90 s, l'app se met en
+// veille (image figée) jusqu'à ce qu'on touche Reprendre.
+const STABLE_MS = 350
+const SLEEP_MS = 90_000
+let lastReadAt = 0
+
+function needRead(now: number) {
+  if (!scene?.ref) return true
+  if (now - lastMotionAt < STABLE_MS) return false
+  if (trackingLost) return true
+  if (Math.hypot(offset.x, offset.y) > 24) return true
+  if (scene.items.length === 0) return now - lastReadAt > 2000
+  return now - lastReadAt > 10_000
+}
+
+function goToSleep() {
+  mode = 'frozen'
+  video.pause()
+  freezeBtn.textContent = 'Reprendre'
+  freezeBtn.classList.add('on')
+  setStatus('En veille pour ne pas chauffer : touche Reprendre')
+}
+
 async function loop() {
   if (running) return
   running = true
+  lastMotionAt = performance.now()
   while (mode === 'live') {
     const t = performance.now()
-    await processOnce(settings.res)
-    const wait = settings.interval - (performance.now() - t)
-    await new Promise((r) => setTimeout(r, Math.max(30, wait)))
+    if (settings.interval >= 0) {
+      await processOnce(settings.res)
+      lastReadAt = performance.now()
+      const wait = settings.interval - (performance.now() - t)
+      await new Promise((r) => setTimeout(r, Math.max(30, wait)))
+      continue
+    }
+    if (t - lastMotionAt > SLEEP_MS && t - lastReadAt > SLEEP_MS / 2) {
+      goToSleep()
+      break
+    }
+    if (needRead(t)) {
+      await processOnce(settings.res)
+      lastReadAt = performance.now()
+    }
+    await new Promise((r) => setTimeout(r, 100))
   }
   running = false
 }
