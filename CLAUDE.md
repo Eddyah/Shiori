@@ -68,9 +68,13 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   les 2 s) ou toutes les 10 s. Veille (image figée) après 90 s sans
   mouvement. Le suivi du mouvement ne traite qu'une image sur trois quand la
   caméra est immobile.
-- Mode photo : la caméra en direct et l'OCR sont coupés avant d'ouvrir
-  l'appareil photo d'iOS (sinon écran noir) ; photo réduite à 1920 px. Si l'iPhone ferme la page pendant la prise ou la
-  lecture d'une photo, l'écran d'accueil le signale.
+- Mode photo : la caméra en direct est coupée avant d'ouvrir l'appareil
+  photo d'iOS (sinon écran noir) ; photo réduite à 1920 px. Ne pas relancer
+  le worker OCR à chaque photo (la mémoire WebGPU grimpe, la page plante).
+  Si l'iPhone ferme la page pendant une photo, l'écran d'accueil le signale.
+- Mise au point : sur iPhone Pro, l'objectif principal ne fait pas le point
+  de près. On choisit la caméra virtuelle « triple » ou « double grand-angle »
+  (macro automatique) avec un zoom ×2.
 - Reste fragile : petits signes (す/ず, が/か), mots isolés.
 
 ### Décisions prises

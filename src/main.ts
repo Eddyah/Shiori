@@ -198,18 +198,7 @@ let ocrWorker: Worker
 let ocrReady: Promise<void>
 let pendingOcr = new Map<number, (r: { ms: number; items: OcrItem[] }) => void>()
 
-let ocrStopped = false
-
-// Libère la mémoire de l'OCR (modèles, WebGPU) le temps de prendre une photo.
-function stopOcrWorker() {
-  ocrWorker?.terminate()
-  pendingOcr.forEach((resolve) => resolve({ ms: 0, items: [] }))
-  pendingOcr = new Map()
-  ocrStopped = true
-}
-
 function startOcrWorker() {
-  ocrStopped = false
   ocrWorker?.terminate()
   pendingOcr.forEach((resolve) => resolve({ ms: 0, items: [] }))
   pendingOcr = new Map()
@@ -794,15 +783,58 @@ async function loop() {
 }
 
 // ---------- Caméra et photo ----------
+// Sur les iPhone Pro, l'objectif principal ne fait pas le point de près : le
+// texte d'un livre reste flou. Les caméras « virtuelles » (triple, double
+// grand-angle) passent toutes seules en mode macro, comme l'app Appareil photo.
+// On les choisit quand elles existent, avec un zoom ×2 qui redonne le cadrage
+// de l'objectif principal (×1 = ultra grand-angle sur ces caméras).
+const SIZE = { width: { ideal: 1920 }, height: { ideal: 1080 } }
+
+function pickVirtualCamera(devices: MediaDeviceInfo[]) {
+  const cams = devices.filter((d) => d.kind === 'videoinput' && d.label)
+  return (
+    cams.find((d) => /triple/i.test(d.label)) ??
+    cams.find((d) => /(dual|double).*(wide|grand)|(wide|grand).*(dual|double)/i.test(d.label)) ??
+    null
+  )
+}
+
+type ZoomCaps = MediaTrackCapabilities & { zoom?: { min: number; max: number }; focusMode?: string[] }
+
 async function startCamera() {
-  const stream = await navigator.mediaDevices.getUserMedia({
+  let stream = await navigator.mediaDevices.getUserMedia({
     audio: false,
-    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    video: { facingMode: { ideal: 'environment' }, ...SIZE },
   })
+  let label = stream.getVideoTracks()[0]?.label ?? ''
+  try {
+    const virtual = pickVirtualCamera(await navigator.mediaDevices.enumerateDevices())
+    if (virtual && virtual.label !== label) {
+      stream.getTracks().forEach((t) => t.stop())
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { deviceId: { exact: virtual.deviceId }, ...SIZE } })
+      label = virtual.label
+    }
+  } catch {
+    // on garde la caméra par défaut
+    if (!stream.active) stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, ...SIZE } })
+  }
+  const track = stream.getVideoTracks()[0]
+  let zoom = ''
+  try {
+    const caps = (track?.getCapabilities?.() ?? {}) as ZoomCaps
+    const advanced: Record<string, unknown>[] = []
+    if (/triple|dual|double/i.test(label) && caps.zoom && caps.zoom.min <= 2 && caps.zoom.max >= 2) advanced.push({ zoom: 2 })
+    if (caps.focusMode?.includes('continuous')) advanced.push({ focusMode: 'continuous' })
+    if (advanced.length) await track.applyConstraints({ advanced } as MediaTrackConstraints)
+    const z = (track.getSettings() as MediaTrackSettings & { zoom?: number }).zoom
+    if (z) zoom = ` · zoom ×${z}`
+  } catch {
+    // réglages non gérés : tant pis
+  }
   video.srcObject = stream
   await video.play()
-  const t = stream.getVideoTracks()[0]?.getSettings()
-  env.camera = t ? `${t.width}×${t.height}` : ''
+  const t = track?.getSettings()
+  env.camera = t ? `${t.width}×${t.height} · ${label || 'caméra par défaut'}${zoom}` : ''
 }
 
 function showApp() {
@@ -878,9 +910,6 @@ async function openPhoto(file: File) {
   }
   photoBitmap?.close()
   photoBitmap = bitmap
-  // L'OCR, coupé pendant la prise de photo, ne repart qu'une fois la photo décodée,
-  // pour ne pas cumuler les deux en mémoire.
-  if (ocrStopped) startOcrWorker()
   still.hidden = false
   freezeBtn.textContent = 'Caméra'
   freezeBtn.classList.add('on')
@@ -962,7 +991,14 @@ function startPicking() {
     scene = null
     draw()
   }
-  stopOcrWorker()
+  // On libère la photo précédente. L'OCR reste chargé : le relancer à chaque
+  // photo faisait grimper la mémoire (WebGPU) jusqu'à la fermeture de la page.
+  if (photoBitmap) {
+    photoBitmap.close()
+    photoBitmap = null
+    still.width = 0
+    still.height = 0
+  }
 }
 
 function endPicking() {
@@ -971,8 +1007,8 @@ function endPicking() {
 
 function cancelPicking() {
   endPicking()
-  if (ocrStopped) startOcrWorker()
-  if (mode === 'picking') void backToLive()
+  // Rien de choisi : retour à la caméra (la photo précédente a été libérée).
+  if (mode === 'picking' || (mode === 'photo' && !photoBitmap)) void backToLive()
 }
 
 for (const id of ['photo', 'photo-intro']) {
