@@ -13,7 +13,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 button, select, input { font: inherit; color: inherit; }
 
 #stage { position: fixed; inset: 0; }
-#video, #still, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
+#video, #still, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform 0.25s ease; }
 #video { object-fit: cover; background: #000; }
 #overlay { pointer-events: none; }
 
@@ -65,11 +65,19 @@ button, select, input { font: inherit; color: inherit; }
 .jp { font-size: 15px; white-space: pre-wrap; margin: 0; }
 
 #sheet {
-  position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; max-height: 55%; overflow: auto;
-  background: var(--panel); padding: 12px 18px calc(84px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0;
+  position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; max-height: 38%; display: flex; flex-direction: column;
+  background: var(--panel); padding: 6px 18px calc(80px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0;
+  transition: transform 0.15s ease;
 }
+#sheet .grip { width: 40px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.35); margin: 2px auto 6px; }
 #sheet .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 #sheet h2 { font-size: 15px; margin: 0; color: var(--mute); }
 #sheet-close { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.3); background: transparent; }
-#sheet-text { font-size: 26px; line-height: 2.1; margin: 6px 0 0; word-break: break-all; }
+#sheet-text { overflow: auto; overscroll-behavior: contain; flex: 1 1 auto; }
+#sheet-text .entry { font-size: 24px; line-height: 2.1; margin: 4px 0 0; word-break: break-all; padding: 0 6px; border-radius: 10px; border-left: 3px solid transparent; }
+#sheet-text .entry.focus { border-left-color: var(--accent); background: rgba(232, 84, 58, 0.12); }
+#sheet-text .num {
+  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-right: 10px;
+  border-radius: 50%; background: var(--accent); color: #fff; font: 700 13px/1 system-ui, sans-serif; vertical-align: 0.3em;
+}
 #sheet-text rt { font-size: 0.5em; color: #fff6c8; }

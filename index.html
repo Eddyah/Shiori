@@ -36,11 +36,12 @@
       </nav>
 
       <section id="sheet" hidden>
+        <div class="grip" aria-hidden="true"></div>
         <div class="row">
-          <h2>Texte de la bulle</h2>
+          <h2 id="sheet-title">Texte de la bulle</h2>
           <button id="sheet-close" type="button">Fermer</button>
         </div>
-        <p id="sheet-text" lang="ja"></p>
+        <div id="sheet-text" lang="ja"></div>
       </section>
 
       <section id="panel" hidden>
@@ -82,11 +83,21 @@
               <option value="wasm">WebAssembly seulement</option>
             </select>
           </label>
+          <label>Kanji que je connais (sans furigana)
+            <select id="set-known">
+              <option value="0">Aucun : furigana partout</option>
+              <option value="5">N5</option>
+              <option value="4">N5 et N4</option>
+              <option value="3">N5 à N3</option>
+              <option value="2">N5 à N2</option>
+              <option value="1">Tous ceux du JLPT (N5 à N1)</option>
+            </select>
+          </label>
           <label class="check"><input id="set-boxes" type="checkbox" /> Afficher les cadres de l'OCR</label>
         </div>
         <h2>Dernier texte lu</h2>
         <p id="last-text" class="jp"></p>
-        <p class="small">Licences : PaddleOCR (Apache 2.0), ppu-paddle-ocr (MIT), ONNX Runtime (MIT), kuromoji.js (Apache 2.0), dictionnaire IPADIC.</p>
+        <p class="small">Licences : PaddleOCR (Apache 2.0), ppu-paddle-ocr (MIT), ONNX Runtime (MIT), kuromoji.js (Apache 2.0), dictionnaire IPADIC, listes de kanji du JLPT de Jonathan Waller (CC BY, tanos.co.uk).</p>
       </section>
     </main>
     <script type="module" src="/src/main.ts"></script>

@@ -61,6 +61,16 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
 - Manga (choisi par l'utilisatrice) : furigana discrets à droite des
   colonnes, dans l'espace libre ; toucher une bulle ouvre son texte à
   l'horizontale, en grand, avec les furigana.
+- Petites bulles (choisi le 2026-12-19, pistes 1, 3 et 5) : les furigana
+  prennent la plus grande taille qui tient entre les colonnes sans glisser
+  sur un autre kanji (`src/ruby.ts`, 7 points au moins). Une bulle où ils ne
+  tiennent pas est « serrée » : soulignée en pointillés vermillon avec un
+  numéro, et listée dans le panneau du bas qui s'ouvre tout seul (texte à
+  l'horizontale avec furigana, un tiers de l'écran, l'image remonte si la
+  bulle lue est dessous, glisser vers le bas pour fermer ; fermé à la main,
+  il ne se rouvre que pour de nouvelles bulles). Réglage « Kanji que je
+  connais » (N5, N5 et N4…) : pas de furigana pour ces kanji, ce qui libère
+  de la place (listes de Jonathan Waller dans `src/jlpt.ts`).
 - Les furigana suivent le texte quand la caméra bouge ou s'approche (suivi
   du décalage et du zoom entre deux lectures, `src/track.ts`). Un zoom de
   plus de 12 % relance une lecture une fois la caméra stable.

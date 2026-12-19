@@ -1,5 +1,7 @@
 import './style.css'
 import { hasKanji, splitFurigana } from './kana'
+import { knownKanji } from './jlpt'
+import { MIN_RUBY, fitRuby, layoutRuby, maxRubySize, type Glyph, type Seg } from './ruby'
 import { grabThumb, estimateMotion, pyramid, THUMB_W, type Pyramid } from './track'
 import type { Backend, LangResponse, ModelId, OcrItem, OcrResponse, Token } from './protocol'
 
@@ -20,11 +22,13 @@ const sel = {
   interval: $<HTMLSelectElement>('set-interval'),
   backend: $<HTMLSelectElement>('set-backend'),
   boxes: $<HTMLInputElement>('set-boxes'),
+  known: $<HTMLSelectElement>('set-known'),
 }
 
 // ---------- Réglages, gardés sur le téléphone ----------
-type Settings = { model: ModelId; res: number; interval: number; backend: Backend; boxes: boolean }
-const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false }
+// known : kanji connus, dont on masque les furigana (5 = N5, 4 = N5 et N4… ; 0 = aucun).
+type Settings = { model: ModelId; res: number; interval: number; backend: Backend; boxes: boolean; known: number }
+const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false, known: 0 }
 let settings: Settings = { ...DEFAULTS }
 try {
   settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('toumei-proto') ?? '{}') }
@@ -61,6 +65,8 @@ sel.res.value = String(settings.res)
 sel.interval.value = String(settings.interval)
 sel.backend.value = settings.backend
 sel.boxes.checked = settings.boxes
+sel.known.value = String(settings.known)
+let known = knownKanji(settings.known)
 
 // ---------- Mise à jour ----------
 // GitHub Pages laisse le navigateur garder la page 10 minutes en cache : l'app
@@ -450,8 +456,12 @@ function fromScreen(r: Rect): Rect {
 // Zones de texte à l'écran et regroupement en bulles.
 type Rect = { x: number; y: number; w: number; h: number }
 type Placed = { i: number; r: Rect; n: number; orient: 'v' | 'h' | '?' }
-type Bubble = { r: Rect; members: Placed[]; vertical: boolean }
+// tight : bulle trop serrée pour ses furigana, montrée dans le panneau du bas
+// (num : son numéro sur la page). size : taille commune de ses furigana.
+type Bubble = { r: Rect; members: Placed[]; vertical: boolean; tight: boolean; num: number; size: number; text: string }
 let bubbles: Bubble[] = []
+let tightBubbles: Bubble[] = []
+const glyphs = new Map<Placed, Glyph[]>()
 let placed: Placed[] = []
 let layoutKey: { scene: Scene; w: number; h: number } | null = null
 let selectedPoint: { x: number; y: number } | null = null
@@ -473,21 +483,23 @@ function placeItems(sc: Scene): Placed[] {
   })
 }
 
-// L'OCR élargit ses cadres pour bien lire les bords des caractères. Pour placer
-// les furigana, on revient à la largeur réelle d'une colonne (ou à la hauteur
-// d'une ligne) : à peu près la taille d'un caractère.
+// L'OCR élargit ses cadres pour bien lire les bords des caractères (de 40 %
+// de l'épaisseur du texte de chaque côté). Pour placer les furigana, on revient
+// à l'épaisseur réelle des caractères : sinon une colonne semble toucher sa
+// voisine et il ne reste aucune place pour ses lectures. Le pas des caractères
+// le long de la colonne compte aussi l'interlettre, d'où le 0,82.
 function tighten(r: Rect, n: number, orient: 'v' | 'h' | '?'): Rect {
   const cx = r.x + r.w / 2
   const cy = r.y + r.h / 2
   if (orient === 'v') {
-    const w = Math.min(r.w, (r.h / n) * 1.05)
+    const w = Math.min(r.w * 0.78, (r.h / n) * 0.82)
     return { x: cx - w / 2, y: r.y, w, h: r.h }
   }
   if (orient === 'h') {
-    const h = Math.min(r.h, (r.w / n) * 1.05)
+    const h = Math.min(r.h * 0.78, (r.w / n) * 0.82)
     return { x: r.x, y: cy - h / 2, w: r.w, h }
   }
-  const side = Math.min(r.w, r.h)
+  const side = Math.min(r.w, r.h) * 0.78
   return { x: cx - side / 2, y: cy - side / 2, w: side, h: side }
 }
 
@@ -529,8 +541,52 @@ function groupBubbles(ps: Placed[]): Bubble[] {
     const y0 = Math.min(...members.map((p) => p.r.y))
     const x1 = Math.max(...members.map((p) => p.r.x + p.r.w))
     const y1 = Math.max(...members.map((p) => p.r.y + p.r.h))
-    return { r: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, members, vertical }
+    return { r: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, members, vertical, tight: false, num: 0, size: 0, text: '' }
   })
+}
+
+// Groupes de kanji d'une zone qui reçoivent des furigana (sauf kanji connus).
+const isKnown = (text: string) => known.size > 0 && [...text].every((c) => !hasKanji(c) || known.has(c))
+function rubySegs(sc: Scene, p: Placed): Seg[] {
+  const segs: Seg[] = []
+  for (const tk of sc.tokens[p.i] ?? []) {
+    if (!hasKanji(tk.surface)) continue
+    for (const seg of splitFurigana(tk.surface, tk.reading)) {
+      if (!seg.ruby || isKnown(seg.text)) continue
+      segs.push({ from: tk.start + seg.start, len: [...seg.text].length, ruby: seg.ruby })
+    }
+  }
+  return segs
+}
+
+// Taille et place des furigana de chaque bulle, même taille dans toute la
+// bulle. Une bulle où ils ne tiennent pas, même petits, est « serrée ».
+function planBubbles(sc: Scene) {
+  glyphs.clear()
+  for (const b of bubbles) {
+    b.text = b.members.map((p) => sc.items[p.i].text).join('')
+    const parts = b.members.map((p) => {
+      const vertical = b.vertical && p.orient !== 'h'
+      const segs = rubySegs(sc, p)
+      const max = maxRubySize(p.r, p.n, vertical, freeSpace(p, placed, vertical))
+      return { p, vertical, segs, size: fitRuby(p.r, p.n, vertical, segs, max) }
+    })
+    b.tight = parts.some((q) => q.size === null)
+    if (b.tight) continue
+    b.size = Math.min(...parts.filter((q) => q.segs.length).map((q) => q.size!), 99)
+    for (const q of parts) {
+      if (!q.segs.length) continue
+      const g = layoutRuby(q.p.r, q.p.n, q.vertical, q.segs, b.size) ?? layoutRuby(q.p.r, q.p.n, q.vertical, q.segs, q.size!)
+      if (g) glyphs.set(q.p, g)
+    }
+  }
+  // Numéros des bulles serrées, dans l'ordre de lecture d'un manga : par bandes
+  // de haut en bas, et de droite à gauche dans chaque bande.
+  const band = Math.max(80, overlay.clientHeight / 8)
+  tightBubbles = bubbles
+    .filter((b) => b.tight)
+    .sort((a, b) => Math.floor(a.r.y / band) - Math.floor(b.r.y / band) || b.r.x + b.r.w - (a.r.x + a.r.w))
+  tightBubbles.forEach((b, i) => (b.num = i + 1))
 }
 
 // Place libre à droite d'une colonne (ou au-dessus d'une ligne) avant la zone voisine.
@@ -607,6 +663,10 @@ function draw() {
   if (!scene) {
     bubbles = []
     placed = []
+    if (tightBubbles.length) {
+      tightBubbles = []
+      afterLayout()
+    }
     return
   }
   const sc = scene
@@ -618,7 +678,9 @@ function draw() {
       sc.prev = undefined
     }
     bubbles = groupBubbles(placed)
+    planBubbles(sc)
     layoutKey = { scene: sc, w: W, h: H }
+    afterLayout()
   }
   // Mouvement trop grand pour être suivi : on n'affiche rien jusqu'à la lecture suivante.
   if (trackingLost) return
@@ -627,93 +689,159 @@ function draw() {
   ctx.scale(view.s, view.s)
   ctx.translate(-c.x, -c.y)
 
-  // Bulle ouverte dans le panneau : on l'entoure.
-  const sel = selectedPoint && !sheet.hidden ? bubbleAt(selectedPoint.x, selectedPoint.y) : null
-  if (sel) {
-    ctx.strokeStyle = '#e8543a'
-    ctx.lineWidth = 2.5
-    ctx.beginPath()
-    ctx.roundRect(sel.r.x - 6, sel.r.y - 6, sel.r.w + 12, sel.r.h + 12, 8)
-    ctx.stroke()
-  }
-
+  const focus = sheet.hidden ? null : focusedBubble()
   for (const b of bubbles) {
+    if (settings.boxes) {
+      ctx.strokeStyle = 'rgba(232, 84, 58, 0.8)'
+      ctx.lineWidth = 1
+      for (const p of b.members) ctx.strokeRect(p.r.x, p.r.y, p.r.w, p.r.h)
+    }
+    if (b.tight || b === focus) drawMark(ctx, b, b === focus)
+    if (b.tight) continue
+    ctx.font = `600 ${b.size}px "Hiragino Sans", system-ui, sans-serif`
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = Math.max(2, b.size * 0.24)
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'
+    ctx.fillStyle = '#fff6c8'
     for (const p of b.members) {
-      const { r, n } = p
       const vertical = b.vertical && p.orient !== 'h'
-      if (settings.boxes) {
-        ctx.strokeStyle = 'rgba(232, 84, 58, 0.8)'
-        ctx.lineWidth = 1
-        ctx.strokeRect(r.x, r.y, r.w, r.h)
-      }
-      const cell = vertical ? r.h / n : r.w / n // taille d'un caractère à l'écran
-      const thick = vertical ? r.w : r.h
-      // Petits furigana, qui tiennent dans l'espace libre sans couvrir la colonne voisine.
-      const room = freeSpace(p, placed, vertical)
-      const size = Math.max(8, Math.min(18, Math.min(cell, thick) * 0.45, room * 0.85))
-      ctx.font = `600 ${size}px "Hiragino Sans", system-ui, sans-serif`
-      ctx.lineJoin = 'round'
-      ctx.lineWidth = Math.max(2, size * 0.24)
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'
-      ctx.fillStyle = '#fff6c8'
-      for (const tk of sc.tokens[p.i] ?? []) {
-        if (!hasKanji(tk.surface)) continue
-        for (const seg of splitFurigana(tk.surface, tk.reading)) {
-          if (!seg.ruby) continue
-          const from = tk.start + seg.start
-          const len = [...seg.text].length
-          if (vertical) {
-            const chars = [...seg.ruby]
-            const y0 = r.y + from * cell
-            const span = len * cell
-            const step = Math.min(size * 1.02, Math.max(span, chars.length * size * 0.8) / chars.length)
-            const top = y0 + (span - step * chars.length) / 2
-            const x = r.x + r.w + 1
-            ctx.textAlign = 'left'
-            ctx.textBaseline = 'top'
-            chars.forEach((c, j) => {
-              ctx.strokeText(c, x, top + j * step)
-              ctx.fillText(c, x, top + j * step)
-            })
-          } else {
-            const cx = r.x + (from + len / 2) * cell
-            const maxW = Math.max(len * cell * 1.25, size * 1.2)
-            ctx.textAlign = 'center'
-            ctx.textBaseline = 'bottom'
-            ctx.strokeText(seg.ruby, cx, r.y - 1, maxW)
-            ctx.fillText(seg.ruby, cx, r.y - 1, maxW)
-          }
-        }
+      ctx.textAlign = vertical ? 'left' : 'center'
+      ctx.textBaseline = vertical ? 'top' : 'bottom'
+      for (const g of glyphs.get(p) ?? []) {
+        ctx.strokeText(g.c, g.x, g.y)
+        ctx.fillText(g.c, g.x, g.y)
       }
     }
+  }
+  updateShift()
+}
+
+// Bulle serrée : soulignée en vermillon avec son numéro (celui du panneau).
+// La bulle en cours de lecture dans le panneau est entourée d'un trait plein.
+function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean) {
+  const pad = 5
+  ctx.save()
+  ctx.strokeStyle = '#e8543a'
+  ctx.lineWidth = focused ? 2.5 : 1.5
+  ctx.setLineDash(focused ? [] : [5, 4])
+  ctx.beginPath()
+  ctx.roundRect(b.r.x - pad, b.r.y - pad, b.r.w + 2 * pad, b.r.h + 2 * pad, 8)
+  ctx.stroke()
+  if (b.num) {
+    const rad = 9
+    const cx = b.r.x + b.r.w + pad
+    const cy = b.r.y - pad
+    ctx.setLineDash([])
+    ctx.fillStyle = '#e8543a'
+    ctx.beginPath()
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#fff'
+    ctx.font = '700 12px system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(String(b.num), cx, cy + 0.5)
+  }
+  ctx.restore()
+}
+
+// ---------- Panneau du bas : texte des bulles, à l'horizontale ----------
+// Deux façons de l'ouvrir :
+// - tout seul (« auto ») quand des bulles sont trop serrées pour leurs
+//   furigana : il liste ces bulles, numérotées comme sur la page ;
+// - en touchant une bulle (« tap ») : il montre cette bulle.
+// On le ferme en le faisant glisser vers le bas (ou avec Fermer). Fermé à la
+// main, il ne se rouvre tout seul que pour de nouvelles bulles serrées.
+type SheetMode = 'auto' | 'tap'
+let sheetMode: SheetMode | null = null
+let sheetSeq = 0
+let sheetKey = '' // textes affichés, pour ne pas refaire le panneau pour rien
+let focusText: string | null = null // bulle mise en avant (texte)
+const dismissed = new Set<string>()
+const sheetTitle = $('sheet-title')
+
+function focusedBubble(): Bubble | null {
+  if (sheetMode === 'tap') return selectedPoint ? bubbleAt(selectedPoint.x, selectedPoint.y) : null
+  return tightBubbles.find((b) => b.text === focusText) ?? tightBubbles[0] ?? null
+}
+
+// Après chaque nouvelle mise en page : ouvrir, mettre à jour ou fermer le panneau auto.
+// (Appelé pendant draw() : on attend la fin du dessin en cours.)
+function afterLayout() {
+  queueMicrotask(updateAutoSheet)
+}
+function updateAutoSheet() {
+  if (sheetMode === 'tap') return
+  // Une relecture peut changer un caractère : on compare les textes à peu près.
+  const seen = (t: string) => dismissed.has(t) || [...dismissed].some((d) => similarText(d, t))
+  const fresh = tightBubbles.some((b) => !seen(b.text))
+  if (sheetMode === 'auto') {
+    if (!tightBubbles.length) closeSheet(false)
+    else refreshSheet()
+  } else if (fresh && panel.hidden) {
+    sheetMode = 'auto'
+    focusText = null
+    refreshSheet()
   }
 }
 
-// ---------- Panneau de la bulle touchée ----------
-// Le texte de la bulle, remis à l'horizontale, en grand, avec les furigana.
-let sheetSeq = 0
-async function openSheet(b: Bubble, x: number, y: number) {
-  if (!scene) return
-  const sc = scene
-  const text = b.members.map((p) => sc.items[p.i].text).join('')
-  const mine = ++sheetSeq
-  selectedPoint = { x, y }
-  panel.hidden = true
+function refreshSheet() {
+  if (!sheetMode) return
+  const list = sheetMode === 'auto' ? tightBubbles : [focusedBubble()].filter((b): b is Bubble => !!b)
+  if (!list.length) return closeSheet(false)
+  const key = list.map((b) => `${b.num}:${b.text}`).join('|') + `#${settings.known}`
   sheet.hidden = false
-  sheetText.textContent = text
-  draw()
-  // On redécoupe le texte entier : un mot peut être coupé entre deux colonnes.
-  const { tokens } = await runLang([text])
-  if (mine !== sheetSeq) return
-  sheetText.textContent = ''
-  for (const tk of tokens[0] ?? []) {
+  sheetTitle.textContent = sheetMode === 'auto' ? (list.length > 1 ? 'Bulles serrées' : 'Bulle serrée') : 'Texte de la bulle'
+  if (key === sheetKey) return
+  sheetKey = key
+  void fillSheet(list)
+}
+
+async function fillSheet(list: Bubble[]) {
+  const mine = ++sheetSeq
+  const texts = list.map((b) => b.text)
+  // Texte brut tout de suite, furigana dès que le découpage est prêt.
+  const render = (tokens?: Token[][]) => {
+    sheetText.textContent = ''
+    list.forEach((b, i) => {
+      const entry = document.createElement('p')
+      entry.className = 'entry'
+      if (b.num && sheetMode === 'auto') {
+        const badge = document.createElement('span')
+        badge.className = 'num'
+        badge.textContent = String(b.num)
+        entry.append(badge)
+        entry.addEventListener('click', () => {
+          focusText = b.text
+          draw()
+          markFocus()
+        })
+      }
+      if (!tokens) entry.append(texts[i])
+      else appendRuby(entry, tokens[i] ?? [])
+      sheetText.append(entry)
+    })
+    markFocus()
+  }
+  render()
+  // On redécoupe le texte entier de chaque bulle : un mot peut être coupé entre deux colonnes.
+  try {
+    const { tokens } = await runLang(texts)
+    if (mine === sheetSeq) render(tokens)
+  } catch {
+    // dictionnaire indisponible : le texte brut reste affiché
+  }
+}
+
+function appendRuby(el: HTMLElement, tokens: Token[]) {
+  for (const tk of tokens) {
     if (!hasKanji(tk.surface)) {
-      sheetText.append(tk.surface)
+      el.append(tk.surface)
       continue
     }
     for (const seg of splitFurigana(tk.surface, tk.reading)) {
-      if (!seg.ruby) {
-        sheetText.append(seg.text)
+      if (!seg.ruby || isKnown(seg.text)) {
+        el.append(seg.text)
         continue
       }
       const ruby = document.createElement('ruby')
@@ -721,17 +849,89 @@ async function openSheet(b: Bubble, x: number, y: number) {
       ruby.append(seg.text)
       rt.textContent = seg.ruby
       ruby.append(rt)
-      sheetText.append(ruby)
+      el.append(ruby)
     }
   }
 }
 
-function closeSheet() {
+function markFocus() {
+  if (sheetMode !== 'auto') return
+  const f = focusedBubble()
+  sheetText.querySelectorAll<HTMLElement>('.entry').forEach((e, i) => e.classList.toggle('focus', tightBubbles[i] === f))
+}
+
+function openSheet(b: Bubble, x: number, y: number) {
+  if (!scene) return
+  panel.hidden = true
+  // Bulle serrée déjà listée : on la met en avant dans la liste.
+  if (b.tight) {
+    sheetMode = 'auto'
+    focusText = b.text
+    dismissed.delete(b.text)
+  } else {
+    sheetMode = 'tap'
+    selectedPoint = { x, y }
+  }
+  sheetKey = ''
+  refreshSheet()
+  draw()
+}
+
+function closeSheet(byUser = true) {
+  if (byUser && sheetMode === 'auto') for (const b of tightBubbles) dismissed.add(b.text)
   sheetSeq++
+  sheetMode = null
+  sheetKey = ''
   sheet.hidden = true
+  sheet.style.transform = ''
   selectedPoint = null
   draw()
 }
+
+// La bulle lue doit rester visible au-dessus du panneau : si elle est dessous,
+// on remonte l'image (vidéo, image figée et furigana ensemble).
+let shift = 0
+function updateShift() {
+  let want = 0
+  const b = sheet.hidden ? null : focusedBubble()
+  if (b && !trackingLost) {
+    const r = toScreen(b.r)
+    const sheetTop = overlay.clientHeight - sheet.offsetHeight
+    const top = 56 // garder le haut de la bulle sous la barre d'état
+    want = Math.max(0, Math.min(r.y + r.h + 16 - sheetTop, r.y - top))
+  }
+  // En direct, la bulle bouge un peu à chaque image : on ne bouge qu'au-delà de 24 points.
+  if (Math.abs(want - shift) < 24 && want !== 0) return
+  if (want === shift) return
+  shift = want
+  for (const el of [video, still, overlay]) el.style.transform = shift ? `translateY(${-shift}px)` : ''
+}
+
+// Glisser le panneau vers le bas le ferme : depuis son haut (poignée, titre),
+// ou depuis le texte quand il est déjà remonté tout en haut.
+let dragY: number | null = null
+let dragDy = 0
+sheet.addEventListener('touchstart', (e) => {
+  const onText = sheetText.contains(e.target as Node)
+  dragY = !onText || sheetText.scrollTop <= 0 ? e.touches[0].clientY : null
+  dragDy = 0
+}, { passive: true })
+sheet.addEventListener('touchmove', (e) => {
+  if (dragY === null) return
+  dragDy = e.touches[0].clientY - dragY
+  if (dragDy <= 0) {
+    sheet.style.transform = ''
+    return
+  }
+  e.preventDefault()
+  sheet.style.transform = `translateY(${dragDy}px)`
+}, { passive: false })
+sheet.addEventListener('touchend', () => {
+  if (dragY === null) return
+  dragY = null
+  if (dragDy > 70) closeSheet()
+  else sheet.style.transform = ''
+})
 
 // ---------- Suivi du mouvement ----------
 // À chaque image de la caméra, on mesure de combien le texte a bougé depuis
@@ -1365,7 +1565,7 @@ try {
 
 $('toggle-panel').addEventListener('click', () => {
   panel.hidden = !panel.hidden
-  if (!panel.hidden) closeSheet()
+  if (!panel.hidden && !sheet.hidden) closeSheet()
   renderMetrics()
 })
 
@@ -1388,8 +1588,14 @@ function onSettingsChange() {
     interval: Number(sel.interval.value),
     backend: sel.backend.value as Backend,
     boxes: sel.boxes.checked,
+    known: Number(sel.known.value),
   }
   saveSettings()
+  if (prev.known !== settings.known) {
+    known = knownKanji(settings.known)
+    layoutKey = null // les furigana à afficher changent, donc la place qu'ils prennent
+    refreshSheet()
+  }
   // Changer de modèle oblige à relancer le worker OCR (les furigana affichés restent).
   if (prev.model !== settings.model || prev.backend !== settings.backend) {
     setStatus('Chargement du modèle…')
@@ -1413,10 +1619,10 @@ $('stage').addEventListener('click', (e) => {
   const y = e.clientY - rect.top
   const p = fromScreen({ x, y, w: 0, h: 0 })
   const b = trackingLost ? null : bubbleAt(p.x, p.y)
-  if (b) void openSheet(b, p.x, p.y)
-  else closeSheet()
+  if (b) openSheet(b, p.x, p.y)
+  else if (!sheet.hidden) closeSheet()
 })
-$('sheet-close').addEventListener('click', closeSheet)
+$('sheet-close').addEventListener('click', () => closeSheet())
 
 // Rotation ou changement de taille : en direct, les dimensions de la vidéo
 // changent et la lecture d'avant ne colle plus ; on l'oublie et on relit.
@@ -1448,6 +1654,17 @@ startOcrWorker()
 // Outil de test (seulement en développement).
 if (import.meta.env.DEV) {
   Object.assign(window, {
+    __bubbles: () =>
+      bubbles.map((b) => ({
+        tight: b.tight, size: b.size, vertical: b.vertical, text: b.text,
+        members: b.members.map((p) => {
+          const v = b.vertical && p.orient !== 'h'
+          const room = freeSpace(p, placed, v)
+          const segs = scene ? rubySegs(scene, p) : []
+          const max = maxRubySize(p.r, p.n, v, room)
+          return { r: p.r, n: p.n, orient: p.orient, room, max, segs, fit: fitRuby(p.r, p.n, v, segs, max), text: scene?.items[p.i].text }
+        }),
+      })),
     __shiori: () => ({ mode, running, busy, trackingLost, view, idleReads, sinceMotion: performance.now() - lastMotionAt, sinceRead: performance.now() - lastReadAt, scene: !!scene, ref: !!scene?.ref }),
   })
 }
