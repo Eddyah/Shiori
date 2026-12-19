@@ -10,6 +10,8 @@
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
+/* Pas de zoom de la page au double toucher (un double appui sur Figer zoomait tout l'écran). */
+html, body, button, label, select { touch-action: manipulation; }
 button, select, input { font: inherit; color: inherit; }
 
 #stage { position: fixed; inset: 0; }
@@ -81,3 +83,12 @@ button, select, input { font: inherit; color: inherit; }
   border-radius: 50%; background: var(--accent); color: #fff; font: 700 13px/1 system-ui, sans-serif; vertical-align: 0.3em;
 }
 #sheet-text rt { font-size: 0.5em; color: #fff6c8; }
+#sheet.peek #sheet-text { display: none; }
+#sheet.peek { cursor: pointer; }
+#sheet.peek h2 { color: var(--ink); }
+#sheet-translate { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.3); background: transparent; margin-left: auto; }
+#sheet-translate[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); }
+#sheet-note { margin: 4px 0 0; }
+#sheet-text .tr { display: block; font: 16px/1.4 -apple-system, system-ui, sans-serif; color: #d9d3c7; margin: 0 0 6px; white-space: normal; }
+#sheet-text .tr.wait { color: var(--mute); font-style: italic; }
+.plain { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.3); background: transparent; justify-self: start; }

@@ -32,6 +32,7 @@
       <nav id="bar" hidden>
         <button id="freeze" type="button">Figer</button>
         <label class="btn">Photo<input id="photo" type="file" accept="image/*" hidden /></label>
+        <button id="rotate" type="button" hidden>Tourner</button>
         <button id="toggle-panel" type="button">Mesures</button>
       </nav>
 
@@ -39,8 +40,10 @@
         <div class="grip" aria-hidden="true"></div>
         <div class="row">
           <h2 id="sheet-title">Texte de la bulle</h2>
+          <button id="sheet-translate" type="button" aria-pressed="false">Traduire</button>
           <button id="sheet-close" type="button">Fermer</button>
         </div>
+        <p id="sheet-note" class="small" hidden></p>
         <div id="sheet-text" lang="ja"></div>
       </section>
 
@@ -95,9 +98,15 @@
           </label>
           <label class="check"><input id="set-boxes" type="checkbox" /> Afficher les cadres de l'OCR</label>
         </div>
+        <h2>Traduction (anglais)</h2>
+        <div class="settings">
+          <p class="small" id="tr-info">Modèle opus-mt-ja-en (environ 100 Mo), téléchargé la première fois que tu touches « Traduire » dans le panneau d'une bulle, puis gardé sur le téléphone. La traduction se fait sur le téléphone : rien n'est envoyé.</p>
+          <p id="tr-size" class="small"></p>
+          <button id="tr-delete" type="button" class="plain">Supprimer le modèle de traduction</button>
+        </div>
         <h2>Dernier texte lu</h2>
         <p id="last-text" class="jp"></p>
-        <p class="small">Licences : PaddleOCR (Apache 2.0), ppu-paddle-ocr (MIT), ONNX Runtime (MIT), kuromoji.js (Apache 2.0), dictionnaire IPADIC, listes de kanji du JLPT de Jonathan Waller (CC BY, tanos.co.uk).</p>
+        <p class="small">Licences : PaddleOCR (Apache 2.0), ppu-paddle-ocr (MIT), ONNX Runtime (MIT), kuromoji.js (Apache 2.0), dictionnaire IPADIC, transformers.js (Apache 2.0), modèle de traduction opus-mt-ja-en (Helsinki-NLP, Apache 2.0), listes de kanji du JLPT de Jonathan Waller (CC BY, tanos.co.uk).</p>
       </section>
     </main>
     <script type="module" src="/src/main.ts"></script>

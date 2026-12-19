@@ -3,7 +3,7 @@ import { hasKanji, splitFurigana } from './kana'
 import { knownKanji } from './jlpt'
 import { MIN_RUBY, fitRuby, layoutRuby, maxRubySize, type Glyph, type Seg } from './ruby'
 import { grabThumb, estimateMotion, pyramid, THUMB_W, type Pyramid } from './track'
-import type { Backend, LangResponse, ModelId, OcrItem, OcrResponse, Token } from './protocol'
+import type { Backend, LangResponse, ModelId, OcrItem, OcrResponse, Token, TranslateResponse } from './protocol'
 
 // ---------- Éléments ----------
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -16,6 +16,10 @@ const bar = $('bar')
 const sheet = $('sheet')
 const sheetText = $('sheet-text')
 const freezeBtn = $<HTMLButtonElement>('freeze')
+const rotateBtn = $('rotate') as HTMLButtonElement
+// Safari ignore user-scalable=no : on bloque le zoom de la page au pincement
+// (l'écran de scan ne doit pas bouger ; le double appui est réglé en CSS).
+document.addEventListener('gesturestart', (e) => e.preventDefault())
 const sel = {
   model: $<HTMLSelectElement>('set-model'),
   res: $<HTMLSelectElement>('set-res'),
@@ -27,8 +31,9 @@ const sel = {
 
 // ---------- Réglages, gardés sur le téléphone ----------
 // known : kanji connus, dont on masque les furigana (5 = N5, 4 = N5 et N4… ; 0 = aucun).
-type Settings = { model: ModelId; res: number; interval: number; backend: Backend; boxes: boolean; known: number }
-const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false, known: 0 }
+// translate : traduction affichée dans le panneau du bas.
+type Settings = { model: ModelId; res: number; interval: number; backend: Backend; boxes: boolean; known: number; translate: boolean }
+const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false, known: 0, translate: false }
 let settings: Settings = { ...DEFAULTS }
 try {
   settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('toumei-proto') ?? '{}') }
@@ -407,6 +412,7 @@ function drawStill() {
 function releaseStill() {
   photoBitmap?.close()
   photoBitmap = null
+  rotateBtn.hidden = true
   frozenBitmap?.close()
   frozenBitmap = null
   still.width = 0
@@ -775,6 +781,137 @@ function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean) {
   ctx.restore()
 }
 
+// ---------- Traduction (anglais, sur le téléphone) ----------
+// Worker lancé seulement quand on veut une traduction, arrêté après 3 minutes
+// sans s'en servir pour rendre sa mémoire (le modèle pèse environ 100 Mo).
+let translateOn = settings.translate
+let trWorker: Worker | null = null
+let trReady: Promise<void> | null = null
+let trIdle = 0
+let trSeq = 0
+const trCache = new Map<string, string>()
+const trPending = new Map<number, { onPart: (i: number, t: string) => void; done: (ok: boolean) => void }>()
+const sheetNote = $('sheet-note')
+const trButton = $<HTMLButtonElement>('sheet-translate')
+
+function note2(text: string) {
+  sheetNote.hidden = !text
+  sheetNote.textContent = text
+}
+
+function stopTranslator() {
+  trWorker?.terminate()
+  trWorker = null
+  trReady = null
+  trPending.forEach((p) => p.done(false))
+  trPending.clear()
+}
+
+function startTranslator(): Promise<void> {
+  if (trReady) return trReady
+  const worker = new Worker(new URL('./translate.worker.ts', import.meta.url), { type: 'module' })
+  trWorker = worker
+  const files = new Map<string, { loaded: number; total: number }>()
+  trReady = new Promise<void>((resolve, reject) => {
+    worker.onmessage = (e: MessageEvent<TranslateResponse>) => {
+      const m = e.data
+      if (m.type === 'progress') {
+        files.set(m.file, { loaded: m.loaded, total: m.total })
+        let loaded = 0
+        let total = 0
+        files.forEach((f) => ((loaded += f.loaded), (total += f.total)))
+        if (total > 5e6) note2(`Téléchargement du modèle de traduction : ${Math.round((loaded / total) * 100)} % (${Math.round(total / 1e6)} Mo, une seule fois)`)
+      } else if (m.type === 'ready') {
+        note2('')
+        resolve()
+      } else if (m.type === 'partial') trPending.get(m.id)?.onPart(m.index, m.text)
+      else if (m.type === 'result') {
+        trPending.get(m.id)?.done(true)
+        trPending.delete(m.id)
+      } else if (m.type === 'error') {
+        if (m.id !== undefined) {
+          trPending.get(m.id)?.done(false)
+          trPending.delete(m.id)
+        } else reject(new Error(m.message))
+        lastError = `Traduction : ${m.message}`
+        note2(`Traduction impossible : ${m.message}`)
+      }
+    }
+    worker.onerror = (e) => {
+      lastError = `Traduction : ${e.message || 'le worker a planté'}`
+      note2('Traduction impossible (mémoire ou connexion). Réessaie plus tard.')
+      stopTranslator()
+      reject(new Error(e.message))
+    }
+  })
+  note2('Chargement du modèle de traduction…')
+  worker.postMessage({ type: 'load' })
+  trReady.catch(() => stopTranslator())
+  return trReady
+}
+
+// Traduit les textes qui ne le sont pas encore ; onPart est appelé à chaque texte prêt.
+async function translate(texts: string[], onPart: (text: string, tr: string) => void) {
+  clearTimeout(trIdle)
+  const todo = [...new Set(texts.filter((t) => !trCache.has(t)))]
+  for (const t of texts) if (trCache.has(t)) onPart(t, trCache.get(t)!)
+  if (todo.length) {
+    await startTranslator()
+    const id = ++trSeq
+    await new Promise<void>((resolve) => {
+      trPending.set(id, {
+        onPart: (i, tr) => {
+          trCache.set(todo[i], tr)
+          onPart(todo[i], tr)
+        },
+        done: () => resolve(),
+      })
+      trWorker?.postMessage({ type: 'translate', id, texts: todo })
+    })
+  }
+  trIdle = window.setTimeout(stopTranslator, 180_000)
+}
+
+trButton.addEventListener('click', (e) => {
+  e.stopPropagation()
+  translateOn = !translateOn
+  settings.translate = translateOn
+  saveSettings()
+  if (!translateOn) note2('')
+  sheetExpanded = true
+  sheetKey = ''
+  refreshSheet()
+  draw()
+})
+
+// Place prise par le modèle de traduction dans le cache de l'app (service worker).
+const TR_PATH = '/models/Xenova/opus-mt-ja-en/'
+async function translationCacheSize(): Promise<number> {
+  if (!('caches' in window)) return 0
+  const cache = await caches.open('shiori-v1')
+  let size = 0
+  for (const req of await cache.keys()) {
+    if (!req.url.includes(TR_PATH)) continue
+    const res = await cache.match(req)
+    size += Number(res?.headers.get('content-length')) || (await res?.clone().blob())?.size || 0
+  }
+  return size
+}
+async function renderTranslationInfo() {
+  const el = $('tr-size')
+  const size = await translationCacheSize().catch(() => 0)
+  el.textContent = size > 0 ? `Modèle gardé sur le téléphone : ${Math.round(size / 1e6)} Mo.` : 'Modèle pas encore téléchargé.'
+  $<HTMLButtonElement>('tr-delete').disabled = size === 0
+}
+$('tr-delete').addEventListener('click', async () => {
+  stopTranslator()
+  if ('caches' in window) {
+    const cache = await caches.open('shiori-v1')
+    for (const req of await cache.keys()) if (req.url.includes(TR_PATH)) await cache.delete(req)
+  }
+  await renderTranslationInfo()
+})
+
 // ---------- Panneau du bas : texte des bulles, à l'horizontale ----------
 // Deux façons de l'ouvrir :
 // - tout seul (« auto ») quand des bulles sont trop serrées pour leurs
@@ -787,6 +924,10 @@ let sheetMode: SheetMode | null = null
 let sheetSeq = 0
 let sheetKey = '' // textes affichés, pour ne pas refaire le panneau pour rien
 let focusText: string | null = null // bulle mise en avant (texte)
+// Pendant le scan en direct, le panneau auto reste replié (une ligne) pour
+// laisser voir la caméra ; on le déplie en le touchant.
+let sheetExpanded = false
+const peeking = () => sheetMode === 'auto' && mode === 'live' && !sheetExpanded
 const dismissed = new Set<string>()
 const sheetTitle = $('sheet-title')
 
@@ -819,9 +960,19 @@ function refreshSheet() {
   if (!sheetMode) return
   const list = sheetMode === 'auto' ? tightBubbles : [focusedBubble()].filter((b): b is Bubble => !!b)
   if (!list.length) return closeSheet(false)
-  const key = list.map((b) => `${b.num}:${b.text}`).join('|') + `#${settings.known}`
+  const key = list.map((b) => `${b.num}:${b.text}`).join('|') + `#${settings.known}#${translateOn}`
   sheet.hidden = false
-  sheetTitle.textContent = sheetMode === 'auto' ? (list.length > 1 ? 'Bulles serrées' : 'Bulle serrée') : 'Texte de la bulle'
+  sheet.classList.toggle('peek', peeking())
+  trButton.setAttribute('aria-pressed', String(translateOn))
+  trButton.hidden = peeking()
+  sheetTitle.textContent =
+    sheetMode !== 'auto'
+      ? 'Texte de la bulle'
+      : peeking()
+        ? `${list.length} ${list.length > 1 ? 'bulles serrées' : 'bulle serrée'} : toucher pour lire`
+        : list.length > 1
+          ? 'Bulles serrées'
+          : 'Bulle serrée'
   if (key === sheetKey) return
   sheetKey = key
   void fillSheet(list)
@@ -849,11 +1000,35 @@ async function fillSheet(list: Bubble[]) {
       }
       if (!tokens) entry.append(texts[i])
       else appendRuby(entry, tokens[i] ?? [])
+      if (translateOn) {
+        const tr = document.createElement('span')
+        tr.className = 'tr' + (trCache.has(texts[i]) ? '' : ' wait')
+        tr.lang = 'en'
+        tr.textContent = trCache.get(texts[i]) ?? 'traduction…'
+        trSpans.set(texts[i], tr)
+        entry.append(tr)
+      }
       sheetText.append(entry)
     })
     markFocus()
   }
+  const trSpans = new Map<string, HTMLElement>()
   render()
+  if (translateOn) {
+    void translate(texts, (text, tr) => {
+      if (mine !== sheetSeq) return
+      const span = trSpans.get(text)
+      if (span) {
+        span.textContent = tr
+        span.classList.remove('wait')
+      }
+    })
+      .catch(() => {})
+      .finally(() => {
+        // Échec (message dans la note) : on retire les « traduction… » restés en attente.
+        if (mine === sheetSeq) trSpans.forEach((s) => s.classList.contains('wait') && s.remove())
+      })
+  }
   // On redécoupe le texte entier de chaque bulle : un mot peut être coupé entre deux colonnes.
   try {
     const { tokens } = await runLang(texts)
@@ -902,16 +1077,27 @@ function openSheet(b: Bubble, x: number, y: number) {
     sheetMode = 'tap'
     selectedPoint = { x, y }
   }
+  sheetExpanded = true
   sheetKey = ''
   refreshSheet()
   draw()
 }
+
+// Toucher le panneau replié le déplie.
+sheet.addEventListener('click', (e) => {
+  if (!peeking() || (e.target as HTMLElement).id === 'sheet-close') return
+  sheetExpanded = true
+  refreshSheet()
+  draw()
+})
 
 function closeSheet(byUser = true) {
   if (byUser && sheetMode === 'auto') for (const b of tightBubbles) dismissed.add(b.text)
   sheetSeq++
   sheetMode = null
   sheetKey = ''
+  sheetExpanded = false
+  sheet.classList.remove('peek')
   sheet.hidden = true
   sheet.style.transform = ''
   selectedPoint = null
@@ -923,7 +1109,7 @@ function closeSheet(byUser = true) {
 let shift = 0
 function updateShift() {
   let want = 0
-  const b = sheet.hidden ? null : focusedBubble()
+  const b = sheet.hidden || peeking() ? null : focusedBubble()
   if (b && !trackingLost) {
     const r = toScreen(b.r)
     const sheetTop = overlay.clientHeight - sheet.offsetHeight
@@ -1232,55 +1418,78 @@ function startCamera(): Promise<void> {
   return cameraStarting
 }
 
+// Caméra virtuelle retenue (identifiant stable pour ce site) : on l'ouvre
+// directement aux démarrages suivants, sans passer par la caméra par défaut.
+const CAMERA_KEY = 'shiori.camera'
+
 async function openCamera() {
   const gen = cameraGen
   const stopAll = (st: MediaStream) => st.getTracks().forEach((t) => t.stop())
-  let stream = await navigator.mediaDevices.getUserMedia({
-    audio: false,
-    video: { facingMode: { ideal: 'environment' }, ...SIZE },
-  })
+  const open = (video: MediaTrackConstraints) => navigator.mediaDevices.getUserMedia({ audio: false, video })
+  let stream: MediaStream | null = null
+  const saved = localStorage.getItem(CAMERA_KEY)
+  if (saved) stream = await open({ deviceId: { exact: saved }, ...SIZE }).catch(() => null)
+  stream ??= await open({ facingMode: { ideal: 'environment' }, ...SIZE })
   let label = stream.getVideoTracks()[0]?.label ?? ''
   try {
     const virtual = pickVirtualCamera(await navigator.mediaDevices.enumerateDevices())
     if (virtual && virtual.label !== label && gen === cameraGen) {
       stopAll(stream)
-      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { deviceId: { exact: virtual.deviceId }, ...SIZE } })
+      stream = await open({ deviceId: { exact: virtual.deviceId }, ...SIZE })
       label = virtual.label
     }
+    if (virtual && virtual.label === label) localStorage.setItem(CAMERA_KEY, virtual.deviceId)
   } catch {
     // on garde la caméra par défaut
-    if (!stream.active) stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, ...SIZE } })
+    if (!stream.active) stream = await open({ facingMode: { ideal: 'environment' }, ...SIZE })
   }
   if (gen !== cameraGen) {
     stopAll(stream)
     return
   }
   const track = stream.getVideoTracks()[0]
-  let zoom = ''
-  try {
-    const caps = (track?.getCapabilities?.() ?? {}) as ZoomCaps
-    const advanced: Record<string, unknown>[] = []
-    if (/triple|dual|double/i.test(label) && caps.zoom && caps.zoom.min <= 2 && caps.zoom.max >= 2) advanced.push({ zoom: 2 })
-    if (caps.focusMode?.includes('continuous')) advanced.push({ focusMode: 'continuous' })
-    if (advanced.length) await track.applyConstraints({ advanced } as MediaTrackConstraints)
-    const z = (track.getSettings() as MediaTrackSettings & { zoom?: number }).zoom
-    if (z) zoom = ` · zoom ×${z}`
-  } catch {
-    // réglages non gérés : tant pis
-  }
-  if (gen !== cameraGen) {
-    stopAll(stream)
-    return
-  }
   // Caméra coupée par iOS (appel, autre app) : on la relance si on est en direct.
   track?.addEventListener('ended', () => {
     if (mode === 'live' && document.visibilityState === 'visible') void backToLive()
   })
   video.srcObject = stream
   await video.play()
+  // Le zoom et la mise au point se règlent une fois les images arrivées : sur
+  // iPhone, un zoom réglé avant que la caméra tourne était annoncé (×2) mais
+  // pas appliqué au premier démarrage (vue plus large qu'après « Reprendre »).
+  await firstFrame()
+  if (gen !== cameraGen) return
+  const zoom = await tuneCamera(track, label)
   startFrameLoop()
   const t = track?.getSettings()
   env.camera = t ? `${t.width}×${t.height} · ${label || 'caméra par défaut'}${zoom}` : ''
+  renderMetrics()
+}
+
+function firstFrame() {
+  return new Promise<void>((resolve) => {
+    const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
+    const done = () => resolve()
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(done)
+    else requestAnimationFrame(done)
+    setTimeout(done, 500)
+  })
+}
+
+async function tuneCamera(track: MediaStreamTrack | undefined, label: string) {
+  if (!track) return ''
+  try {
+    const caps = (track.getCapabilities?.() ?? {}) as ZoomCaps
+    const advanced: Record<string, unknown>[] = []
+    const wantZoom = /triple|dual|double/i.test(label) && !!caps.zoom && caps.zoom.min <= 2 && caps.zoom.max >= 2
+    if (wantZoom) advanced.push({ zoom: 2 })
+    if (caps.focusMode?.includes('continuous')) advanced.push({ focusMode: 'continuous' })
+    if (advanced.length) await track.applyConstraints({ advanced } as MediaTrackConstraints)
+    const z = (track.getSettings() as MediaTrackSettings & { zoom?: number }).zoom
+    return z ? ` · zoom ×${z}` : ''
+  } catch {
+    return '' // réglages non gérés : tant pis
+  }
 }
 
 // Retour d'arrière-plan : iOS a pu couper la caméra.
@@ -1424,6 +1633,7 @@ async function openPhoto(file: File) {
   }
   if (gen !== photoGen) return bitmap.close()
   photoBitmap = bitmap
+  rotateBtn.hidden = false
   still.hidden = false
   drawStill()
   setStatus('Lecture de la photo…')
@@ -1437,6 +1647,42 @@ async function openPhoto(file: File) {
     if (gen === photoGen) note(PHOTO_KEY, false)
   }
 }
+
+// Tourne la photo d'un quart de tour (livre photographié à l'horizontale :
+// le sélecteur d'iOS n'indique pas l'orientation) puis la relit.
+rotateBtn.addEventListener('click', async () => {
+  if (mode !== 'photo' || !photoBitmap || rotateBtn.disabled) return
+  const gen = photoGen
+  const src = photoBitmap
+  rotateBtn.disabled = true
+  try {
+    const c = document.createElement('canvas')
+    c.width = src.height
+    c.height = src.width
+    const ctx = c.getContext('2d')!
+    ctx.translate(c.width, 0)
+    ctx.rotate(Math.PI / 2)
+    ctx.drawImage(src, 0, 0)
+    const turned = await createImageBitmap(c)
+    c.width = 0
+    c.height = 0
+    if (gen !== photoGen || mode !== 'photo') return turned.close()
+    src.close()
+    photoBitmap = turned
+    scene = null
+    anchor = null
+    closeSheet(false)
+    drawStill()
+    draw()
+    setStatus('Lecture de la photo…')
+    while (busy) await new Promise((r) => setTimeout(r, 50))
+    if (gen === photoGen) await processOnce(stillSide())
+  } catch (e) {
+    setStatus(`Lecture impossible (${e instanceof Error ? e.message : e})`)
+  } finally {
+    rotateBtn.disabled = false
+  }
+})
 
 async function backToLive() {
   photoGen++
@@ -1597,6 +1843,7 @@ $('toggle-panel').addEventListener('click', () => {
   panel.hidden = !panel.hidden
   if (!panel.hidden && !sheet.hidden) closeSheet()
   renderMetrics()
+  if (!panel.hidden) void renderTranslationInfo()
 })
 
 $('copy').addEventListener('click', async () => {
@@ -1619,6 +1866,7 @@ function onSettingsChange() {
     backend: sel.backend.value as Backend,
     boxes: sel.boxes.checked,
     known: Number(sel.known.value),
+    translate: settings.translate,
   }
   saveSettings()
   if (prev.known !== settings.known) {
