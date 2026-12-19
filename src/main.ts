@@ -821,12 +821,18 @@ async function decodePhoto(file: File): Promise<ImageBitmap> {
     const img = new Image()
     img.src = url
     await img.decode()
-    const s = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight))
+    // 1920 px : c'est la taille maximale lue par l'OCR, inutile de garder plus.
+    const s = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight))
     const c = document.createElement('canvas')
     c.width = Math.round(img.naturalWidth * s)
     c.height = Math.round(img.naturalHeight * s)
     c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
-    return await createImageBitmap(c)
+    img.src = ''
+    const bitmap = await createImageBitmap(c)
+    // Libère tout de suite la mémoire du canevas (Safari la garde sinon).
+    c.width = 0
+    c.height = 0
+    return bitmap
   } finally {
     URL.revokeObjectURL(url)
   }
@@ -838,13 +844,33 @@ function stopCamera() {
   video.srcObject = null
 }
 
+// Note posée pendant toute l'ouverture d'une photo : si l'iPhone ferme la page
+// à ce moment-là, on l'explique à la réouverture.
+const PHOTO_KEY = 'shiori-photo'
+const note = (key: string, on: boolean) => {
+  try {
+    if (on) sessionStorage.setItem(key, String(Date.now()))
+    else sessionStorage.removeItem(key)
+  } catch {
+    // stockage indisponible
+  }
+}
+
 async function openPhoto(file: File) {
+  // Mode photo tout de suite : rien d'autre (retour caméra, annulation) ne doit
+  // s'intercaler pendant le décodage.
+  mode = 'photo'
+  stopCamera()
+  freezeBtn.textContent = 'Caméra'
+  freezeBtn.classList.add('on')
+  note(PHOTO_KEY, true)
   showApp()
   setStatus('Ouverture de la photo…')
   let bitmap: ImageBitmap
   try {
     bitmap = await decodePhoto(file)
   } catch (e) {
+    note(PHOTO_KEY, false)
     lastError = `Photo : ${e instanceof Error ? e.message : e} (${file.type || 'type inconnu'}, ${Math.round(file.size / 1024)} Ko)`
     setStatus('Impossible d\u2019ouvrir cette photo')
     renderMetrics()
@@ -852,9 +878,9 @@ async function openPhoto(file: File) {
   }
   photoBitmap?.close()
   photoBitmap = bitmap
-  mode = 'photo'
-  // La caméra en direct ne sert plus : on la coupe pour libérer la mémoire.
-  stopCamera()
+  // L'OCR, coupé pendant la prise de photo, ne repart qu'une fois la photo décodée,
+  // pour ne pas cumuler les deux en mémoire.
+  if (ocrStopped) startOcrWorker()
   still.hidden = false
   freezeBtn.textContent = 'Caméra'
   freezeBtn.classList.add('on')
@@ -864,6 +890,7 @@ async function openPhoto(file: File) {
   setStatus('Lecture de la photo…')
   while (busy) await new Promise((r) => setTimeout(r, 50))
   await processOnce(1920)
+  note(PHOTO_KEY, false)
 }
 
 async function backToLive() {
@@ -939,12 +966,13 @@ function startPicking() {
 }
 
 function endPicking() {
-  try {
-    sessionStorage.removeItem(PICKING_KEY)
-  } catch {
-    // stockage indisponible
-  }
+  note(PICKING_KEY, false)
+}
+
+function cancelPicking() {
+  endPicking()
   if (ocrStopped) startOcrWorker()
+  if (mode === 'picking') void backToLive()
 }
 
 for (const id of ['photo', 'photo-intro']) {
@@ -953,27 +981,31 @@ for (const id of ['photo', 'photo-intro']) {
   input.addEventListener('change', () => {
     const file = input.files?.[0]
     input.value = ''
-    endPicking()
-    if (file) void openPhoto(file)
-    else if (modeBeforePicking === 'live' && mode === 'picking') void backToLive()
+    if (file) {
+      endPicking()
+      void openPhoto(file)
+    } else cancelPicking()
   })
   // Sélecteur fermé sans photo : on revient où on était.
-  input.addEventListener('cancel', () => {
-    endPicking()
-    if (mode === 'picking') void backToLive()
-  })
+  input.addEventListener('cancel', cancelPicking)
 }
 
-// La page a été rechargée pendant la prise de photo : on le dit.
+// La page a été rechargée pendant la prise ou la lecture d'une photo : on le dit.
 try {
-  const t = Number(sessionStorage.getItem(PICKING_KEY))
-  sessionStorage.removeItem(PICKING_KEY)
-  if (t && Date.now() - t < 5 * 60 * 1000) {
+  const recent = (key: string) => {
+    const t = Number(sessionStorage.getItem(key))
+    sessionStorage.removeItem(key)
+    return t > 0 && Date.now() - t < 5 * 60 * 1000
+  }
+  const duringPick = recent(PICKING_KEY)
+  const duringRead = recent(PHOTO_KEY)
+  if (duringPick || duringRead) {
     const err = $('intro-error')
     err.hidden = false
     err.textContent =
-      'L\u2019app a été fermée par l\u2019iPhone pendant la prise de photo, sans doute faute de mémoire. ' +
+      `L\u2019app a été fermée par l\u2019iPhone pendant ${duringRead ? 'la lecture' : 'la prise'} de la photo, sans doute faute de mémoire. ` +
       'Essaie « ou choisir une photo » dès ce premier écran, ou prends d\u2019abord la photo avec l\u2019app Appareil photo puis choisis-la dans la Photothèque.'
+    lastError = `Page rechargée pendant ${duringRead ? 'la lecture' : 'la prise'} d\u2019une photo`
   }
 } catch {
   // stockage indisponible
