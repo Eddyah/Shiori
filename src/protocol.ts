@@ -37,3 +37,11 @@ export type LangResponse =
   | { type: 'ready'; loadMs: number }
   | { type: 'result'; id: number; ms: number; tokens: Token[][] }
   | { type: 'error'; id?: number; message: string }
+
+export type TranslateRequest = { type: 'load' } | { type: 'translate'; id: number; texts: string[] }
+export type TranslateResponse =
+  | { type: 'progress'; file: string; loaded: number; total: number }
+  | { type: 'ready'; ms: number }
+  | { type: 'partial'; id: number; index: number; text: string }
+  | { type: 'result'; id: number; texts: string[]; ms: number }
+  | { type: 'error'; id?: number; message: string }
