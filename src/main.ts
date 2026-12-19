@@ -188,7 +188,18 @@ let ocrWorker: Worker
 let ocrReady: Promise<void>
 let pendingOcr = new Map<number, (r: { ms: number; items: OcrItem[] }) => void>()
 
+let ocrStopped = false
+
+// Libère la mémoire de l'OCR (modèles, WebGPU) le temps de prendre une photo.
+function stopOcrWorker() {
+  ocrWorker?.terminate()
+  pendingOcr.forEach((resolve) => resolve({ ms: 0, items: [] }))
+  pendingOcr = new Map()
+  ocrStopped = true
+}
+
 function startOcrWorker() {
+  ocrStopped = false
   ocrWorker?.terminate()
   pendingOcr.forEach((resolve) => resolve({ ms: 0, items: [] }))
   pendingOcr = new Map()
@@ -265,7 +276,8 @@ const runLang = (texts: string[]) =>
 
 // ---------- Source de l'image et correspondance avec l'écran ----------
 type Source = { el: CanvasImageSource; w: number; h: number; fit: 'cover' | 'contain' }
-let mode: 'live' | 'frozen' | 'photo' = 'live'
+type Mode = 'live' | 'frozen' | 'photo' | 'picking'
+let mode: Mode = 'live'
 let photoBitmap: ImageBitmap | null = null
 
 function currentSource(): Source | null {
@@ -840,13 +852,71 @@ freezeBtn.addEventListener('click', async () => {
   }
 })
 
+// Prendre une photo ouvre l'appareil photo d'iOS par-dessus l'app. Avec la caméra
+// en direct et l'OCR en mémoire, iOS peut alors fermer la page faute de mémoire :
+// on coupe les deux avant d'ouvrir le sélecteur, et on note qu'il est ouvert
+// pour expliquer ce qui s'est passé si la page est rechargée.
+const PICKING_KEY = 'shiori-picking'
+let modeBeforePicking: Mode = 'live'
+
+function startPicking() {
+  try {
+    sessionStorage.setItem(PICKING_KEY, String(Date.now()))
+  } catch {
+    // stockage indisponible
+  }
+  if (mode === 'picking') return
+  modeBeforePicking = mode
+  if (mode === 'live') {
+    mode = 'picking'
+    stopCamera()
+    freezeBtn.textContent = 'Caméra'
+    freezeBtn.classList.add('on')
+    scene = null
+    draw()
+  }
+  stopOcrWorker()
+}
+
+function endPicking() {
+  try {
+    sessionStorage.removeItem(PICKING_KEY)
+  } catch {
+    // stockage indisponible
+  }
+  if (ocrStopped) startOcrWorker()
+}
+
 for (const id of ['photo', 'photo-intro']) {
-  $<HTMLInputElement>(id).addEventListener('change', (e) => {
-    const input = e.target as HTMLInputElement
+  const input = $<HTMLInputElement>(id)
+  input.addEventListener('click', startPicking)
+  input.addEventListener('change', () => {
     const file = input.files?.[0]
     input.value = ''
-    if (file) openPhoto(file)
+    endPicking()
+    if (file) void openPhoto(file)
+    else if (modeBeforePicking === 'live' && mode === 'picking') void backToLive()
   })
+  // Sélecteur fermé sans photo : on revient où on était.
+  input.addEventListener('cancel', () => {
+    endPicking()
+    if (mode === 'picking') void backToLive()
+  })
+}
+
+// La page a été rechargée pendant la prise de photo : on le dit.
+try {
+  const t = Number(sessionStorage.getItem(PICKING_KEY))
+  sessionStorage.removeItem(PICKING_KEY)
+  if (t && Date.now() - t < 5 * 60 * 1000) {
+    const err = $('intro-error')
+    err.hidden = false
+    err.textContent =
+      'L\u2019app a été fermée par l\u2019iPhone pendant la prise de photo, sans doute faute de mémoire. ' +
+      'Essaie « ou choisir une photo » dès ce premier écran, ou prends d\u2019abord la photo avec l\u2019app Appareil photo puis choisis-la dans la Photothèque.'
+  }
+} catch {
+  // stockage indisponible
 }
 
 $('toggle-panel').addEventListener('click', () => {
