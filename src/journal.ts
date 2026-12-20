@@ -53,6 +53,13 @@ export function startJournal(): Crash | null {
       ].join('\n'),
     }
     write(CRASH_KEY, crash)
+  } else {
+    // Rapport montré au lancement d'avant : on ne le joint plus aux mesures.
+    try {
+      localStorage.removeItem(CRASH_KEY)
+    } catch {
+      // rien
+    }
   }
   entries = []
   log('ouverture de l\u2019app')

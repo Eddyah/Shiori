@@ -16,7 +16,7 @@ button, select, input { font: inherit; color: inherit; }
 
 #stage { position: fixed; inset: 0; }
 #video, #still, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform 0.25s ease; }
-#video { object-fit: cover; background: #000; }
+#video { object-fit: cover; background: #000; transition: transform 0.25s ease, opacity 0.25s ease; }
 #overlay { pointer-events: none; }
 /* Pincer et glisser sur l'image : gérés par l'app (zoom caméra ou photo), jamais par la page. */
 #video, #still, #stage { touch-action: none; }
@@ -95,8 +95,8 @@ button, select, input { font: inherit; color: inherit; }
 #sheet-text .line { white-space: pre-line; font-size: 21px; line-height: 2.1; margin: 0; }
 #sheet-text .words { list-style: none; margin: 0 0 8px; padding: 0; font: 15px/1.45 -apple-system, system-ui, sans-serif; word-break: normal; }
 #sheet-text .words li { padding: 2px 0; color: #d9d3c7; }
-#sheet-text .words .w { font-size: 16px; color: var(--ink); margin-right: 6px; }
-#sheet-text .words .rd { color: #fff6c8; margin-right: 8px; }
+#sheet-text .words .w { font-size: 16px; color: var(--ink); }
+#sheet-text .words .rd { color: #fff6c8; }
 #word-card {
   position: fixed; z-index: 30; width: min(300px, calc(100vw - 24px)); padding: 12px 14px; border-radius: 14px;
   background: var(--panel); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); border: 1px solid rgba(255, 255, 255, 0.15);

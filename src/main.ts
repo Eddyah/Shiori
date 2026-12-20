@@ -427,6 +427,7 @@ function drawStill() {
 }
 
 function releaseStill() {
+  stillFade++
   photoBitmap?.close()
   photoBitmap = null
   rotateBtn.hidden = true
@@ -1085,6 +1086,7 @@ function wordList(ws: Word[]) {
   ul.className = 'words'
   for (const w of ws) {
     const li = document.createElement('li')
+    // 食べる (たべる) : to eat
     const head = document.createElement('span')
     head.className = 'w'
     head.lang = 'ja'
@@ -1092,12 +1094,12 @@ function wordList(ws: Word[]) {
     const rd = document.createElement('span')
     rd.className = 'rd'
     rd.lang = 'ja'
-    rd.textContent = w.reading
+    rd.textContent = ` (${w.reading})`
     const sense = document.createElement('span')
     sense.className = 'sense'
     sense.lang = 'en'
     sense.textContent = w.senses[0] ?? ''
-    li.append(head, rd, sense)
+    li.append(head, rd, ' : ', sense)
     ul.append(li)
   }
   return ul
@@ -1528,14 +1530,55 @@ async function openCamera() {
   await firstFrame()
   if (gen !== cameraGen) return
   const zoom = await tuneCamera(track, label)
-  await firstFrame()
+  const settle = await settleCamera(gen)
+  if (gen !== cameraGen) return
   video.style.opacity = ''
   liveTrack = track ?? null
-  log(`caméra prête : ${label || 'par défaut'}${zoom}`)
+  log(`caméra prête : ${label || 'par défaut'}${zoom} · nette en ${settle} ms`)
   startFrameLoop()
   const t = track?.getSettings()
   env.camera = t ? `${t.width}×${t.height} · ${label || 'caméra par défaut'}${zoom}` : ''
   renderMetrics()
+}
+
+// Après l'ouverture, l'iPhone change encore de zoom pendant quelques images
+// (vue large puis serrée à « Reprendre ») et fait la mise au point (image
+// floue au début). La vidéo reste cachée, et l'OCR attend, jusqu'à ce que la
+// netteté du centre de l'image ne bouge plus : 0,35 s au moins, 1,5 s au plus.
+async function settleCamera(gen: number) {
+  const N = 96
+  const c = document.createElement('canvas')
+  c.width = c.height = N
+  const ctx = c.getContext('2d', { willReadFrequently: true })
+  const t0 = performance.now()
+  const hist: number[] = []
+  let best = 0
+  while (ctx && performance.now() - t0 < 1500 && gen === cameraGen) {
+    await firstFrame()
+    const vw = video.videoWidth
+    const vh = video.videoHeight
+    if (!vw || !vh) continue
+    const side = Math.min(vw, vh) * 0.5
+    ctx.drawImage(video, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, N, N)
+    const d = ctx.getImageData(0, 0, N, N).data
+    let e = 0
+    for (let y = 0; y < N - 1; y++) {
+      for (let x = 0; x < N - 1; x++) {
+        const i = (y * N + x) * 4
+        const g = d[i + 1]
+        const gx = d[i + 5] - g
+        const gy = d[i + N * 4 + 1] - g
+        e += gx * gx + gy * gy
+      }
+    }
+    hist.push(e)
+    best = Math.max(best, e)
+    if (performance.now() - t0 >= 350 && hist.length >= 4) {
+      const last = hist.slice(-3)
+      if (Math.max(...last) <= Math.min(...last) * 1.15 && last[2] >= best * 0.85) break
+    }
+  }
+  return Math.round(performance.now() - t0)
 }
 
 function firstFrame() {
@@ -1732,11 +1775,11 @@ function freezeFrame() {
       frozenBitmap?.close()
       frozenBitmap = b
       resetZoom()
-      still.hidden = false
+      showStill()
       drawStill()
     })
     // En attendant le bitmap, le canevas sert d'image figée.
-    still.hidden = false
+    showStill()
     const ctx = sizeCanvas(still)
     const m = mapper({ el: keep, w: keep.width, h: keep.height, fit: 'cover' })
     ctx.drawImage(keep, m.x(0), m.y(0), keep.width * m.scale, keep.height * m.scale)
@@ -1846,7 +1889,7 @@ async function openPhoto(file: File) {
   photoBitmap = bitmap
   still_ = { s: 1, x: 0, y: 0 }
   rotateBtn.hidden = false
-  still.hidden = false
+  showStill()
   drawStill()
   setStatus('Lecture de la photo…')
   stage('lecture')
@@ -1933,9 +1976,24 @@ async function backToLive() {
     return
   }
   if (mode !== 'live') return
-  releaseStill()
+  // Fondu de l'image figée vers la vidéo (déjà nette et au bon zoom).
+  const fade = ++stillFade
+  still.style.transition = 'opacity 0.25s ease'
+  still.style.opacity = '0'
+  setTimeout(() => {
+    still.style.transition = ''
+    still.style.opacity = ''
+    if (fade === stillFade && mode === 'live') releaseStill()
+  }, 260)
   setStatus('')
   void loop()
+}
+let stillFade = 0
+function showStill() {
+  stillFade++ // un fondu en cours ne doit pas retirer la nouvelle image
+  still.style.transition = ''
+  still.style.opacity = ''
+  still.hidden = false
 }
 
 $('start').addEventListener('click', async () => {

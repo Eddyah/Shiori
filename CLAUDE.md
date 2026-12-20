@@ -156,7 +156,7 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   cherchée dans JMdict (anglais seulement, `src/dict.ts`). On essaie d'abord
   les mots composés de 2 ou 3 morceaux (同い + 年, 仲 + 良く → 仲良い), et
   la lecture du texte départage les homographes (今日 : きょう). Panneau du
-  bas : sous chaque bulle, « mot · lecture · premier sens ». Toucher un
+  bas : sous chaque bulle, « 食べる (たべる) : to eat » (premier sens). Toucher un
   kanji à furigana (ou ses furigana) sur la page ouvre une petite fiche
   (lecture, jusqu'à 3 sens, bouton « Texte de la bulle ») ; ailleurs dans
   une bulle, le toucher ouvre le panneau comme avant.
@@ -176,13 +176,19 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   stockage local, avec une marque « en cours » retirée quand la page passe
   en arrière-plan. Si la marque est restée, la page a été fermée d'un coup :
   l'écran d'accueil le dit, avec la dernière étape et un bouton « Copier le
-  rapport » (le rapport complet est aussi dans « Copier les mesures »).
+  rapport » (le rapport complet est aussi dans « Copier les mesures », au
+  lancement qui suit le plantage seulement : il est effacé ensuite).
   Rien n'est envoyé.
 - Zoom : ×1,5 par défaut (Safari compte le zoom depuis l'objectif principal :
   ×2 trop serré, ×1 caractères trop petits, des bulles n'étaient plus
   lues) ; pincer l'image en direct change le
   zoom, retenu (`shiori.zoom`). La vidéo reste cachée, et l'image figée
-  affichée, jusqu'à ce que la caméra soit au bon zoom (pas d'à-coup).
+  affichée, jusqu'à ce que la caméra soit au bon zoom et nette
+  (`settleCamera`, 2026-12-20) : l'iPhone change encore de zoom quelques
+  images après le réglage et fait la mise au point, donc on attend que la
+  netteté du centre de l'image ne bouge plus (0,35 s au moins, 1,5 s au
+  plus ; durée notée dans le journal « nette en … ms »). L'OCR attend aussi.
+  Puis fondu de 0,25 s de l'image figée vers la vidéo.
 - CI : les modèles sont gardés en cache (`actions/cache`) et les
   téléchargements réessayés : Hugging Face répond parfois 429.
 - Revue de bugs du 2026-12-19 corrigée (rapport
