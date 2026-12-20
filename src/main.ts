@@ -3,6 +3,7 @@ import { hasKanji, splitFurigana } from './kana'
 import { knownKanji } from './jlpt'
 import { journalText, lastCrash, log, startJournal } from './journal'
 import { MIN_RUBY, fitRuby, layoutRuby, maxRubySize, type Glyph, type Seg } from './ruby'
+import { bendPoint, makeBend, unbendPoint, type Bend } from './bend'
 import { grabThumb, estimateMotion, pyramid, THUMB_W, type Pyramid } from './track'
 import type { Backend, LangResponse, ModelId, OcrItem, OcrResponse, Token } from './protocol'
 import { dictDate, lookupWords, type Word } from './dict'
@@ -528,7 +529,9 @@ function fromScreen(r: Rect): Rect {
 type Rect = { x: number; y: number; w: number; h: number }
 // r : texte lui-même, pour poser les furigana. g : cadre pour regrouper les
 // zones en bulles (celui d'avant la mesure de l'encre, qui regroupait mieux).
-type Placed = { i: number; r: Rect; g: Rect; n: number; orient: 'v' | 'h' | '?' }
+// bend : ligne penchée ou courbée, posée droite dans r et g ; sa vraie place
+// sur l'image pour dessiner les furigana et toucher un mot (src/bend.ts).
+type Placed = { i: number; r: Rect; g: Rect; n: number; orient: 'v' | 'h' | '?'; bend?: Bend }
 // tight : bulle trop serrée pour ses furigana, montrée dans le panneau du bas
 // (num : son numéro sur la page). size : taille commune de ses furigana.
 type Bubble = {
@@ -560,7 +563,8 @@ function placeItems(sc: Scene): Placed[] {
     // Boîte de l'encre mesurée dans l'image quand elle est plausible, sinon estimation.
     const ink = item.ink ? screen(item.ink) : null
     const ok = ink && ink.w > 2 && ink.h > 2 && (orient === 'v' ? ink.h > ink.w * (n / 3) : orient === 'h' ? ink.w > ink.h * (n / 3) : true)
-    return { i, r: ok ? ink! : tighten(r, n, orient), g: groupRect(r, n, orient), n, orient }
+    const bend = item.path ? makeBend(item.path.map((v, j) => (j % 2 ? m.y(v * k) : m.x(v * k))), orient === 'v', r) : undefined
+    return { i, r: ok ? ink! : tighten(r, n, orient), g: groupRect(r, n, orient), n, orient, bend }
   })
 }
 
@@ -1232,6 +1236,17 @@ function draw() {
       ctx.textAlign = vertical ? 'left' : 'center'
       ctx.textBaseline = vertical ? 'top' : 'bottom'
       for (const g of glyphs.get(p) ?? []) {
+        if (p.bend) {
+          // Ligne penchée : chaque furigana suit la ligne à sa place.
+          const q = bendPoint(p.bend, g.x, g.y)
+          ctx.save()
+          ctx.translate(q.x, q.y)
+          ctx.rotate(q.rot)
+          ctx.strokeText(g.c, 0, 0)
+          ctx.fillText(g.c, 0, 0)
+          ctx.restore()
+          continue
+        }
         ctx.strokeText(g.c, g.x, g.y)
         ctx.fillText(g.c, g.x, g.y)
       }
@@ -1244,6 +1259,33 @@ function draw() {
 
 // Bulle serrée : soulignée en vermillon avec son numéro (celui du panneau).
 // La bulle en cours de lecture dans le panneau est entourée d'un trait plein.
+// Bulle de lignes penchées (src/bend.ts) : son contour suit les lignes sur
+// l'image, et le coin où va son numéro (en haut à droite).
+function bentOutline(b: Bubble, pad: number) {
+  if (!b.members.some((p) => p.bend)) return null
+  const v = b.vertical
+  // a : le long des lignes (x d'une ligne, y d'une colonne) ; c : en travers.
+  const map = (p: Placed, a: number, c: number) => {
+    const x = v ? c : a
+    const y = v ? a : c
+    return p.bend ? bendPoint(p.bend, x, y) : { x, y }
+  }
+  const a0 = (v ? b.r.y : b.r.x) - pad
+  const a1 = (v ? b.r.y + b.r.h : b.r.x + b.r.w) + pad
+  const lo = (p: Placed) => (v ? p.g.x : p.g.y) - pad
+  const hi = (p: Placed) => (v ? p.g.x + p.g.w : p.g.y + p.g.h) + pad
+  const ms = [...b.members].sort((p, q) => lo(p) - lo(q))
+  const first = ms[0]
+  const last = ms[ms.length - 1]
+  const N = 8
+  const outline: { x: number; y: number }[] = []
+  for (let k = 0; k <= N; k++) outline.push(map(first, a0 + ((a1 - a0) * k) / N, lo(first)))
+  for (const p of ms) outline.push(map(p, a1, lo(p)), map(p, a1, hi(p)))
+  for (let k = N; k >= 0; k--) outline.push(map(last, a0 + ((a1 - a0) * k) / N, hi(last)))
+  for (const p of [...ms].reverse()) outline.push(map(p, a0, hi(p)), map(p, a0, lo(p)))
+  return { outline, corner: v ? map(last, a0, hi(last)) : map(first, a1, lo(first)) }
+}
+
 function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean) {
   const pad = 5
   // Bulle hors de l'écran (image zoomée) : ni cadre ni numéro.
@@ -1256,15 +1298,19 @@ function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean) {
   ctx.strokeStyle = '#e8543a'
   ctx.lineWidth = focused ? 2.5 : 1.5
   ctx.setLineDash(focused ? [] : [5, 4])
+  const bent = bentOutline(b, pad)
   ctx.beginPath()
-  ctx.roundRect(b.r.x - pad, b.r.y - pad, b.r.w + 2 * pad, b.r.h + 2 * pad, 8)
+  if (bent) {
+    bent.outline.forEach((q, k) => (k ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)))
+    ctx.closePath()
+  } else ctx.roundRect(b.r.x - pad, b.r.y - pad, b.r.w + 2 * pad, b.r.h + 2 * pad, 8)
   ctx.stroke()
   if (b.num) {
     const rad = 9
     // Numéro toujours à l'écran : une bulle coupée par le haut ou le bord
     // gardait son numéro hors champ (le « 10 » qui manquait, 2026-12-20).
     const dpr = devicePixelRatio || 1
-    const at = ctx.getTransform().transformPoint({ x: b.r.x + b.r.w + pad, y: b.r.y - pad })
+    const at = ctx.getTransform().transformPoint(bent?.corner ?? { x: b.r.x + b.r.w + pad, y: b.r.y - pad })
     const top = Math.max(rad + 2, parseFloat(getComputedStyle(statusEl).top) + 22)
     const cx = Math.min(overlay.clientWidth - rad - 2, Math.max(rad + 2, at.x / dpr))
     const cy = Math.min(overlay.clientHeight - rad - 2, Math.max(top, at.y / dpr))
@@ -2798,11 +2844,16 @@ card.querySelector('.wc-bubble')!.addEventListener('click', (e) => {
 })
 
 // Caractère touché : zone de texte et position du caractère dans sa ligne.
-function charAt(x: number, y: number): { p: Placed; b: Bubble; idx: number } | null {
+function charAt(x0t: number, y0t: number): { p: Placed; b: Bubble; idx: number } | null {
+  let x = x0t
+  let y = y0t
   for (const b of bubbles) {
     for (const p of b.members) {
       const vertical = b.vertical && p.orient !== 'h'
       const r = p.r
+      // Ligne penchée : le point touché, ramené dans son cadre droit.
+      if (p.bend) ({ x, y } = unbendPoint(p.bend, x0t, y0t))
+      else ({ x, y } = { x: x0t, y: y0t })
       // Les furigana sont à droite d'une colonne, au-dessus d'une ligne : les toucher compte aussi.
       const x0 = r.x - 4
       const x1 = r.x + r.w + (vertical ? r.w * 0.8 : 4)

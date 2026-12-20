@@ -6,7 +6,10 @@ export type Backend = 'auto' | 'wasm'
 export type Box = { x: number; y: number; width: number; height: number }
 // ink : où est vraiment l'encre de la ligne (le cadre de l'OCR déborde), voir src/ink.ts.
 // walls : lignes dont un trait (bord de bulle, de case, pli de page) sépare celle-ci.
-export type OcrItem = { text: string; box: Box; confidence: number; ink?: Box; walls?: number[] }
+// Ligne penchée ou courbée relue remise droite (rereadSlanted) : box est le
+// cadre de la ligne comme si elle était droite, path sa vraie ligne médiane
+// (x0, y0, x1, y1…), angle sa pente moyenne en degrés. Voir src/bend.ts.
+export type OcrItem = { text: string; box: Box; confidence: number; ink?: Box; walls?: number[]; angle?: number; path?: number[] }
 
 export type OcrRequest =
   | { type: 'init'; model: ModelId; backend: Backend; detThresh?: number; detPixels?: number }

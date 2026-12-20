@@ -153,6 +153,9 @@ async function init(model: ModelId, backend: 'auto' | 'wasm') {
 let DETECT_MAX_PIXELS = 1_000_000
 let DETECT_THRESH = 50 // sur 255 (probabilité ≈ 0,2)
 let lastDetect = ''
+// Carte de repérage (seuil appliqué) de la dernière détection, à l'échelle du
+// modèle : scale ramène ses pixels à ceux de l'image lue.
+let lastMap: { mask: Uint8Array; w: number; h: number; scale: number } | null = null
 
 // Seuil de la carte de probabilité du modèle de détection. ppu-paddle-ocr
 // garde tout pixel au-dessus de 0, ce qui gonfle chaque ligne et colle les
@@ -171,6 +174,9 @@ function patchDetectionThreshold() {
         if (d[i] <= DETECT_THRESH) d[i] = d[i + 1] = d[i + 2] = 0
       }
       ctx.putImageData(img, 0, 0)
+      const mask = new Uint8Array(canvas.width * canvas.height)
+      for (let i = 0, j = 0; j < mask.length; i += 4, j++) mask[j] = d[i] > 0 ? 1 : 0
+      lastMap = { mask, w: canvas.width, h: canvas.height, scale: 1 / (rest[0] as number) }
     }
     return orig.call(this, canvas, ...rest)
   }
@@ -213,6 +219,7 @@ function findWalls(ctx: OffscreenCanvasRenderingContext2D, items: OcrItem[]) {
   }
   for (let i = 0; i < items.length; i++) {
     for (let j = i + 1; j < items.length; j++) {
+      if (items[i].path || items[j].path) continue
       const oa = orient(items[i])
       const ob = orient(items[j])
       if (oa !== '?' && ob !== '?' && oa !== ob) continue
@@ -269,7 +276,7 @@ async function rereadTilted(ctx: OffscreenCanvasRenderingContext2D, items: OcrIt
   const pitches = items.filter((it) => nOf(it) >= 6).map((it) => len(it.box) / nOf(it)).sort((a, b) => a - b)
   if (pitches.length < 3) return
   const ch = pitches[pitches.length >> 1]
-  const fat = items.filter((it) => nOf(it) >= 6 && thick(it.box) > ch * 1.6)
+  const fat = items.filter((it) => it.angle === undefined && nOf(it) >= 6 && thick(it.box) > ch * 1.6)
   if (!fat.length) return
   // Zones : cadres épais qui se touchent (à un caractère près), regroupés.
   type Zone = { x0: number; y0: number; x1: number; y1: number; cols: boolean }
@@ -409,6 +416,279 @@ async function rereadTilted(ctx: OffscreenCanvasRenderingContext2D, items: OcrIt
 }
 let tilted: string[] = []
 
+// Lignes penchées (2026-12-20, page d'exercices photographiée de biais). Le
+// repérage trouve bien chaque ligne, même penchée de quelques degrés, mais
+// ppu-paddle-ocr la découpe dans un cadre droit : une ligne de 1 000 px penchée
+// de 5° fait un cadre de 90 px de haut de plus, qui attrape aussi la ligne
+// d'au-dessus, celle d'en dessous et leurs furigana. La lecture est du
+// charabia, souvent jetée (confiance < 0,5) : tout le haut de la page manquait.
+// Ici, on reprend la carte de repérage : chaque ligne (tache allongée) a son
+// angle (axe principal de ses pixels). Celles qui penchent assez pour que leur
+// cadre droit soit bien plus épais qu'elles sont découpées dans un cadre tourné
+// à leur angle, remises droites, puis relues. La relecture remplace les
+// lectures de la même zone si elle lit plus de texte sûr.
+// Une ligne repérée, dans son repère : axe principal U (sens de lecture),
+// normale V, centre (mx, my), position le long de l'axe de u0 à u1, et ligne
+// médiane courbe v = p0 + p1·u + p2·u² (page bombée). Tout en pixels de l'image lue.
+type Slant = { mx: number; my: number; theta: number; u0: number; u1: number; p0: number; p1: number; p2: number; thick: number; vertical: boolean }
+const slantV = (l: Slant, u: number) => l.p0 + l.p1 * u + l.p2 * u * u
+// Point de la ligne médiane, et direction de la ligne en ce point (radians).
+function slantAt(l: Slant, u: number) {
+  const ux = Math.cos(l.theta)
+  const uy = Math.sin(l.theta)
+  const v = slantV(l, u)
+  return { x: l.mx + u * ux - v * uy, y: l.my + u * uy + v * ux, dir: l.theta + Math.atan(l.p1 + 2 * l.p2 * u) }
+}
+// Position d'un point de l'image dans le repère de la ligne.
+function slantUV(l: Slant, x: number, y: number) {
+  const dx = x - l.mx
+  const dy = y - l.my
+  const ux = Math.cos(l.theta)
+  const uy = Math.sin(l.theta)
+  return { u: dx * ux + dy * uy, v: -dx * uy + dy * ux }
+}
+
+function slantedLines(map: NonNullable<typeof lastMap>): Slant[] {
+  const { mask, w, h, scale } = map
+  const label = new Int32Array(w * h)
+  const stack: number[] = []
+  type Acc = { n: number; sx: number; sy: number; sxx: number; syy: number; sxy: number; x0: number; y0: number; x1: number; y1: number }
+  const accs: Acc[] = [{ n: 0, sx: 0, sy: 0, sxx: 0, syy: 0, sxy: 0, x0: 0, y0: 0, x1: 0, y1: 0 }]
+  for (let start = 0; start < mask.length; start++) {
+    if (!mask[start] || label[start]) continue
+    const id = accs.length
+    const a: Acc = { n: 0, sx: 0, sy: 0, sxx: 0, syy: 0, sxy: 0, x0: w, y0: h, x1: 0, y1: 0 }
+    accs.push(a)
+    label[start] = id
+    stack.push(start)
+    while (stack.length) {
+      const p = stack.pop()!
+      const x = p % w
+      const y = (p - x) / w
+      a.n++
+      a.sx += x
+      a.sy += y
+      a.sxx += x * x
+      a.syy += y * y
+      a.sxy += x * y
+      if (x < a.x0) a.x0 = x
+      if (x > a.x1) a.x1 = x
+      if (y < a.y0) a.y0 = y
+      if (y > a.y1) a.y1 = y
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx
+          const ny = y + dy
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
+          const q = ny * w + nx
+          if (mask[q] && !label[q]) {
+            label[q] = id
+            stack.push(q)
+          }
+        }
+    }
+  }
+  // Axe principal de chaque tache (lignes : de gauche à droite, colonnes : de
+  // haut en bas), puis courbe médiane du second degré par moindres carrés.
+  type Fit = { mx: number; my: number; theta: number; ux: number; uy: number; u0: number; u1: number; s: number[]; r0: number; r1: number; p: number[] }
+  const fits: (Fit | null)[] = accs.map((a) => {
+    if (a.n < 20) return null
+    const mx = a.sx / a.n
+    const my = a.sy / a.n
+    const cxx = a.sxx / a.n - mx * mx
+    const cyy = a.syy / a.n - my * my
+    const cxy = a.sxy / a.n - mx * my
+    let theta = 0.5 * Math.atan2(2 * cxy, cxx - cyy)
+    if (Math.abs(theta) > Math.PI / 4 && theta < 0) theta += Math.PI
+    return { mx, my, theta, ux: Math.cos(theta), uy: Math.sin(theta), u0: Infinity, u1: -Infinity, s: [0, 0, 0, 0, 0, 0, 0, 0], r0: Infinity, r1: -Infinity, p: [0, 0, 0] }
+  })
+  for (let pass = 0; pass < 2; pass++) {
+    for (let q = 0; q < label.length; q++) {
+      const f = fits[label[q]]
+      if (!f) continue
+      const x = (q % w) - f.mx
+      const y = Math.floor(q / w) - f.my
+      const u = x * f.ux + y * f.uy
+      const v = -x * f.uy + y * f.ux
+      if (pass === 0) {
+        if (u < f.u0) f.u0 = u
+        if (u > f.u1) f.u1 = u
+        const u2 = u * u
+        f.s[0] += u
+        f.s[1] += u2
+        f.s[2] += u2 * u
+        f.s[3] += u2 * u2
+        f.s[4] += v
+        f.s[5] += u * v
+        f.s[6] += u2 * v
+        f.s[7]++
+      } else {
+        const r = v - (f.p[0] + f.p[1] * u + f.p[2] * u * u)
+        if (r < f.r0) f.r0 = r
+        if (r > f.r1) f.r1 = r
+      }
+    }
+    if (pass === 0)
+      for (const f of fits) {
+        if (!f) continue
+        const [s1, s2, s3, s4, sv, suv, su2v, n] = f.s
+        // Équations normales 3 × 3 (règle de Cramer).
+        const m = [[n, s1, s2], [s1, s2, s3], [s2, s3, s4]]
+        const det = (a: number[][]) => a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0])
+        const d = det(m)
+        const b = [sv, suv, su2v]
+        if (Math.abs(d) < 1e-9) continue
+        f.p = [0, 1, 2].map((k) => det(m.map((row, i) => row.map((val, j) => (j === k ? b[i] : val)))) / d)
+      }
+  }
+  const lines: Slant[] = []
+  fits.forEach((f, i) => {
+    if (!f || !Number.isFinite(f.r0)) return
+    const a = accs[i]
+    const len = f.u1 - f.u0 + 1
+    const thick = f.r1 - f.r0 + 1
+    if (len < 4 * thick) return
+    const vertical = Math.abs(f.theta) > Math.PI / 4
+    const tilt = vertical ? f.theta - Math.PI / 2 : f.theta
+    if (Math.abs(tilt) > (25 * Math.PI) / 180) return
+    // Le cadre droit n'est guère plus épais que la ligne : déjà bien lue.
+    const across = vertical ? a.x1 - a.x0 + 1 : a.y1 - a.y0 + 1
+    if (across < 1.5 * thick) return
+    // Courbe trop forte pour une ligne de texte : autre chose.
+    const sag = Math.abs(f.p[2]) * (len / 2) ** 2
+    if (sag > 3 * thick) return
+    const k = scale
+    // Ligne médiane recentrée au milieu de la bande des résidus.
+    const mid = (f.r0 + f.r1) / 2
+    lines.push({ mx: f.mx * k, my: f.my * k, theta: f.theta, u0: f.u0 * k, u1: f.u1 * k, p0: (f.p[0] + mid) * k, p1: f.p[1], p2: f.p[2] / k, thick: thick * k, vertical })
+  })
+  // Taches bien plus épaisses que les autres lignes : plusieurs lignes collées
+  // (zones penchées, voir rereadTilted), pas une ligne. Bien plus fines :
+  // furigana imprimés, laissés tels quels (keepText les écarte).
+  const th = lines.map((l) => l.thick).sort((a, b) => a - b)
+  const med = th[th.length >> 1] ?? 0
+  return lines.filter((l) => l.thick >= 0.7 * med && l.thick <= 2.2 * med)
+}
+
+const MAX_SLANT_STRIP = 2_000_000 // pixels d'une bande de lignes relues d'un coup
+async function rereadSlanted(ctx: OffscreenCanvasRenderingContext2D, items: OcrItem[], map: typeof lastMap) {
+  if (!service || !map) return
+  const lines = slantedLines(map)
+  if (!lines.length) return
+  const W = ctx.canvas.width
+  const H = ctx.canvas.height
+  // Marges de ppu-paddle-ocr : 0,6 épaisseur aux deux bouts, 0,4 en travers.
+  const padA = (l: Slant) => 0.6 * l.thick
+  const halfB = (l: Slant) => 0.9 * l.thick
+  const crops = lines.map((l) => {
+    const along = Math.ceil(l.u1 - l.u0 + 2 * padA(l))
+    const across = Math.ceil(2 * halfB(l))
+    return { l, cw: l.vertical ? across : along, ch: l.vertical ? along : across }
+  })
+  const read: { l: Slant; text: string; confidence: number }[] = []
+  for (let i = 0; i < crops.length; ) {
+    // Lignes empilées dans une bande, lues d'un seul appel.
+    let n = 0
+    let bw = 0
+    let bh = 0
+    while (i + n < crops.length && (n === 0 || Math.max(bw, crops[i + n].cw) * (bh + crops[i + n].ch + 4) <= MAX_SLANT_STRIP)) {
+      bw = Math.max(bw, crops[i + n].cw)
+      bh += crops[i + n].ch + 4
+      n++
+    }
+    const strip = new OffscreenCanvas(bw, bh)
+    const sctx = strip.getContext('2d')!
+    sctx.fillStyle = '#fff'
+    sctx.fillRect(0, 0, bw, bh)
+    const boxes: Box[] = []
+    let oy = 0
+    for (const c of crops.slice(i, i + n)) {
+      // Ligne remise droite tranche par tranche, chacune tournée selon la
+      // pente de la ligne médiane à cet endroit.
+      const l = c.l
+      const step = Math.max(3, Math.round(l.thick / 2))
+      const along = l.vertical ? c.ch : c.cw
+      for (let a = 0; a < along; a += step) {
+        const u = Math.min(l.u1 + padA(l), Math.max(l.u0 - padA(l), l.u0 - padA(l) + a + step / 2))
+        const pt = slantAt(l, u)
+        const sx = l.vertical ? c.cw / 2 : a + step / 2
+        const sy = oy + (l.vertical ? a + step / 2 : c.ch / 2)
+        sctx.save()
+        sctx.beginPath()
+        if (l.vertical) sctx.rect(0, oy + a, c.cw, step + 1)
+        else sctx.rect(a, oy, step + 1, c.ch)
+        sctx.clip()
+        sctx.translate(sx, sy)
+        sctx.rotate((l.vertical ? Math.PI / 2 : 0) - pt.dir)
+        sctx.drawImage(ctx.canvas, -pt.x, -pt.y)
+        sctx.restore()
+      }
+      boxes.push({ x: 0, y: oy, width: c.cw, height: c.ch })
+      oy += c.ch + 4
+    }
+    const res = await service.recognizeBoxes(strip, boxes)
+    res.forEach((r, k) => read.push({ l: crops[i + k].l, text: r.text.trim(), confidence: r.confidence }))
+    strip.width = strip.height = 0
+    i += n
+  }
+  // Point dans la bande de la ligne (élargie de grow en travers) ?
+  const within = (l: Slant, x: number, y: number, grow: number) => {
+    const { u, v } = slantUV(l, x, y)
+    return u >= l.u0 - padA(l) && u <= l.u1 + padA(l) && Math.abs(v - slantV(l, u)) <= halfB(l) + grow
+  }
+  const worth = (list: { text: string; confidence: number }[]) => list.reduce((s, it) => s + it.confidence * (it.text.match(JP)?.length ?? 0), 0)
+  const center = (b: Box): [number, number] => [b.x + b.width / 2, b.y + b.height / 2]
+  const fresh: OcrItem[] = []
+  const gone = new Set<OcrItem>()
+  for (const r of read) {
+    if (!r.text || r.confidence < 0.5) continue
+    const l = r.l
+    // Anciennes lectures de la même ligne : leur centre est dans la bande de
+    // la ligne. Les furigana imprimés (plus petits, au-dessus) n'y sont pas.
+    const old = items.filter((it) => !gone.has(it) && within(l, ...center(it.box), 0))
+    if (worth([r]) <= worth(old)) continue
+    old.forEach((it) => gone.add(it))
+    // Ligne médiane (un point par épaisseur de ligne) et cadre droit de même
+    // longueur, centré au milieu de la ligne : voir src/bend.ts.
+    const path: number[] = []
+    const a0 = l.u0 - padA(l)
+    const a1 = l.u1 + padA(l)
+    const um = (l.u0 + l.u1) / 2
+    const mid = slantAt(l, um)
+    let arc = 0
+    let toMid = 0
+    let prev: { x: number; y: number } | null = null
+    for (let u = a0; ; u = Math.min(u + l.thick, a1)) {
+      const pt = slantAt(l, u)
+      if (prev) arc += Math.hypot(pt.x - prev.x, pt.y - prev.y)
+      // Longueur jusqu'au milieu : jusqu'au dernier point avant lui, plus le reste.
+      if (u <= um) toMid = arc + Math.hypot(mid.x - pt.x, mid.y - pt.y)
+      path.push(Math.round(pt.x * 10) / 10, Math.round(pt.y * 10) / 10)
+      prev = pt
+      if (u >= a1) break
+    }
+    const across = 2 * halfB(l)
+    const box = l.vertical ? { x: mid.x - across / 2, y: mid.y - toMid, width: across, height: arc } : { x: mid.x - toMid, y: mid.y - across / 2, width: arc, height: across }
+    const tilt = l.vertical ? l.theta - Math.PI / 2 : l.theta
+    fresh.push({ text: r.text, box, confidence: r.confidence, angle: (tilt * 180) / Math.PI, path })
+  }
+  if (!fresh.length) return
+  // Un ancien cadre épais qui couvre plusieurs lignes relues (lignes collées
+  // par le cadre droit) : du charabia, écarté aussi.
+  for (const it of items) {
+    if (gone.has(it)) continue
+    const inside = fresh.filter((f) => {
+      const [x, y] = center(f.box)
+      return x >= it.box.x && x < it.box.x + it.box.width && y >= it.box.y && y < it.box.y + it.box.height
+    })
+    if (inside.length >= 2) gone.add(it)
+  }
+  const kept = items.filter((it) => !gone.has(it))
+  items.splice(0, items.length, ...kept, ...fresh)
+  slanted = `${fresh.length} lignes penchées relues (${gone.size} cadres remplacés)`
+}
+let slanted = ''
+
 async function run(id: number, bitmap: ImageBitmap) {
   if (!service) throw new Error('OCR pas encore prêt')
   setDetectionSize(bitmap.width, bitmap.height)
@@ -425,7 +705,11 @@ async function run(id: number, bitmap: ImageBitmap) {
   const items: OcrItem[] = result.results
     .filter((r) => r.text.trim().length > 0)
     .map((r) => ({ text: r.text, box: r.box, confidence: r.confidence, ink: findInk(ctx, r.text, r.box) }))
+  const map = lastMap
+  lastMap = null
   tilted = []
+  slanted = ''
+  await rereadSlanted(ctx, items, map)
   await rereadTilted(ctx, items)
   if (import.meta.env.DEV && tilted.length) console.log('zones penchées relues : ' + tilted.join(', '))
   findWalls(ctx, items)
@@ -437,7 +721,7 @@ async function run(id: number, bitmap: ImageBitmap) {
     console.log(`GPU ${bitmapSize} vivants ${mb(gpuStat.bytes)} Mo (${gpuStat.buffers} tampons), réserve ${kept} Mo, pic ${mb(gpuStat.peak)} Mo, pipelines ${gpuStat.pipelines}`)
     gpuStat.peak = gpuStat.bytes
   }
-  post({ type: 'result', id, ms, items, detect: lastDetect + (tilted.length ? ` · relu penché ${tilted.join(', ')}` : ''), gpuCache: (globalThis as { __ortFree?: number }).__ortFree ?? 0 })
+  post({ type: 'result', id, ms, items, detect: lastDetect + (slanted ? ` · ${slanted}` : '') + (tilted.length ? ` · relu penché ${tilted.join(', ')}` : ''), gpuCache: (globalThis as { __ortFree?: number }).__ortFree ?? 0 })
 }
 
 self.onmessage = async (event: MessageEvent<OcrRequest>) => {
