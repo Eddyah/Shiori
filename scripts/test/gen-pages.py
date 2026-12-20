@@ -50,6 +50,31 @@ vertical(1920, 1440, 'a4vert.jpg', 6, size=24, step=40)
 Image.open(f'{out}/v1.jpg').rotate(-5, fillcolor=(40, 40, 40)).save(f'{out}/v1_cw5.jpg', quality=90)
 Image.open(f'{out}/h1.jpg').rotate(4, fillcolor=(40, 40, 40)).save(f'{out}/h1_ccw4.jpg', quality=90)
 manga(1440, 1920, 'manga1.jpg', 7); manga(1440, 1920, 'manga2.jpg', 8)
+# Bubbles packed close together, staggered (the right one higher): the old
+# number at the top right corner of a bubble hid the top of its neighbour
+# (user's manga page, 2026-12-20). Regression test 7.
+def packed(w, h, name, seed):
+    rnd = random.Random(seed)
+    img = Image.new('RGB', (w, h), (250, 250, 248)); d = ImageDraw.Draw(img)
+    font = ImageFont.truetype(FONT, 34)
+    lines = [text(seed * 10 + k, 6) for k in range(40)]
+    li = 0
+    for row in range(3):
+        y = 120 + row * 590
+        x = w - 120
+        for k in range(4):
+            cols = 2
+            bw = cols * 44 + 50
+            by = y + (k % 2) * 70
+            d.ellipse((x - bw, by, x, by + 360), outline=(0, 0, 0), width=3)
+            for c in range(cols):
+                cx = x - 52 - c * 44
+                for j, ch in enumerate(lines[li][:7]):
+                    d.text((cx, by + 50 + j * 40), ch, font=font, fill=(0, 0, 0))
+                li += 1
+            x -= bw - 30
+    img.save(f'{out}/{name}', quality=90)
+packed(1440, 1920, 'packed.jpg', 9)
 # Two short, widely spaced columns: furigana fit on the page, so a kanji can
 # be tapped to open the word sheet (scripts/test/sheets.cjs).
 img = Image.new('RGB', (1080, 1440), 'white'); d = ImageDraw.Draw(img); f48 = ImageFont.truetype(FONT, 48)

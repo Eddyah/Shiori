@@ -461,7 +461,13 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
    not rotated (`page redressée de …°` in the journal only when needed).
    Compare with `dev.noDeskew`.
 7. **Sentence and bubble numbers**: hide no character, do not overlap, stay
-   on screen (look at enlarged screenshots).
+   on screen (look at enlarged screenshots). Bubble numbers (chosen with the
+   user on 2026-12-20, after numbers hid characters of neighbouring bubbles
+   on a real manga page): top right corner of the bubble, just outside its
+   text, nudged up or right until they cover no text, furigana or other
+   number; else smaller and half transparent; hidden once the bubble is
+   touched (`badgeSpot`). `scripts/test/badges.cjs` on `packed.jpg` (staggered
+   bubbles close together) and the manga pages: 0 numbers on text.
 8. **Auto freeze and camera**: nothing while moving, frame held and read
    after 0.5 s still, released on motion, camera sharp before the fade, zoom
    ×1.5 by default, pinch remembered, sleep after 90 s.
