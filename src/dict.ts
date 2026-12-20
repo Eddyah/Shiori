@@ -2,7 +2,6 @@
 // Le dictionnaire est découpé en morceaux (public/jmdict/NN.json, selon le
 // premier caractère du mot) : on ne charge que ceux dont on a besoin, et le
 // service worker les garde pour marcher sans réseau.
-import { appBase } from './base'
 import { hasKanji, kataToHira } from './kana'
 import type { Token } from './protocol'
 
@@ -11,7 +10,8 @@ type Raw = [string, number, ...string[]]
 type Shard = Record<string, Raw[]>
 
 const SHARDS = 128
-const base = new URL('jmdict/', appBase).href
+// Chargé par la page (pas un worker) : relatif à l'adresse de la page.
+const base = new URL('jmdict/', location.href).href
 const shards = new Map<number, Promise<Shard>>()
 
 // Version du dictionnaire (date de JMdict) : elle entre dans l'adresse des
