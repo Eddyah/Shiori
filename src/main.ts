@@ -485,7 +485,14 @@ type Rect = { x: number; y: number; w: number; h: number }
 type Placed = { i: number; r: Rect; g: Rect; n: number; orient: 'v' | 'h' | '?' }
 // tight : bulle trop serrée pour ses furigana, montrée dans le panneau du bas
 // (num : son numéro sur la page). size : taille commune de ses furigana.
-type Bubble = { r: Rect; members: Placed[]; vertical: boolean; tight: boolean; num: number; size: number; text: string }
+type Bubble = {
+  r: Rect; members: Placed[]; vertical: boolean; tight: boolean; num: number; size: number; text: string
+  // Bloc de texte suivi (roman, résumé) : ses phrases, et les lignes qui
+  // finissent un paragraphe (la phrase s'arrête là même sans 。).
+  sentences?: Bubble[]; breaks?: Set<Placed>
+  // Phrase d'un bloc : morceaux de lignes qu'elle couvre, et à l'écran.
+  range?: { p: Placed; from: number; to: number }[]; spans?: Rect[]
+}
 let bubbles: Bubble[] = []
 let tightBubbles: Bubble[] = []
 const glyphs = new Map<Placed, Glyph[]>()
@@ -652,6 +659,184 @@ function groupBubbles(ps: Placed[], items: OcrItem[]): Bubble[] {
   })
 }
 
+// ---------- Mode texte : roman, résumé, texte suivi (2026-12-20) ----------
+// Un bloc de texte suivi : au moins 4 colonnes (ou lignes) parallèles, de
+// même taille de caractères, qui partent du même bord et se suivent à
+// intervalle régulier. On les lit d'un trait, puis on découpe en phrases.
+// « Manga » ou « Texte » forcé par le bouton du panneau, pour la lecture en cours.
+type TextMode = 'auto' | 'manga' | 'texte'
+let textMode: TextMode = 'auto'
+const lineLen = (p: Placed) => (p.orient === 'v' ? p.r.h : p.r.w)
+const linePitch = (p: Placed) => lineLen(p) / Math.max(1, p.n)
+const lineStart = (p: Placed) => (p.orient === 'v' ? p.r.y : p.r.x)
+const lineAcross = (p: Placed) => (p.orient === 'v' ? p.r.x + p.r.w / 2 : p.r.y + p.r.h / 2)
+const median_ = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1] ?? 0
+
+function proseBlocks(ps: Placed[], items: OcrItem[], force: boolean): Placed[][] {
+  const lines = ps.filter((p) => p.orient !== '?')
+  const link = (a: Placed, b: Placed) => {
+    if (a.orient !== b.orient) return false
+    if (items[a.i].walls?.includes(b.i) || items[b.i].walls?.includes(a.i)) return false
+    const pa = linePitch(a)
+    const pb = linePitch(b)
+    const long = a.n >= 6 && b.n >= 6
+    if (long && Math.max(pa, pb) > 1.5 * Math.min(pa, pb)) return false
+    // Une ligne courte (fin de paragraphe) a un pas mal mesuré : on prend celui de l'autre.
+    const k = long ? (pa + pb) / 2 : Math.max(pa, pb)
+    const v = a.orient === 'v'
+    // Une même colonne coupée en deux par le repérage : morceaux bout à bout.
+    const ov = v ? overlap(a.r.x, a.r.x + a.r.w, b.r.x, b.r.x + b.r.w) / Math.min(a.r.w, b.r.w)
+      : overlap(a.r.y, a.r.y + a.r.h, b.r.y, b.r.y + b.r.h) / Math.min(a.r.h, b.r.h)
+    const gapAlong = Math.max(lineStart(b) - (lineStart(a) + lineLen(a)), lineStart(a) - (lineStart(b) + lineLen(b)))
+    if (ov >= 0.5 && gapAlong >= -0.3 * k && gapAlong <= 1.5 * k) return true
+    // Colonnes voisines : l'encre mesurée englobe parfois les furigana imprimés
+    // (colonne plus large) et l'OCR peut sauter une colonne : écart de 3 caractères au plus.
+    const gap = v ? Math.max(b.r.x - (a.r.x + a.r.w), a.r.x - (b.r.x + b.r.w)) : Math.max(b.r.y - (a.r.y + a.r.h), a.r.y - (b.r.y + b.r.h))
+    if (gap > 3 * k) return false
+    return Math.abs(lineStart(a) - lineStart(b)) <= 2.5 * k
+  }
+  const parent = lines.map((_, i) => i)
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])))
+  for (let a = 0; a < lines.length; a++)
+    for (let b = a + 1; b < lines.length; b++) if (link(lines[a], lines[b])) parent[find(a)] = find(b)
+  const groups = new Map<number, Placed[]>()
+  lines.forEach((p, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), p]))
+  return [...groups.values()].filter((g) => {
+    if (g.length < (force ? 2 : 4)) return false
+    if (force) return true
+    // Des lignes longues : une grande bulle de manga a des colonnes de quelques caractères.
+    return g.filter((p) => p.n >= 8).length >= 3 && median_(g.map((p) => p.n)) >= 10
+  })
+}
+
+// Ordre de lecture d'un bloc : colonnes de droite à gauche (lignes de haut en
+// bas), morceaux d'une même colonne bout à bout. Rend les colonnes.
+function proseColumns(members: Placed[], vertical: boolean): Placed[][] {
+  const sorted = [...members].sort((a, b) => (vertical ? lineAcross(b) - lineAcross(a) : lineAcross(a) - lineAcross(b)))
+  const cols: Placed[][] = []
+  for (const p of sorted) {
+    const c = cols.find((col) =>
+      col.every((q) => {
+        const k = Math.max(linePitch(p), linePitch(q))
+        const ov = vertical ? overlap(p.r.x, p.r.x + p.r.w, q.r.x, q.r.x + q.r.w) / Math.min(p.r.w, q.r.w)
+          : overlap(p.r.y, p.r.y + p.r.h, q.r.y, q.r.y + q.r.h) / Math.min(p.r.h, q.r.h)
+        const along = overlap(lineStart(p), lineStart(p) + lineLen(p), lineStart(q), lineStart(q) + lineLen(q))
+        return ov >= 0.5 && along <= 0.3 * k
+      }),
+    )
+    if (c) c.push(p)
+    else cols.push([p])
+  }
+  for (const c of cols) c.sort((a, b) => lineStart(a) - lineStart(b))
+  return cols
+}
+
+function proseBubble(members: Placed[], vertical: boolean): Bubble {
+  const cols = proseColumns(members, vertical)
+  // Fin de paragraphe : colonne qui s'arrête nettement avant ses voisines
+  // (2,5 caractères au moins ; une ligne normale finit à 1 ou 2 près).
+  const pitch = median_(members.filter((p) => p.n >= 6).map(linePitch)) || median_(members.map(linePitch))
+  const ends = cols.map((c) => Math.max(...c.map((p) => lineStart(p) + lineLen(p))))
+  const breaks = new Set<Placed>()
+  cols.forEach((c, i) => {
+    const near = ends.slice(Math.max(0, i - 3), i + 4)
+    if (Math.max(...near) - ends[i] >= 2.5 * pitch) breaks.add(c[c.length - 1])
+  })
+  const ordered = cols.flat()
+  const x0 = Math.min(...ordered.map((p) => p.g.x))
+  const y0 = Math.min(...ordered.map((p) => p.g.y))
+  const x1 = Math.max(...ordered.map((p) => p.g.x + p.g.w))
+  const y1 = Math.max(...ordered.map((p) => p.g.y + p.g.h))
+  return { r: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, members: ordered, vertical, tight: false, num: 0, size: 0, text: '', sentences: [], breaks }
+}
+
+// Lignes de la page en bulles et blocs de texte suivi.
+function layoutBubbles(ps: Placed[], items: OcrItem[]): Bubble[] {
+  if (textMode === 'manga') return groupBubbles(ps, items)
+  const force = textMode === 'texte'
+  const blocks = proseBlocks(ps, items, force)
+  const inBlock = new Set(blocks.flat())
+  const rest = groupBubbles(ps.filter((p) => !inBlock.has(p)), items)
+  const prose = blocks.map((g) => proseBubble(g, g.filter((p) => p.orient === 'v').length * 2 >= g.length))
+  // Texte forcé : chaque bulle se lit aussi phrase par phrase.
+  if (force) for (const b of rest) Object.assign(b, { sentences: [], breaks: new Set() })
+  return [...rest, ...prose]
+}
+
+// Fin de phrase : 。！？ (et les fermants qui suivent : 」』）…). Une fin de
+// paragraphe coupe aussi. Une « phrase » sans japonais (« …… ») rejoint la précédente.
+const SENTENCE_END = /[。！？!?｡．]/
+const SENTENCE_TAIL = /[。！？!?｡．」』）)】〕〉》"”’'…‥\s]/
+function splitSentences(sc: Scene, b: Bubble): Bubble[] {
+  const chars: { p: Placed; idx: number; c: string }[] = []
+  const cut = new Set<number>()
+  for (const p of b.members) {
+    ;[...sc.items[p.i].text].forEach((c, idx) => chars.push({ p, idx, c }))
+    if (b.breaks?.has(p)) cut.add(chars.length - 1)
+  }
+  const pieces: (typeof chars)[] = []
+  let from = 0
+  for (let i = 0; i < chars.length; i++) {
+    let end = -1
+    if (SENTENCE_END.test(chars[i].c)) {
+      let j = i + 1
+      while (j < chars.length && SENTENCE_TAIL.test(chars[j].c) && !cut.has(j - 1)) j++
+      end = j - 1
+    } else if (cut.has(i)) end = i
+    if (end < 0) continue
+    pieces.push(chars.slice(from, end + 1))
+    from = end + 1
+    i = end
+  }
+  if (from < chars.length) pieces.push(chars.slice(from))
+  const merged: (typeof chars)[] = []
+  for (const piece of pieces) {
+    const jp = piece.some((ch) => JAPANESE.test(ch.c))
+    if (!jp && merged.length) merged[merged.length - 1].push(...piece)
+    else if (merged.length && !merged[merged.length - 1].some((ch) => JAPANESE.test(ch.c))) merged[merged.length - 1].push(...piece)
+    else merged.push([...piece])
+  }
+  return merged.map((piece) => {
+    const range: { p: Placed; from: number; to: number }[] = []
+    for (const ch of piece) {
+      const last = range[range.length - 1]
+      if (last && last.p === ch.p && last.to === ch.idx) last.to++
+      else range.push({ p: ch.p, from: ch.idx, to: ch.idx + 1 })
+    }
+    const spans = range.map(({ p, from, to }) => {
+      const cell = lineLen(p) / Math.max(1, p.n)
+      const v = b.vertical && p.orient !== 'h'
+      return v ? { x: p.r.x, y: p.r.y + from * cell, w: p.r.w, h: (to - from) * cell } : { x: p.r.x + from * cell, y: p.r.y, w: (to - from) * cell, h: p.r.h }
+    })
+    const x0 = Math.min(...spans.map((r) => r.x))
+    const y0 = Math.min(...spans.map((r) => r.y))
+    const x1 = Math.max(...spans.map((r) => r.x + r.w))
+    const y1 = Math.max(...spans.map((r) => r.y + r.h))
+    return {
+      r: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 },
+      members: [...new Set(range.map((q) => q.p))],
+      vertical: b.vertical, tight: true, num: 0, size: 0,
+      text: piece.map((ch) => ch.c).join('').trim(),
+      range, spans,
+    }
+  })
+}
+
+// Phrase d'un bloc la plus proche d'un point touché.
+function sentenceNear(b: Bubble, x: number, y: number): Bubble | null {
+  let best: Bubble | null = null
+  let bestD = Infinity
+  for (const s of b.sentences ?? [])
+    for (const r of s.spans ?? []) {
+      const d = Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h))
+      if (d < bestD) {
+        bestD = d
+        best = s
+      }
+    }
+  return best
+}
+
 // Groupes de kanji d'une zone qui reçoivent des furigana (sauf kanji connus).
 const isKnown = (text: string) => known.size > 0 && [...text].every((c) => !hasKanji(c) || known.has(c))
 function rubySegs(sc: Scene, p: Placed): Seg[] {
@@ -673,7 +858,8 @@ function planBubbles(sc: Scene) {
   for (const b of bubbles) {
     // Colonnes d'une bulle verticale : une même phrase qui continue. Lignes d'un
     // bloc horizontal : on garde les retours à la ligne (listes, adresses…).
-    b.text = b.members.map((p) => sc.items[p.i].text).join(b.vertical ? '' : '\n')
+    b.text = b.members.map((p) => sc.items[p.i].text).join(b.vertical || b.sentences ? '' : '\n')
+    if (b.sentences) b.sentences = splitSentences(sc, b)
     const parts = b.members.map((p) => {
       const vertical = b.vertical && p.orient !== 'h'
       const segs = rubySegs(sc, p)
@@ -696,9 +882,10 @@ function planBubbles(sc: Scene) {
   }
   // Numéros des bulles serrées, dans l'ordre de lecture : manga (vertical) de
   // droite à gauche, texte horizontal de gauche à droite, toujours de haut en bas.
-  const tight = bubbles.filter((b) => b.tight)
-  const rtl = tight.filter((b) => b.vertical).length * 2 >= tight.length
-  tightBubbles = readingOrder(tight, rtl)
+  // Un bloc de texte suivi compte comme une bulle, remplacée par ses phrases.
+  const listed = bubbles.filter((b) => b.tight || b.sentences)
+  const rtl = listed.filter((b) => b.vertical).length * 2 >= listed.length
+  tightBubbles = readingOrder(listed, rtl).flatMap((b) => b.sentences ?? [b])
   tightBubbles.forEach((b, i) => (b.num = i + 1))
 }
 
@@ -856,7 +1043,7 @@ function draw() {
       stabilize(placed, sc, sc.prev)
       sc.prev = undefined
     }
-    bubbles = groupBubbles(placed, sc.items)
+    bubbles = layoutBubbles(placed, sc.items)
     planBubbles(sc)
     layoutKey = { scene: sc, w: W, h: H, z: still_ }
     afterLayout()
@@ -875,7 +1062,7 @@ function draw() {
       ctx.lineWidth = 1
       for (const p of b.members) ctx.strokeRect(p.r.x, p.r.y, p.r.w, p.r.h)
     }
-    if (b.tight || b === focus) drawMark(ctx, b, b === focus)
+    if (!b.sentences && (b.tight || b === focus)) drawMark(ctx, b, b === focus)
     if (b.tight) continue
     ctx.font = `600 ${b.size}px "Hiragino Sans", system-ui, sans-serif`
     ctx.lineJoin = 'round'
@@ -892,6 +1079,7 @@ function draw() {
       }
     }
   }
+  for (const s of tightBubbles) if (s.spans) drawSentence(ctx, s, s === focus && !peeking())
   updateShift()
 }
 
@@ -933,6 +1121,47 @@ function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean) {
     ctx.textBaseline = 'middle'
     ctx.fillText(String(b.num), cx, cy + 0.5)
   }
+  ctx.restore()
+}
+
+// Phrase d'un bloc de texte : son numéro juste avant son premier caractère
+// (sur le 。 de la phrase d'avant, ou dans la marge), et, quand on la lit
+// dans le panneau, ses morceaux surlignés colonne par colonne.
+function drawSentence(ctx: CanvasRenderingContext2D, s: Bubble, focused: boolean) {
+  const spans = s.spans!
+  if (focused) {
+    ctx.save()
+    ctx.fillStyle = 'rgba(232, 84, 58, 0.3)'
+    for (const r of spans) {
+      ctx.beginPath()
+      ctx.roundRect(r.x - 2, r.y - 1, r.w + 4, r.h + 2, 3)
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+  const first = spans[0]
+  const dpr = devicePixelRatio || 1
+  const rad = 7.5
+  const at = ctx.getTransform().transformPoint(s.vertical ? { x: first.x + first.w / 2, y: first.y } : { x: first.x, y: first.y + first.h / 2 })
+  const cx = at.x / dpr - (s.vertical ? 0 : rad - 1)
+  const cy = at.y / dpr - (s.vertical ? rad - 1 : 0)
+  if (cx < -rad || cy < -rad || cx > overlay.clientWidth + rad || cy > overlay.clientHeight + rad) return
+  ctx.save()
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.fillStyle = focused ? '#e8543a' : 'rgba(232, 84, 58, 0.88)'
+  ctx.beginPath()
+  ctx.arc(cx, cy, rad, 0, Math.PI * 2)
+  ctx.fill()
+  if (focused) {
+    ctx.strokeStyle = '#fff'
+    ctx.lineWidth = 1.5
+    ctx.stroke()
+  }
+  ctx.fillStyle = '#fff'
+  ctx.font = `700 ${s.num > 9 ? 9 : 10}px system-ui, sans-serif`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(String(s.num), cx, cy + 0.5)
   ctx.restore()
 }
 
@@ -1007,18 +1236,50 @@ function refreshSheet() {
   const key = list.map((b) => `${b.num}:${b.text}`).join('|') + `#${settings.known}`
   sheet.hidden = false
   sheet.classList.toggle('peek', peeking())
-  sheetTitle.textContent =
-    sheetMode !== 'auto'
-      ? 'Texte de la bulle'
-      : peeking()
-        ? `${list.length} ${list.length > 1 ? 'bulles serrées' : 'bulle serrée'} : toucher pour lire`
-        : list.length > 1
-          ? 'Bulles serrées'
-          : 'Bulle serrée'
+  sheetTitle.textContent = sheetMode !== 'auto' ? 'Texte de la bulle' : sheetLabel(list)
+  updateModeButton()
   if (key === sheetKey) return
   sheetKey = key
   void fillSheet(list)
 }
+
+// Titre du panneau : phrases d'un texte suivi, bulles serrées, ou les deux.
+function sheetLabel(list: Bubble[]) {
+  const nS = list.filter((b) => b.spans).length
+  const nB = list.length - nS
+  const phrases = `${nS} ${nS > 1 ? 'phrases' : 'phrase'}`
+  const bulles = `${nB} ${nB > 1 ? 'bulles serrées' : 'bulle serrée'}`
+  if (peeking()) return `${nS && nB ? `${phrases}, ${bulles}` : nS ? phrases : bulles} : toucher pour lire`
+  if (nS && nB) return 'Texte et bulles serrées'
+  if (nS) return 'Texte'
+  return nB > 1 ? 'Bulles serrées' : 'Bulle serrée'
+}
+
+// Bouton « Manga / Texte » : force la lecture en bulles ou en texte suivi
+// quand la détection se trompe, pour l'image en cours.
+const modeBtn = $<HTMLButtonElement>('sheet-mode')
+const textShown = () => bubbles.some((b) => b.sentences)
+function updateModeButton() {
+  const t = textShown()
+  modeBtn.querySelector('[data-m="manga"]')!.classList.toggle('on', !t)
+  modeBtn.querySelector('[data-m="texte"]')!.classList.toggle('on', t)
+  modeBtn.setAttribute('aria-label', t ? 'Lire comme un manga (bulles)' : 'Lire comme un texte suivi (phrases)')
+}
+modeBtn.addEventListener('click', (e) => {
+  e.stopPropagation()
+  if (!scene) return
+  textMode = textShown() ? 'manga' : 'texte'
+  layoutKey = null
+  focusText = null
+  dismissed.clear()
+  sheetMode = 'auto'
+  sheetExpanded = true
+  sheetKey = ''
+  draw()
+  // Plus rien à lister (tout tient sur la page) : le panneau se ferme.
+  if (tightBubbles.length) refreshSheet()
+  else closeSheet(false)
+})
 
 async function fillSheet(list: Bubble[]) {
   const mine = ++sheetSeq
@@ -1050,7 +1311,7 @@ async function fillSheet(list: Bubble[]) {
       if (ws.length) entry.append(wordList(ws))
       sheetText.append(entry)
     })
-    markFocus()
+    markFocus(!!words)
   }
   render()
   // On redécoupe le texte entier de chaque bulle : un mot peut être coupé entre deux colonnes.
@@ -1127,33 +1388,49 @@ function appendRuby(el: HTMLElement, tokens: Token[]) {
   }
 }
 
-function markFocus() {
+let scrollToFocus = false
+// final : le panneau ne sera plus refait (mots chargés) ; avant, la hauteur
+// des entrées change encore et il faudra défiler de nouveau.
+function markFocus(final = true) {
   if (sheetMode !== 'auto') return
   const f = focusedBubble()
-  sheetText.querySelectorAll<HTMLElement>('.entry').forEach((e, i) => e.classList.toggle('focus', tightBubbles[i] === f))
+  sheetText.querySelectorAll<HTMLElement>('.entry').forEach((e, i) => {
+    const on = tightBubbles[i] === f
+    e.classList.toggle('focus', on)
+    if (on && scrollToFocus) {
+      if (final) scrollToFocus = false
+      e.scrollIntoView({ block: 'nearest' })
+    }
+  })
 }
 
 function openSheet(b: Bubble, x: number, y: number) {
   if (!scene) return
+  // Bloc de texte : on lit la phrase touchée.
+  if (b.sentences) b = sentenceNear(b, x, y) ?? b
+  // Liste déjà affichée : on met seulement l'entrée en avant (sans la refaire).
+  const same = b.tight && sheetMode === 'auto' && !sheet.hidden && !peeking()
   panel.hidden = true
   // Bulle serrée déjà listée : on la met en avant dans la liste.
   if (b.tight) {
     sheetMode = 'auto'
     focusText = b.text
+    scrollToFocus = true
     dismissed.delete(b.text)
   } else {
     sheetMode = 'tap'
     selectedPoint = { x, y }
   }
   sheetExpanded = true
-  sheetKey = ''
+  if (!same) sheetKey = ''
   refreshSheet()
   draw()
+  if (same) markFocus()
 }
 
 // Toucher le panneau replié le déplie.
 sheet.addEventListener('click', (e) => {
-  if (!peeking() || (e.target as HTMLElement).id === 'sheet-close') return
+  if (!peeking() || (e.target as HTMLElement).closest('#sheet-close, #sheet-mode')) return
   sheetExpanded = true
   refreshSheet()
   draw()
@@ -1341,6 +1618,7 @@ async function processOnce(maxSide: number) {
             }))
           : undefined
       scene = { src, ratio: src.w / w, items: ocr.items, tokens: lang.tokens, ref, prev }
+      textMode = 'auto' // « Manga / Texte » forcé ne vaut que pour la lecture corrigée
       view = { s: 1, x: 0, y: 0 }
       trackingLost = false
       if (ref && mode === 'live') trackStep(true)
@@ -2372,7 +2650,8 @@ $('stage').addEventListener('click', (e) => {
   const y = e.clientY - rect.top
   const p = fromScreen({ x, y, w: 0, h: 0 })
   if (!trackingLost && showWordAt(p.x, p.y, e.clientX, e.clientY)) return
-  const b = trackingLost ? null : bubbleAt(p.x, p.y)
+  const hit = trackingLost ? null : charAt(p.x, p.y)
+  const b = hit?.b.sentences ? hit.b : trackingLost ? null : bubbleAt(p.x, p.y)
   if (b) openSheet(b, p.x, p.y)
   else if (!sheet.hidden) closeSheet()
 })
@@ -2420,6 +2699,8 @@ if (import.meta.env.DEV) {
         }),
       })),
     __vgap: (v: number) => { VGAP = v; layoutKey = null; draw() },
+    __sentences: () => tightBubbles.map((b) => ({ num: b.num, text: b.text, spans: b.spans?.map((r) => [r.x, r.y, r.w, r.h].map(Math.round)) })),
+    __blocks: () => bubbles.filter((b) => b.sentences).map((b) => ({ vertical: b.vertical, lines: b.members.length, breaks: b.members.filter((p) => b.breaks?.has(p)).map((p) => scene?.items[p.i].text) })),
     __raw: () => scene?.items.map((it) => [it.text, Math.round(it.box.x), Math.round(it.box.y), Math.round(it.box.width), Math.round(it.box.height), +it.confidence.toFixed(2)]),
     __shiori: () => ({ still: still_, mode, running, busy, trackingLost, view, hold: !!hold, sinceMotion: performance.now() - lastMotionAt, sinceRead: performance.now() - lastReadAt, scene: !!scene, ref: !!scene?.ref }),
   })

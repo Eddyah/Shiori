@@ -111,6 +111,20 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   la largeur, de haut en bas ; sinon une gouttière (partie droite d'abord) ;
   sinon de droite à gauche. Le numéro d'une bulle reste à l'écran même si
   la bulle déborde.
+- Mode texte (2026-12-20, roman et texte horizontal suivi) : un bloc d'au
+  moins 4 colonnes (ou lignes) parallèles, au même pas de caractères, qui
+  partent du même bord, à 3 caractères d'écart au plus, dont 3 lignes de 8
+  signes et une médiane de 10 (`proseBlocks`), est lu d'un trait : colonnes
+  de droite à gauche, lignes de haut en bas (`proseColumns`), puis découpé en
+  phrases à 。！？ avec les fermants qui suivent (」…), et à chaque fin de
+  paragraphe (ligne qui s'arrête 2,5 caractères avant ses voisines)
+  (`splitSentences`). Panneau : une carte par phrase. Sur la photo : pas de
+  cadre, un petit numéro juste avant chaque phrase, et la phrase lue
+  surlignée morceau par morceau. Toucher le texte ouvre la phrase la plus
+  proche. Le reste de la page (prix, éditeur, bulles) garde le mode manga.
+  Bouton « Manga / Texte » dans le panneau : force l'un ou l'autre pour
+  l'image en cours (revient à « auto » à la lecture suivante). Les petites
+  bulles de manga n'ont pas des colonnes assez longues pour passer en texte.
 - Gel automatique (2026-12-20, choix de l'utilisatrice, remplace les
   furigana sur la vidéo qui bouge) : pendant un mouvement, rien ne
   s'affiche. Dès que le téléphone reste immobile 0,5 s, l'image du moment

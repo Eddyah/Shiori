@@ -79,6 +79,10 @@ button, select, input { font: inherit; color: inherit; }
 #sheet .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 #sheet h2 { font-size: 15px; margin: 0; color: var(--mute); }
 #sheet-close { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.3); background: transparent; }
+#sheet h2 { flex: 1 1 auto; }
+#sheet-mode { display: flex; min-height: 34px; padding: 2px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.3); background: transparent; }
+#sheet-mode span { padding: 5px 9px; border-radius: 7px; font-size: 13px; color: var(--mute); }
+#sheet-mode span.on { background: rgba(232, 84, 58, 0.9); color: #fff; }
 #sheet-text { overflow: auto; overscroll-behavior: contain; flex: 1 1 auto; }
 #sheet-text .entry { margin: 4px 0 0; word-break: break-all; padding: 0 6px; border-radius: 10px; border-left: 3px solid transparent; }
 #sheet-text .entry.focus { border-left-color: var(--accent); background: rgba(232, 84, 58, 0.12); }
