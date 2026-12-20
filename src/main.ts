@@ -33,12 +33,15 @@ const sel = {
   backend: $<HTMLSelectElement>('set-backend'),
   boxes: $<HTMLInputElement>('set-boxes'),
   known: $<HTMLSelectElement>('set-known'),
+  lens: $<HTMLSelectElement>('set-lens'),
 }
 
 // ---------- Réglages, gardés sur le téléphone ----------
 // known : kanji connus, dont on masque les furigana (5 = N5, 4 = N5 et N4… ; 0 = aucun).
-type Settings = { model: ModelId; res: number; interval: number; backend: Backend; boxes: boolean; known: number }
-const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false, known: 0 }
+// lens : « macro » = caméra virtuelle (bascule seule en macro de près), « main » =
+// objectif principal seul (pas de bascule macro, image nette sur une grande page).
+type Settings = { model: ModelId; res: number; interval: number; backend: Backend; boxes: boolean; known: number; lens: 'macro' | 'main' }
+const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false, known: 0, lens: 'macro' }
 let settings: Settings = { ...DEFAULTS }
 try {
   settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('toumei-proto') ?? '{}') }
@@ -76,6 +79,7 @@ sel.interval.value = String(settings.interval)
 sel.backend.value = settings.backend
 sel.boxes.checked = settings.boxes
 sel.known.value = String(settings.known)
+sel.lens.value = settings.lens
 let known = knownKanji(settings.known)
 
 // ---------- Mise à jour ----------
@@ -1206,9 +1210,10 @@ function drawSentence(ctx: CanvasRenderingContext2D, s: Bubble, focused: boolean
     : [[0, 0], [-D, 0], [-D / 2, -D * 0.75], [-D / 2, D * 0.75], [-2 * D, 0]]
   const spot = tries.map(([dx, dy]) => ({ x: x0 + dx, y: y0 + dy })).find((p) => free(p.x, p.y)) ?? { x: x0, y: y0 }
   taken.push(spot)
-  const cx = spot.x
-  const cy = spot.y
-  if (cx < -rad || cy < -rad || cx > overlay.clientWidth + rad || cy > overlay.clientHeight + rad) return
+  // Phrase qui commence au bord de l'image : le numéro reste entier à l'écran.
+  if (spot.x < -2 * rad || spot.y < -2 * rad || spot.x > overlay.clientWidth + 2 * rad || spot.y > overlay.clientHeight + 2 * rad) return
+  const cx = Math.min(overlay.clientWidth - rad - 1, Math.max(rad + 1, spot.x))
+  const cy = Math.min(overlay.clientHeight - rad - 1, Math.max(rad + 1, spot.y))
   ctx.save()
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.fillStyle = focused ? '#e8543a' : 'rgba(232, 84, 58, 0.78)'
@@ -1887,6 +1892,10 @@ const SIZE = { width: { ideal: 1920 }, height: { ideal: 1080 } }
 
 function pickVirtualCamera(devices: MediaDeviceInfo[]) {
   const cams = devices.filter((d) => d.kind === 'videoinput' && d.label)
+  // Objectif principal seul (réglage « sans macro ») : « Back Camera » /
+  // « Caméra arrière », sans ultra grand-angle, téléobjectif ni caméra virtuelle.
+  if (settings.lens === 'main')
+    return cams.find((d) => /back|arri[eè]re/i.test(d.label) && !/ultra|tele|t[ée]l[ée]|dual|double|triple|wide|grand|front|avant/i.test(d.label)) ?? null
   return (
     cams.find((d) => /triple/i.test(d.label)) ??
     cams.find((d) => /(dual|double).*(wide|grand)|(wide|grand).*(dual|double)/i.test(d.label)) ??
@@ -1933,7 +1942,7 @@ async function openCamera() {
   const open = (video: MediaTrackConstraints) => navigator.mediaDevices.getUserMedia({ audio: false, video })
   let stream: MediaStream | null = null
   const saved = localStorage.getItem(CAMERA_KEY)
-  if (saved) stream = await open({ deviceId: { exact: saved }, ...SIZE }).catch(() => null)
+  if (saved && settings.lens === 'macro') stream = await open({ deviceId: { exact: saved }, ...SIZE }).catch(() => null)
   stream ??= await open({ facingMode: { ideal: 'environment' }, ...SIZE })
   let label = stream.getVideoTracks()[0]?.label ?? ''
   try {
@@ -1943,7 +1952,7 @@ async function openCamera() {
       stream = await open({ deviceId: { exact: virtual.deviceId }, ...SIZE })
       label = virtual.label
     }
-    if (virtual && virtual.label === label) localStorage.setItem(CAMERA_KEY, virtual.deviceId)
+    if (virtual && virtual.label === label && settings.lens === 'macro') localStorage.setItem(CAMERA_KEY, virtual.deviceId)
   } catch {
     // on garde la caméra par défaut
     if (!stream.active) stream = await open({ facingMode: { ideal: 'environment' }, ...SIZE })
@@ -2615,8 +2624,14 @@ function onSettingsChange() {
     backend: sel.backend.value as Backend,
     boxes: sel.boxes.checked,
     known: Number(sel.known.value),
+    lens: sel.lens.value === 'main' ? 'main' : 'macro',
   }
   saveSettings()
+  // Autre objectif : on rouvre la caméra si elle tourne.
+  if (prev.lens !== settings.lens && cameraLive()) {
+    stopCamera()
+    void startCamera()
+  }
   if (prev.known !== settings.known) {
     known = knownKanji(settings.known)
     layoutKey = null // les furigana à afficher changent, donc la place qu'ils prennent

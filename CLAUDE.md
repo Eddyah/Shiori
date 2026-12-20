@@ -116,8 +116,15 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   même angle (entre 1 et 6°, les trois tiers de la page d'accord), l'image est
   tournée avant la lecture et c'est elle qui s'affiche. Une page bombée ou
   prise en perspective (colonnes en éventail) n'est pas tournée : tourner
-  l'ensemble abîmait la lecture. Reste à faire : redresser colonne par
-  colonne. En test local, `localStorage` `dev.noDeskew` coupe le redressement.
+  l'ensemble abîmait la lecture. En test local, `localStorage`
+  `dev.noDeskew` coupe le redressement. Zones penchées (2026-12-20,
+  `rereadTilted` dans le worker) : sur une page en perspective, le repérage
+  collait 4 colonnes penchées d'un coin en un seul cadre (lu en charabia, les
+  autres perdues). Un cadre plus épais que 1,6 caractère signale ce cas : sa
+  zone (étendue à toute la hauteur du texte, élargie selon l'angle) est
+  tournée de l'angle mesuré sur elle (`localSkew`, à partir de 1,5°) puis
+  relue ; la relecture remplace les gros cadres si elle lit plus de texte
+  sûr, les lignes fines déjà bien lues sont gardées. 4 zones au plus.
 - Mode texte (2026-12-20, roman et texte horizontal suivi) : un bloc d'au
   moins 4 colonnes (ou lignes) parallèles, au même pas de caractères, qui
   partent du même bord, à 3 caractères d'écart au plus, dont 3 lignes de 8
@@ -192,6 +199,10 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   image reçue : réglé avant, iOS l'annonçait sans l'appliquer au premier
   démarrage (vue plus large qu'après « Reprendre »). L'identifiant de la
   caméra virtuelle est gardé (`shiori.camera`) pour l'ouvrir directement.
+  Réglage « Objectif de la caméra » (2026-12-20) : « Auto, avec macro »
+  (caméra virtuelle, par défaut) ou « Principal, sans macro » (« Back
+  Camera » seule) : sur une grande page tenue de plus loin, la caméra
+  virtuelle hésitait entre objectifs et l'image restait floue.
 - Écran de scan : `touch-action: manipulation` et `gesturestart` bloqué
   (pas de zoom de la page au double appui ni au pincement). Sur la photo ou
   l'image figée, pincer zoome (jusqu'à ×6) et un doigt déplace l'image ;

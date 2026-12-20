@@ -12,6 +12,7 @@ import {
 } from 'ppu-paddle-ocr/web'
 import type { Box, ModelId, OcrItem, OcrRequest, OcrResponse } from './protocol'
 import { background, inkBox, wallBetween } from './ink'
+import { localSkew } from './deskew'
 
 const PRESETS: Record<ModelId, { detection: string; recognition: string; charactersDictionary: string }> = {
   'v6-tiny': V6_TINY_MODEL,
@@ -250,6 +251,147 @@ function findWalls(ctx: OffscreenCanvasRenderingContext2D, items: OcrItem[]) {
   }
 }
 
+// Zones penchées (2026-12-20). Sur une page prise en perspective ou bombée,
+// les colonnes d'un coin penchent de plusieurs degrés : le modèle de repérage
+// colle alors des colonnes voisines en un seul gros cadre (quatre colonnes
+// lues comme une seule, en charabia), et le cadre droit d'une colonne penchée
+// attrape des bouts de ses voisines. Un cadre bien plus épais qu'un caractère
+// signale ce cas : on découpe sa zone, on mesure l'angle de ses colonnes, on la
+// tourne pour les remettre droites, et on la relit. La relecture remplace
+// l'ancienne si elle lit plus de texte, et plus sûrement.
+const JP = /[\u3040-\u30ff\u3400-\u9fff]/g
+const MAX_TILTED_ZONES = 4
+async function rereadTilted(ctx: OffscreenCanvasRenderingContext2D, items: OcrItem[]) {
+  if (!service || items.length < 3) return
+  const len = (b: Box) => Math.max(b.width, b.height)
+  const thick = (b: Box) => Math.min(b.width, b.height)
+  const nOf = (it: OcrItem) => [...it.text].length
+  const pitches = items.filter((it) => nOf(it) >= 6).map((it) => len(it.box) / nOf(it)).sort((a, b) => a - b)
+  if (pitches.length < 3) return
+  const ch = pitches[pitches.length >> 1]
+  const fat = items.filter((it) => nOf(it) >= 6 && thick(it.box) > ch * 1.6)
+  if (!fat.length) return
+  // Zones : cadres épais qui se touchent (à un caractère près), regroupés.
+  type Zone = { x0: number; y0: number; x1: number; y1: number; cols: boolean }
+  let zones: Zone[] = fat.map((it) => ({ x0: it.box.x - ch, y0: it.box.y - ch, x1: it.box.x + it.box.width + ch, y1: it.box.y + it.box.height + ch, cols: it.box.height > it.box.width }))
+  for (let merged = true; merged; ) {
+    merged = false
+    for (let i = 0; i < zones.length && !merged; i++)
+      for (let j = i + 1; j < zones.length && !merged; j++) {
+        const a = zones[i]
+        const b = zones[j]
+        if (a.cols === b.cols && a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1) {
+          zones[i] = { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), cols: a.cols }
+          zones.splice(j, 1)
+          merged = true
+        }
+      }
+  }
+  const W = ctx.canvas.width
+  const H = ctx.canvas.height
+  // Une zone penchée va sur toute la hauteur du texte (toute la largeur pour
+  // des lignes) : le repérage perd parfois le reste des colonnes collées, et il
+  // n'y a alors aucun cadre pour signaler leur place.
+  const top = Math.min(...items.map((it) => it.box.y))
+  const bottom = Math.max(...items.map((it) => it.box.y + it.box.height))
+  const left = Math.min(...items.map((it) => it.box.x))
+  const right = Math.max(...items.map((it) => it.box.x + it.box.width))
+  for (const z of zones) {
+    if (z.cols) {
+      z.y0 = Math.min(z.y0, top)
+      z.y1 = Math.max(z.y1, bottom)
+    } else {
+      z.x0 = Math.min(z.x0, left)
+      z.x1 = Math.max(z.x1, right)
+    }
+  }
+  zones = zones
+    .map((z) => ({ x0: Math.max(0, Math.floor(z.x0)), y0: Math.max(0, Math.floor(z.y0)), x1: Math.min(W, Math.ceil(z.x1)), y1: Math.min(H, Math.ceil(z.y1)), cols: z.cols }))
+    .filter((z) => z.x1 - z.x0 > 2 * ch && z.y1 - z.y0 > 2 * ch)
+    .sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0))
+    .slice(0, MAX_TILTED_ZONES)
+  const inside = (b: Box, z: Zone) => {
+    const cx = b.x + b.width / 2
+    const cy = b.y + b.height / 2
+    return cx >= z.x0 && cx < z.x1 && cy >= z.y0 && cy < z.y1
+  }
+  const worth = (list: OcrItem[]) => list.reduce((s, it) => s + it.confidence * (it.text.match(JP)?.length ?? 0), 0)
+  for (const z of zones) {
+    let w = z.x1 - z.x0
+    let h = z.y1 - z.y0
+    const crop = new OffscreenCanvas(w, h)
+    const cctx = crop.getContext('2d', { willReadFrequently: true })!
+    cctx.drawImage(ctx.canvas, z.x0, z.y0, w, h, 0, 0, w, h)
+    const deg = localSkew(crop, w, h, z.cols)
+    if (Math.abs(deg) < 1.5) continue
+    // Une fois tournées, les colonnes débordent sur les côtés de la zone : on
+    // l'élargit (dans le sens étroit) de ce que l'angle leur fait parcourir.
+    const extra = Math.ceil((Math.max(w, h) / 2) * Math.sin((Math.abs(deg) * Math.PI) / 180) + ch)
+    if (z.cols) {
+      z.x0 = Math.max(0, z.x0 - extra)
+      z.x1 = Math.min(W, z.x1 + extra)
+    } else {
+      z.y0 = Math.max(0, z.y0 - extra)
+      z.y1 = Math.min(H, z.y1 + extra)
+    }
+    w = z.x1 - z.x0
+    h = z.y1 - z.y0
+    crop.width = w
+    crop.height = h
+    cctx.drawImage(ctx.canvas, z.x0, z.y0, w, h, 0, 0, w, h)
+    // Zone tournée (même taille) ; le fond découvert prend la couleur du papier.
+    const turned = new OffscreenCanvas(w, h)
+    const tctx = turned.getContext('2d', { willReadFrequently: true })!
+    const bg = background(cctx.getImageData(0, 0, w, h).data)
+    tctx.fillStyle = `rgb(${bg},${bg},${bg})`
+    tctx.fillRect(0, 0, w, h)
+    tctx.translate(w / 2, h / 2)
+    tctx.rotate((deg * Math.PI) / 180)
+    tctx.translate(-w / 2, -h / 2)
+    tctx.drawImage(crop, 0, 0)
+    tctx.setTransform(1, 0, 0, 1, 0, 0)
+    const det = (service as unknown as { detector: { options: { maxSideLength: number } } | null }).detector
+    const keep = det?.options.maxSideLength
+    if (det) det.options.maxSideLength = Math.min(1920, Math.floor(Math.max(w, h) * Math.min(1, Math.sqrt(DETECT_MAX_PIXELS / (w * h)))))
+    let again
+    try {
+      again = await service.recognize(turned, { flatten: true, noCache: true })
+    } finally {
+      if (det && keep !== undefined) det.options.maxSideLength = keep
+    }
+    // Retour aux repères de l'image : centre du cadre tourné en sens inverse.
+    const t = (-deg * Math.PI) / 180
+    const fresh: OcrItem[] = again.results
+      .filter((r) => r.text.trim().length > 0)
+      .map((r) => {
+        const cx = r.box.x + r.box.width / 2 - w / 2
+        const cy = r.box.y + r.box.height / 2 - h / 2
+        const ox = z.x0 + w / 2 + cx * Math.cos(t) - cy * Math.sin(t)
+        const oy = z.y0 + h / 2 + cx * Math.sin(t) + cy * Math.cos(t)
+        const box = { x: ox - r.box.width / 2, y: oy - r.box.height / 2, width: r.box.width, height: r.box.height }
+        return { text: r.text, box, confidence: r.confidence, ink: findInk(ctx, r.text, box) }
+      })
+    // Les lignes fines de la zone (pas collées à une voisine) étaient déjà bien
+    // lues droites : on les garde, et on écarte leur relecture.
+    const thin = items.filter((it) => inside(it.box, z) && !fat.includes(it))
+    const hits = (a: Box, b: Box) => {
+      const cx = a.x + a.width / 2
+      const cy = a.y + a.height / 2
+      return cx >= b.x && cx < b.x + b.width && cy >= b.y && cy < b.y + b.height
+    }
+    const fresh2 = fresh.filter((f) => !thin.some((it) => hits(f.box, it.box) || hits(it.box, f.box)))
+    const old = items.filter((it) => inside(it.box, z) && fat.includes(it))
+    if (import.meta.env.DEV) console.log(`penché zone ${JSON.stringify(z)} ${deg}° vieux ${old.map((it) => it.text).join('|')} neuf ${fresh.map((it) => it.text).join('|')}`)
+    fresh.length = 0
+    fresh.push(...fresh2)
+    if (!fresh.length || worth(fresh) <= worth(old)) continue
+    for (const it of old) items.splice(items.indexOf(it), 1)
+    items.push(...fresh)
+    tilted.push(`${deg}° ${old.length}→${fresh.length}`)
+  }
+}
+let tilted: string[] = []
+
 async function run(id: number, bitmap: ImageBitmap) {
   if (!service) throw new Error('OCR pas encore prêt')
   setDetectionSize(bitmap.width, bitmap.height)
@@ -266,6 +408,9 @@ async function run(id: number, bitmap: ImageBitmap) {
   const items: OcrItem[] = result.results
     .filter((r) => r.text.trim().length > 0)
     .map((r) => ({ text: r.text, box: r.box, confidence: r.confidence, ink: findInk(ctx, r.text, r.box) }))
+  tilted = []
+  await rereadTilted(ctx, items)
+  if (import.meta.env.DEV && tilted.length) console.log('zones penchées relues : ' + tilted.join(', '))
   findWalls(ctx, items)
   if (import.meta.env.DEV) {
     const mb = (n: number) => Math.round(n / 1048576)
@@ -275,7 +420,7 @@ async function run(id: number, bitmap: ImageBitmap) {
     console.log(`GPU ${bitmapSize} vivants ${mb(gpuStat.bytes)} Mo (${gpuStat.buffers} tampons), réserve ${kept} Mo, pic ${mb(gpuStat.peak)} Mo, pipelines ${gpuStat.pipelines}`)
     gpuStat.peak = gpuStat.bytes
   }
-  post({ type: 'result', id, ms, items, detect: lastDetect, gpuCache: (globalThis as { __ortFree?: number }).__ortFree ?? 0 })
+  post({ type: 'result', id, ms, items, detect: lastDetect + (tilted.length ? ` · relu penché ${tilted.join(', ')}` : ''), gpuCache: (globalThis as { __ortFree?: number }).__ortFree ?? 0 })
 }
 
 self.onmessage = async (event: MessageEvent<OcrRequest>) => {

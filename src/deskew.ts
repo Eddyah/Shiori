@@ -122,3 +122,51 @@ export async function rotateBitmap(source: CanvasImageSource, w: number, h: numb
   c.height = 0
   return b
 }
+
+// Angle d'un morceau de page (quelques colonnes, ou quelques lignes si cols est
+// faux) : même mesure que measureSkew, sans exiger l'accord de toute la page.
+// 0 si rien ne se dégage. Sert à relire droit une zone penchée (2026-12-20).
+export function localSkew(source: CanvasImageSource, w: number, h: number, cols: boolean): number {
+  const side = 360
+  const s = Math.min(1, side / Math.max(w, h))
+  const tw = Math.max(1, Math.round(w * s))
+  const th = Math.max(1, Math.round(h * s))
+  const c = new OffscreenCanvas(tw, th)
+  const ctx = c.getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(source, 0, 0, tw, th)
+  const px = ctx.getImageData(0, 0, tw, th).data
+  let mean = 0
+  const lum = new Float32Array(tw * th)
+  for (let i = 0; i < lum.length; i++) {
+    lum[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]
+    mean += lum[i]
+  }
+  mean /= lum.length
+  const xs: number[] = []
+  const ys: number[] = []
+  for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) if (lum[y * tw + x] < mean * 0.7) { xs.push(x - tw / 2); ys.push(y - th / 2) }
+  if (xs.length < 80) return 0
+  const diag = Math.ceil(Math.hypot(tw, th))
+  const bins = new Float64Array(diag + 2)
+  const score = (deg: number) => {
+    const t = (deg * Math.PI) / 180
+    const cos = Math.cos(t)
+    const sin = Math.sin(t)
+    bins.fill(0)
+    for (let i = 0; i < xs.length; i++) bins[Math.round((cols ? xs[i] * cos - ys[i] * sin : xs[i] * sin + ys[i] * cos) + diag / 2)]++
+    let s2 = 0
+    for (let i = 0; i < bins.length; i++) s2 += bins[i] * bins[i]
+    return s2
+  }
+  let best = { deg: 0, s: score(0) }
+  const zero = best.s
+  for (let d = -10; d <= 10; d += 0.5) {
+    const v = score(d)
+    if (v > best.s) best = { deg: d, s: v }
+  }
+  for (let d = best.deg - 0.4; d <= best.deg + 0.4; d += 0.1) {
+    const v = score(d)
+    if (v > best.s) best = { deg: Math.round(d * 10) / 10, s: v }
+  }
+  return best.s >= zero * 1.08 ? best.deg : 0
+}
