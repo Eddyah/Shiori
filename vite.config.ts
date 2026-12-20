@@ -1,5 +1,6 @@
 import { execSync } from 'node:child_process'
 import { defineConfig, type Plugin } from 'vite'
+import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { thirdPartyNotices } from './scripts/third-party-notices.ts'
 
 // App version: commit and build date, shown in the panel.
@@ -99,6 +100,7 @@ export default defineConfig({
   build: { target: 'es2022' },
   optimizeDeps: { exclude: ['onnxruntime-web'] },
   plugins: [
+    svelte(),
     capGpuBufferCache(),
     boundRecognitionBatches(),
     notices.main,

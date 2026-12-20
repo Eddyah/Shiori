@@ -27,6 +27,6 @@ const rss = () => { const out = execSync("ps -eo rss,args | grep -E 'chrom' | gr
     }
   }
   console.log("ZONES", zones.join(" "));
-  console.log(await p.evaluate(() => JSON.parse(localStorage.getItem('shiori-journal') || '[]').map(x => x[1]).filter(x => /OCR/.test(x)).join(' / ')));
+  console.log(await p.evaluate(() => JSON.parse(localStorage.getItem('shiori1.journal') || '[]').map(x => x[1]).filter(x => /OCR/.test(x)).join(' / ')));
   await b.close();
 })();

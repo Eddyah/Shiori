@@ -5,7 +5,8 @@
 //   files do not change without changing name, except the models, which are
 //   replaced when their list changes.
 // Nothing goes to a server: only the app's files are cached.
-const CACHE = 'shiori-v1'
+// Own cache name: the prototype, served on the same site, uses "shiori-v1".
+const CACHE = 'shiori-app'
 
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))

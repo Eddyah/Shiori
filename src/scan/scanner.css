@@ -1,0 +1,103 @@
+/* Scan screen. The camera view stays dark in both themes; the bottom panel
+   and the word card follow the theme. */
+#stage { position: fixed; inset: 0; background: #000; color: #f4eee1; }
+#stage.inactive { visibility: hidden; }
+#video, #still, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform 0.25s ease; }
+#video { object-fit: cover; background: #000; transition: transform 0.25s ease, opacity 0.25s ease; }
+#overlay { pointer-events: none; }
+/* Pinch and drag on the image: handled by the app (camera or photo zoom), never by the page. */
+#video, #still, #stage { touch-action: none; }
+
+#intro {
+  position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: safe center;
+  overflow-y: auto; gap: 12px; text-align: center; background: var(--bg); color: var(--ink);
+  padding: max(24px, env(safe-area-inset-top)) 28px calc(var(--tabbar-h) + 20px);
+}
+#intro .logo { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+#intro h1 { margin: 4px 0 0; font: 800 42px/1.05 var(--title); }
+#intro h1 span { font-family: var(--title); }
+#intro p { margin: 0 auto; max-width: 34ch; color: var(--ink2); }
+#intro p.small { color: var(--mute); }
+#start { margin-top: 14px; min-height: 54px; padding: 0 30px; font-size: 17px; border-radius: 14px; }
+#intro .link { color: var(--mute); text-decoration: underline; min-height: 44px; display: inline-flex; align-items: center; }
+#crash { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+
+#status {
+  position: absolute; z-index: 3; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px;
+  font-size: 13px; text-align: center; pointer-events: none;
+}
+#status span { display: inline-block; background: rgba(28, 28, 28, 0.78); color: #ede6d6; padding: 5px 12px; border-radius: 14px; }
+
+/* Live: photo, Figer (centre), above the tab bar. */
+#bar {
+  position: absolute; z-index: 3; left: 0; right: 0; bottom: var(--tabbar-h); display: flex; align-items: center;
+  justify-content: space-between; padding: 14px 28px 16px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.55));
+}
+#bar .round, #bar .spacer { width: 48px; height: 48px; border-radius: 24px; }
+#bar .round { background: rgba(28, 28, 28, 0.75); color: #f4eee1; }
+#freeze {
+  min-width: 132px; height: 56px; padding: 0 24px; border-radius: 28px; border: 0; background: #f4eee1; color: #1e1b18;
+  font-size: 16px; font-weight: 700; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+}
+
+/* Frozen image or photo: full screen, close at the top left. */
+#topbar {
+  position: absolute; z-index: 3; top: max(12px, env(safe-area-inset-top)); left: 16px; right: 16px; display: none;
+  align-items: center; justify-content: space-between; gap: 8px;
+}
+#topbar .round { background: rgba(28, 28, 28, 0.75); color: #f4eee1; }
+#topbar .pill {
+  display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 17px;
+  background: #1c1c1c; color: #ede6d6; font-size: 13px; font-weight: 700;
+}
+#topbar #rotate[hidden] { display: inline-flex !important; visibility: hidden; }
+#stage[data-mode='frozen'] #topbar, #stage[data-mode='photo'] #topbar { display: flex; }
+#stage[data-mode='frozen'] #bar, #stage[data-mode='photo'] #bar, #stage[data-mode='picking'] #bar { display: none; }
+#stage[data-mode='frozen'] #status, #stage[data-mode='photo'] #status { top: calc(max(12px, env(safe-area-inset-top)) + 54px); }
+
+/* Bottom panel: bubble or sentence text, set horizontally, then the words. */
+#sheet {
+  position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; max-height: 42%; display: flex; flex-direction: column;
+  background: var(--bg); color: var(--ink); padding: 8px 18px max(16px, env(safe-area-inset-bottom));
+  border-radius: 26px 26px 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.4); transition: transform 0.15s ease;
+}
+#stage[data-mode='live'] #sheet { bottom: calc(var(--tabbar-h) + 86px); border-radius: 22px; margin: 0 10px; }
+#sheet .grip { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 6px; flex: none; }
+#sheet .row { display: flex; align-items: center; gap: 10px; }
+#sheet h2 { flex: 1 1 auto; margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
+#sheet .small-round { width: 36px; height: 36px; }
+#sheet-mode { display: flex; min-height: 34px; padding: 3px; border-radius: 10px; border: 0; background: var(--deep); }
+#sheet-mode span { padding: 4px 10px; border-radius: 8px; font-size: 13px; font-weight: 700; color: var(--mute); }
+#sheet-mode span.on { background: var(--card); color: var(--ink); }
+#sheet-text { overflow: auto; overscroll-behavior: contain; flex: 1 1 auto; }
+#sheet-text .entry { margin: 4px 0 0; word-break: break-all; padding: 6px 8px 2px; border-radius: 12px; border-top: 1px solid var(--line); }
+#sheet-text .entry:first-child { border-top: 0; }
+#sheet-text .entry.focus { background: var(--card); }
+#sheet-text .num {
+  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-right: 10px;
+  border-radius: 50%; background: var(--chip); color: var(--on-seal); font: 700 12px/1 var(--ui); vertical-align: 0.3em;
+}
+:root[data-theme='light'] #sheet-text .num { color: var(--ink); }
+#sheet-text .entry.focus .num { background: var(--seal); color: var(--on-seal); }
+#sheet-text rt { font: 700 0.5em var(--ui); color: var(--ink2); }
+#sheet.peek #sheet-text { display: none; }
+#sheet.peek { cursor: pointer; }
+#sheet.peek h2 { color: var(--ink); }
+#sheet-note { margin: 4px 0 0; }
+#sheet-text .line { white-space: pre-line; font: 700 20px/2.1 var(--jp); margin: 0; }
+#sheet-text .words { list-style: none; margin: 0 0 8px; padding: 0 0 0 4px; font: 14px/1.45 var(--ui); word-break: normal; }
+#sheet-text .words li { padding: 3px 0; color: var(--ink2); }
+#sheet-text .words .w { font: 700 16px var(--jp); color: var(--ink); }
+#sheet-text .words .rd { color: var(--mute); }
+
+/* Card for a word tapped on the page. */
+#word-card {
+  position: fixed; z-index: 30; width: min(300px, calc(100vw - 24px)); padding: 14px 16px; border-radius: 16px;
+  background: var(--bg); color: var(--ink); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); border: 1px solid var(--line);
+}
+#word-card .wc-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+#word-card .w { font: 800 28px var(--jp); }
+#word-card .rd { font: 700 16px var(--jp); color: var(--shu); letter-spacing: 0.08em; }
+#word-card .wc-senses { margin: 6px 0 10px; padding-left: 20px; font-size: 15px; line-height: 1.4; color: var(--ink2); }
+#word-card .wc-senses:empty { display: none; }
+#word-card .wc-bubble { min-height: 40px; font-size: 14px; }

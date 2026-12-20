@@ -20,7 +20,9 @@ const ASSET_PACKAGES = ['@patdx/kuromoji', 'onnxruntime-web']
 
 // Licences accepted without review. Anything else fails the build: check it
 // (copyleft? attribution?) before adding it here.
-const ALLOWED = new Set(['MIT', 'ISC', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD', 'CC0-1.0', '(MIT OR CC0-1.0)'])
+// OFL-1.1 (fonts, checked 2026-12-20): free to bundle with software if the
+// licence text goes with it and the font is not sold on its own.
+const ALLOWED = new Set(['MIT', 'ISC', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD', 'CC0-1.0', '(MIT OR CC0-1.0)', 'OFL-1.1'])
 
 // Packages published without a licence file: text taken from the project
 // (licenses/), or the standard text of the declared licence.

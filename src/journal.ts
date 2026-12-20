@@ -2,9 +2,9 @@
 // everything stays in the phone's storage. If the iPhone kills the page
 // (memory), the "in progress" mark was not removed: at the next launch,
 // we show the last step and a report to copy.
-const LOG_KEY = 'shiori-journal'
-const RUN_KEY = 'shiori-running'
-const CRASH_KEY = 'shiori-crash'
+const LOG_KEY = 'shiori1.journal'
+const RUN_KEY = 'shiori1.running'
+const CRASH_KEY = 'shiori1.crash'
 const MAX = 40
 
 type Entry = [number, string]

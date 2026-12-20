@@ -1,0 +1,2988 @@
+import { hasKanji, splitFurigana } from '../kana'
+import { knownKanji } from '../jlpt'
+import { journalText, lastCrash, log, startJournal } from '../journal'
+import { MIN_RUBY, fitRuby, layoutRuby, maxRubySize, type Glyph, type Seg } from '../ruby'
+import { bendPoint, makeBend, unbendPoint, type Bend } from '../bend'
+import { grabThumb, estimateMotion, pyramid, THUMB_W, type Pyramid } from '../track'
+import type { Backend, LangResponse, ModelId, OcrItem, OcrResponse, Token } from '../protocol'
+import { dictDate, lookupWords, type Word } from '../dict'
+import { measureSkew, rotateBitmap } from '../deskew'
+import { get } from 'svelte/store'
+import { settings as settingsStore, type Settings } from '../lib/settings'
+import { provideScanner, type ScanMode } from './bridge'
+
+// First of all: report of the previous crash, if there was one.
+const crash = startJournal()
+
+// ---------- Elements ----------
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
+const video = $<HTMLVideoElement>('video')
+const still = $<HTMLCanvasElement>('still')
+const overlay = $<HTMLCanvasElement>('overlay')
+const statusEl = $('status')
+const bar = $('bar')
+const sheet = $('sheet')
+const sheetText = $('sheet-text')
+const freezeBtn = $<HTMLButtonElement>('freeze')
+const rotateBtn = $('rotate') as HTMLButtonElement
+// Safari ignores user-scalable=no: we block page zoom on pinch
+// (the scan screen must not move; double tap is handled in CSS).
+document.addEventListener('gesturestart', (e) => e.preventDefault())
+// ---------- Settings, kept on the phone (screen « Réglages ») ----------
+let settings: Settings = get(settingsStore)
+let known = knownKanji(settings.known)
+
+// ---------- Update ----------
+// GitHub Pages lets the browser cache the page for 10 minutes: the app
+// could run an old version. We compare with version.json and,
+// if another version is live, reload once with a fresh URL.
+async function checkForUpdate() {
+  if (import.meta.env.DEV) return
+  try {
+    const res = await fetch('./version.json', { cache: 'no-store' })
+    if (!res.ok) return
+    const { version } = (await res.json()) as { version: string }
+    if (version === __APP_VERSION__) return
+    // No reload during a photo or a frozen image: we will wait.
+    if (mode === 'photo' || mode === 'picking' || mode === 'frozen') return
+    const key = 'shiori1.reloaded-for'
+    if (sessionStorage.getItem(key) === version) return
+    sessionStorage.setItem(key, version)
+    const url = new URL(location.href)
+    url.searchParams.set('v', version.slice(0, 7))
+    note(PICKING_KEY, false)
+    note(PHOTO_KEY, false)
+    location.replace(url.href)
+  } catch {
+    // offline: keep the current version
+  }
+}
+void checkForUpdate()
+// Service worker: the home-screen app also opens without a network.
+if ('serviceWorker' in navigator && !import.meta.env.DEV) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {
+    // no offline mode: never mind
+  })
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') void checkForUpdate()
+})
+
+// ---------- Measurements ----------
+type Run = { key: string; at: number; capture: number; ocr: number; lang: number; total: number; chars: number; items: number; size: string; detect: string }
+const runs: Run[] = []
+const env = {
+  ocrInitMs: 0,
+  dictMs: 0,
+  webgpu: false,
+  providers: '',
+  fallback: null as string | null,
+  localModels: false,
+  isolated: false,
+  camera: '',
+  standalone:
+    (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+    matchMedia('(display-mode: standalone)').matches,
+}
+let lastText = ''
+let lastError = ''
+const settingsKey = () => `${settings.model} · ${settings.res}px · ${settings.backend}`
+
+const median = (xs: number[]) => {
+  if (!xs.length) return 0
+  const s = [...xs].sort((a, b) => a - b)
+  const m = Math.floor(s.length / 2)
+  return Math.round(s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2)
+}
+const p90 = (xs: number[]) => {
+  if (!xs.length) return 0
+  const s = [...xs].sort((a, b) => a - b)
+  return Math.round(s[Math.min(s.length - 1, Math.floor(s.length * 0.9))])
+}
+
+function setStatus(text: string) {
+  statusEl.innerHTML = ''
+  if (!text) return
+  const span = document.createElement('span')
+  span.textContent = text
+  statusEl.append(span)
+}
+
+function metricsRows(): [string, string][] {
+  const cur = runs.filter((r) => r.key === settingsKey())
+  const last = cur[cur.length - 1]
+  const ms = (n: number) => `${n} ms`
+  const rows: [string, string][] = [
+    ['Version de l\u2019app', __APP_VERSION__],
+    ['Réglage en cours', settingsKey()],
+    ['Lectures mesurées', String(cur.length)],
+    ['Lectures sur la dernière minute', String(runs.filter((r) => performance.now() - r.at < 60000).length)],
+    ['OCR, médiane (90 % sous)', cur.length ? `${ms(median(cur.map((r) => r.ocr)))} (${ms(p90(cur.map((r) => r.ocr)))})` : '—'],
+    ['Mots et lectures, médiane', cur.length ? ms(median(cur.map((r) => r.lang))) : '—'],
+    ['Capture de l\u2019image, médiane', cur.length ? ms(median(cur.map((r) => r.capture))) : '—'],
+    ['Total par lecture, médiane', cur.length ? ms(median(cur.map((r) => r.total))) : '—'],
+    ['Dernière lecture', last ? `${ms(last.total)}, ${last.items} zones, ${last.chars} caractères, image ${last.size}${last.detect && last.detect !== last.size ? `, texte repéré en ${last.detect}` : ''}` : '—'],
+    ['Chargement de l\u2019OCR', env.ocrInitMs ? ms(env.ocrInitMs) : '…'],
+    ['Chargement du dictionnaire', env.dictMs ? ms(env.dictMs) : '…'],
+    ['Calcul utilisé', env.providers || '…'],
+    ['WebGPU disponible', env.webgpu ? 'oui' : 'non'],
+    ['Modèles servis par l\u2019app', env.localModels ? 'oui' : 'non (Hugging Face)'],
+    ['Isolation (WebAssembly multi-cœur)', env.isolated ? 'oui' : 'non'],
+    ['Ouverte depuis l\u2019écran d\u2019accueil', env.standalone ? 'oui' : 'non'],
+    ['Caméra', env.camera || '—'],
+  ]
+  if (env.fallback) rows.push(['Repli WebGPU', env.fallback])
+  if (lastError) rows.push(['Dernière erreur', lastError])
+  return rows
+}
+
+function report() {
+  const groups = new Map<string, Run[]>()
+  for (const r of runs) groups.set(r.key, [...(groups.get(r.key) ?? []), r])
+  const lines = [
+    'Shiori, mesures du prototype',
+    `Version : ${__APP_VERSION__}`,
+    `Date : ${new Date().toLocaleString('fr-FR')}`,
+    `Appareil : ${navigator.userAgent}`,
+    `Écran : ${screen.width}×${screen.height} @${devicePixelRatio}x`,
+    `Écran d'accueil : ${env.standalone ? 'oui' : 'non'} · WebGPU : ${env.webgpu ? 'oui' : 'non'} · Calcul : ${env.providers} · Isolation : ${env.isolated ? 'oui' : 'non'}`,
+    `Modèles servis par l'app : ${env.localModels ? 'oui' : 'non'} · Caméra : ${env.camera}`,
+    `Chargement OCR : ${env.ocrInitMs} ms · Dictionnaire : ${env.dictMs} ms`,
+    env.fallback ? `Repli WebGPU : ${env.fallback}` : '',
+    '',
+    'Par réglage (médianes, en ms) : lectures · OCR (p90) · mots · capture · total',
+  ]
+  for (const [key, rs] of groups) {
+    lines.push(
+      `${key} : ${rs.length} · ${median(rs.map((r) => r.ocr))} (${p90(rs.map((r) => r.ocr))}) · ${median(rs.map((r) => r.lang))} · ${median(rs.map((r) => r.capture))} · ${median(rs.map((r) => r.total))}`,
+    )
+  }
+  const last = runs[runs.length - 1]
+  if (last) lines.push(`Dernière lecture : ${last.total} ms, image ${last.size}${last.detect && last.detect !== last.size ? `, texte repéré en ${last.detect}` : ''}`)
+  if (lastError) lines.push('', `Dernière erreur : ${lastError}`)
+  lines.push('', 'Dernier texte lu :', lastText)
+  lines.push('', 'Journal :', journalText())
+  const c = lastCrash()
+  if (c) lines.push('', '---', c.report)
+  return lines.filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n')
+}
+
+// ---------- Workers ----------
+// Result of a read. `aborted`: the worker was restarted or crashed
+// during the read; the furigana already shown are kept.
+type OcrResult = { ms: number; items: OcrItem[]; detect?: string; aborted?: boolean }
+let ocrWorker: Worker
+let ocrReady: Promise<void>
+let ocrFailed: string | null = null // models that cannot be loaded
+let pendingOcr = new Map<number, (r: OcrResult) => void>()
+let ocrErrorsInRow = 0
+
+const timeout = <T,>(p: Promise<T>, ms: number, message: string) =>
+  Promise.race([p, new Promise<T>((_, reject) => setTimeout(() => reject(new Error(message)), ms))])
+
+function abortPendingOcr() {
+  pendingOcr.forEach((resolve) => resolve({ ms: 0, items: [], aborted: true }))
+  pendingOcr = new Map()
+}
+
+// Memory safety net (crash of 2026-12-20, request: read 100 pages
+// in a row): the OCR worker is replaced every RECYCLE_READS reads.
+// The old one first gives back its GPU memory (sessions and device destroyed), then
+// the new one loads the models from the cache (about 1 s); the next read
+// waits for it. Nothing shows on screen.
+const RECYCLE_READS = 10
+let ocrReads = 0
+let gpuCacheMb = 0 // memory kept in reserve by ONNX Runtime after the last read
+let recycling = false
+function recycleOcrWorker() {
+  if (recycling) return
+  recycling = true
+  const old = ocrWorker
+  log(`OCR : relance préventive après ${ocrReads} lectures`)
+  const disposed = new Promise<void>((resolve) => {
+    const t = setTimeout(resolve, 3000)
+    old.onmessage = (e: MessageEvent<OcrResponse>) => {
+      if (e.data.type !== 'disposed') return
+      clearTimeout(t)
+      resolve()
+    }
+    old.onerror = () => {
+      clearTimeout(t)
+      resolve()
+    }
+  })
+  old.postMessage({ type: 'dispose' })
+  const next = disposed.then(() => {
+    recycling = false
+    startOcrWorker()
+    return ocrReady
+  })
+  next.catch(() => {})
+  ocrReady = next
+}
+
+function startOcrWorker() {
+  ocrWorker?.terminate()
+  abortPendingOcr()
+  ocrReads = 0
+  ocrFailed = null
+  ocrErrorsInRow = 0
+  env.ocrInitMs = 0
+  env.providers = ''
+  ocrWorker = new Worker(new URL('../ocr.worker.ts', import.meta.url), { type: 'module' })
+  const ready = new Promise<void>((resolve, reject) => {
+    // Worker that does not start or that iOS kills.
+    ocrWorker.onerror = (e) => {
+      e.preventDefault()
+      abortPendingOcr()
+      reject(new Error(e.message || 'le worker de lecture s\u2019est arrêté'))
+      ocrReady = Promise.reject(new Error('worker arrêté'))
+      ocrReady.catch(() => {})
+      ocrFailed ??= 'le worker de lecture s\u2019est arrêté'
+    }
+    ocrWorker.onmessage = (e: MessageEvent<OcrResponse>) => {
+      const m = e.data
+      if (m.type === 'ready') {
+        Object.assign(env, {
+          ocrInitMs: m.initMs,
+          webgpu: m.webgpuAvailable,
+          providers: m.providers,
+          fallback: m.fallback,
+          localModels: m.localModels,
+          isolated: m.crossOriginIsolated,
+        })
+        log(`OCR prêt (${m.providers})`)
+        resolve()
+      } else if (m.type === 'result') {
+        ocrErrorsInRow = 0
+        ocrReads++
+        gpuCacheMb = Math.round((m.gpuCache ?? 0) / 1048576)
+        pendingOcr.get(m.id)?.({ ms: m.ms, items: m.items, detect: m.detect })
+        pendingOcr.delete(m.id)
+      } else if (m.type === 'error') {
+        lastError = `OCR : ${m.message}`
+        if (m.id === undefined) reject(new Error(m.message))
+        else {
+          ocrErrorsInRow++
+          pendingOcr.get(m.id)?.({ ms: 0, items: [], aborted: true })
+          pendingOcr.delete(m.id)
+        }
+      }
+    }
+  })
+  // First launch: up to 30 MB of models to download.
+  ocrReady = timeout(ready, 120_000, 'chargement des modèles trop long')
+  ocrReady.catch((e) => {
+    ocrFailed = e instanceof Error ? e.message : String(e)
+  })
+  log(`OCR : chargement (${settings.model}, ${settings.backend})`)
+  const dev = import.meta.env.DEV
+    ? { detThresh: Number(localStorage.getItem('dev.detThresh') ?? NaN), detPixels: Number(localStorage.getItem('dev.detPixels') ?? NaN) }
+    : {}
+  ocrWorker.postMessage({ type: 'init', model: settings.model, backend: settings.backend, ...dev })
+}
+
+const langWorker = new Worker(new URL('../lang.worker.ts', import.meta.url), { type: 'module' })
+const pendingLang = new Map<number, (r: { ms: number; tokens: Token[][] }) => void>()
+let langFailed: string | null = null
+const langReady = timeout(
+  new Promise<void>((resolve, reject) => {
+    langWorker.onerror = (e) => {
+      e.preventDefault()
+      reject(new Error(e.message || 'le worker du dictionnaire s\u2019est arrêté'))
+    }
+    langWorker.onmessage = (e: MessageEvent<LangResponse>) => {
+      const m = e.data
+      if (m.type === 'ready') {
+        env.dictMs = m.loadMs
+        resolve()
+      } else if (m.type === 'result') {
+        pendingLang.get(m.id)?.({ ms: m.ms, tokens: m.tokens })
+        pendingLang.delete(m.id)
+      } else {
+        lastError = m.message
+        // Error without an id: the dictionary could not load.
+        if (m.id === undefined) reject(new Error(m.message))
+        else {
+          pendingLang.get(m.id)?.({ ms: 0, tokens: [] })
+          pendingLang.delete(m.id)
+        }
+      }
+    }
+  }),
+  60_000,
+  'chargement du dictionnaire trop long',
+)
+langReady.catch((e) => {
+  langFailed = e instanceof Error ? e.message : String(e)
+})
+
+let seq = 0
+// A read that does not answer within 20 s (GPU lost, worker stuck) is abandoned
+// and the worker restarted.
+const runOcr = (bitmap: ImageBitmap) =>
+  new Promise<OcrResult>((resolve) => {
+    const id = ++seq
+    // Without WebGPU (WebAssembly, single core), a dense page takes more than 20 s.
+    const limit = env.providers.startsWith('webgpu') ? 20_000 : 120_000
+    const timer = setTimeout(() => {
+      if (!pendingOcr.has(id)) return
+      lastError = `OCR : pas de réponse en ${limit / 1000} s, relance du worker`
+      startOcrWorker()
+    }, limit)
+    pendingOcr.set(id, (r) => {
+      clearTimeout(timer)
+      resolve(r)
+    })
+    log(`lecture ${bitmap.width}×${bitmap.height}${env.providers.startsWith('webgpu') ? ` · réserve GPU ${gpuCacheMb} Mo` : ''}`)
+    ocrWorker.postMessage({ type: 'run', id, bitmap }, [bitmap])
+  })
+const runLang = (texts: string[]) =>
+  new Promise<{ ms: number; tokens: Token[][] }>((resolve) => {
+    const id = ++seq
+    const timer = setTimeout(() => {
+      pendingLang.delete(id)
+      resolve({ ms: 0, tokens: [] })
+    }, 10_000)
+    pendingLang.set(id, (r) => {
+      clearTimeout(timer)
+      resolve(r)
+    })
+    langWorker.postMessage({ type: 'tokenize', id, texts })
+  })
+
+// ---------- Image source and mapping to the screen ----------
+type Source = { el: CanvasImageSource; w: number; h: number; fit: 'cover' | 'contain' }
+// intro: home screen; live: live camera; frozen: frozen image
+// (camera off); photo; picking: iOS photo picker open;
+// off: camera off after an error.
+type Mode = ScanMode
+let mode: Mode = 'intro'
+// Every change of mode goes through here: the screen (tab bar, buttons) follows it.
+const stageEl_ = $('stage')
+function setMode(m: Mode) {
+  mode = m
+  stageEl_.dataset.mode = m
+  for (const f of modeListeners) f(m)
+}
+const modeListeners: ((m: ScanMode) => void)[] = []
+stageEl_.dataset.mode = mode
+let photoBitmap: ImageBitmap | null = null
+let frozenBitmap: ImageBitmap | null = null
+
+function currentSource(): Source | null {
+  if (mode === 'photo') return photoBitmap ? { el: photoBitmap, w: photoBitmap.width, h: photoBitmap.height, fit: 'contain' } : null
+  if (mode === 'frozen') return frozenBitmap ? { el: frozenBitmap, w: frozenBitmap.width, h: frozenBitmap.height, fit: 'cover' } : null
+  if (mode === 'live' && hold) return { el: hold.bitmap, w: hold.bitmap.width, h: hold.bitmap.height, fit: 'cover' }
+  if (mode === 'live' && video.videoWidth) return { el: video, w: video.videoWidth, h: video.videoHeight, fit: 'cover' }
+  return null
+}
+
+// Maps coordinates of the source image to screen coordinates.
+// Pinch zoom on a photo or a frozen image (not live).
+let still_ = { s: 1, x: 0, y: 0 }
+function mapper(src: Source) {
+  const dw = overlay.clientWidth
+  const dh = overlay.clientHeight
+  const zoomed = mode === 'photo' || mode === 'frozen'
+  const z = zoomed ? still_ : { s: 1, x: 0, y: 0 }
+  const scale = (src.fit === 'cover' ? Math.max(dw / src.w, dh / src.h) : Math.min(dw / src.w, dh / src.h)) * z.s
+  const ox = (dw - src.w * scale) / 2 + z.x
+  const oy = (dh - src.h * scale) / 2 + z.y
+  return { scale, x: (x: number) => ox + x * scale, y: (y: number) => oy + y * scale }
+}
+
+function sizeCanvas(c: HTMLCanvasElement) {
+  const dpr = devicePixelRatio || 1
+  const w = Math.round(c.clientWidth * dpr)
+  const h = Math.round(c.clientHeight * dpr)
+  if (c.width !== w || c.height !== h) {
+    c.width = w
+    c.height = h
+  }
+  const ctx = c.getContext('2d')!
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  return ctx
+}
+
+// Photo or frozen image, drawn in place of the video.
+function drawStill() {
+  if (mode !== 'photo' && mode !== 'frozen' && !(mode === 'live' && hold)) return
+  const src = currentSource()
+  if (!src) return
+  const ctx = sizeCanvas(still)
+  const m = mapper(src)
+  ctx.fillStyle = '#000'
+  ctx.fillRect(0, 0, still.clientWidth, still.clientHeight)
+  ctx.drawImage(src.el, m.x(0), m.y(0), src.w * m.scale, src.h * m.scale)
+}
+
+function releaseStill() {
+  stillFade++
+  photoBitmap?.close()
+  photoBitmap = null
+  rotateBtn.hidden = true
+  frozenBitmap?.close()
+  frozenBitmap = null
+  still.width = 0
+  still.height = 0
+  still.hidden = true
+}
+
+// ---------- Drawing the furigana ----------
+// ref: thumbnail of the image read, to then track the camera motion.
+// prev: where the zones of the previous read were shown, to avoid jumps.
+type Scene = {
+  src: Source
+  ratio: number
+  items: OcrItem[]
+  tokens: Token[][]
+  ref?: Pyramid
+  prev?: { text: string; r: Rect }[]
+}
+let scene: Scene | null = null
+// From the image read to the image shown now, in screen points:
+// shown point = centre + s × (read point − centre) + (x, y).
+// s changes when moving closer to or away from the text.
+type View = { s: number; x: number; y: number }
+let view: View = { s: 1, x: 0, y: 0 }
+let trackingLost = false
+// Tracking reference image. When the camera moves too far from it, we take
+// a new one (base = cumulative motion since the image read, in thumbnail pixels).
+type Motion = { s: number; dx: number; dy: number }
+let anchor: { pyr: Pyramid; base: Motion; last: Motion } | null = null
+
+// Centre of the source image on screen (zoom centre).
+function viewCenter() {
+  if (!scene) return { x: 0, y: 0 }
+  const m = mapper(scene.src)
+  return { x: m.x(scene.src.w / 2), y: m.y(scene.src.h / 2) }
+}
+// Point of the layout (image read) to the screen, and the inverse.
+function toScreen(r: Rect): Rect {
+  const c = viewCenter()
+  return { x: c.x + view.s * (r.x - c.x) + view.x, y: c.y + view.s * (r.y - c.y) + view.y, w: r.w * view.s, h: r.h * view.s }
+}
+function fromScreen(r: Rect): Rect {
+  const c = viewCenter()
+  return { x: c.x + (r.x - view.x - c.x) / view.s, y: c.y + (r.y - view.y - c.y) / view.s, w: r.w / view.s, h: r.h / view.s }
+}
+
+// Text zones on screen and grouping into bubbles.
+type Rect = { x: number; y: number; w: number; h: number }
+// r: the text itself, to place the furigana. g: box used to group the
+// zones into bubbles (the one from before the ink measurement, which grouped better).
+// bend: slanted or curved line, laid straight in r and g; its real place
+// on the image to draw the furigana and tap a word (src/bend.ts).
+type Placed = { i: number; r: Rect; g: Rect; n: number; orient: 'v' | 'h' | '?'; bend?: Bend }
+// tight: bubble too tight for its furigana, shown in the bottom panel
+// (num: its number on the page). size: common size of its furigana.
+type Bubble = {
+  r: Rect; members: Placed[]; vertical: boolean; tight: boolean; num: number; size: number; text: string
+  // Running text block (novel, summary): its sentences, and the lines that
+  // end a paragraph (the sentence stops there even without 。).
+  sentences?: Bubble[]; breaks?: Set<Placed>
+  // Sentence of a block: pieces of lines it covers, and on screen.
+  range?: { p: Placed; from: number; to: number }[]; spans?: Rect[]
+  // Left edge of the block (horizontal text): a sentence's number goes in the margin.
+  edge?: number
+}
+let bubbles: Bubble[] = []
+let tightBubbles: Bubble[] = []
+const glyphs = new Map<Placed, Glyph[]>()
+let placed: Placed[] = []
+let layoutKey: { scene: Scene; w: number; h: number; z: typeof still_ } | null = null
+let selectedPoint: { x: number; y: number } | null = null
+
+function placeItems(sc: Scene): Placed[] {
+  const m = mapper(sc.src)
+  const k = sc.ratio // from the image sent to the OCR to the source image
+  const screen = (b: OcrItem['box']) => ({ x: m.x(b.x * k), y: m.y(b.y * k), w: b.width * k * m.scale, h: b.height * k * m.scale })
+  return sc.items.map((item, i) => {
+    const r = screen(item.box)
+    const n = [...item.text].length
+    // A single character: no way to know whether it is in a column or a row.
+    const orient = n < 2 ? '?' : r.h > r.w * 1.4 ? 'v' : 'h'
+    // Ink box measured in the image when plausible, otherwise an estimate.
+    const ink = item.ink ? screen(item.ink) : null
+    const ok = ink && ink.w > 2 && ink.h > 2 && (orient === 'v' ? ink.h > ink.w * (n / 3) : orient === 'h' ? ink.w > ink.h * (n / 3) : true)
+    const bend = item.path ? makeBend(item.path.map((v, j) => (j % 2 ? m.y(v * k) : m.x(v * k))), orient === 'v', r) : undefined
+    return { i, r: ok ? ink! : tighten(r, n, orient), g: groupRect(r, n, orient), n, orient, bend }
+  })
+}
+
+// What is not text to read (2026-12-20, manga page): lines with no
+// kana or kanji (「000」, 「46V」, page number), unsure lone character,
+// small pieces much smaller than the text around (screentones, patterns read
+// 「工」, 「王」), and fragments cut by the image edge (「あ器」).
+const JAPANESE = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uff66-\uff9f]/
+const KANA_ONLY = /^[\u3040-\u30ff…・ー。、！？!?]+$/
+function keepText(ps: Placed[], sc: Scene): Placed[] {
+  const charSize = (p: Placed) => (p.orient === 'v' ? p.r.w : p.orient === 'h' ? p.r.h : Math.min(p.r.w, p.r.h))
+  const sizes = ps.filter((p) => p.n >= 2).map(charSize).sort((a, b) => a - b)
+  const median = sizes.length ? sizes[sizes.length >> 1] : 0
+  // Character pitch along the line.
+  const pitch = (p: Placed) => (p.orient === 'h' ? p.r.w : p.r.h) / p.n
+  const pitches = ps.filter((p) => p.n >= 4 && p.orient !== '?').map(pitch).sort((a, b) => a - b)
+  const medianPitch = pitches.length ? pitches[pitches.length >> 1] : 0
+  const k = sc.ratio
+  const W = sc.src.w
+  const H = sc.src.h
+  const edge = Math.max(W, H) * 0.01
+  // Longer printed furigana (「ちちおや ははおや」 above 父親と母親,
+  // 「けっこんあいて」: exercise pages, 2026-12-20): kana only, less than
+  // 0.72 times the size of the kanji line they sit above (or beside, to
+  // the right, for a column), touching it or lying inside its box.
+  const KANJI = /[\u3400-\u9fff\uf900-\ufaff]/
+  const big = ps.filter((q) => q.n >= 2 && KANJI.test(sc.items[q.i].text))
+  const printedRuby = (p: Placed, text: string) => {
+    if (p.n < 2 || !KANA_ONLY.test(text.replace(/[\s,，.．]+/g, ''))) return false
+    const hit = big.some((q) => {
+      if (q === p || (q.orient === 'v' ? p.orient === 'h' : p.orient === 'v')) return false
+      // Character size of the line: its thickness, or its pitch if that
+      // is smaller (the box of a reread slanted column is wider).
+      const cs = Math.min(charSize(q), pitch(q))
+      // Without blanks, the pitch along the line is the clearest sign: furigana
+      // are about half the pitch of their line (a narrow kana column like
+      // 「れてるし。」 has the same pitch). With blanks between groups, the pitch
+      // is meaningless: compare thickness only.
+      const small = /\s/.test(text.trim())
+        ? charSize(p) < cs * 0.72
+        : pitch(p) < pitch(q) * 0.65 && charSize(p) < charSize(q) * 0.95
+      if (!small) return false
+      // Slanted line reread straight (src/bend.ts): bring the furigana into its upright frame.
+      let pr = p.r
+      if (q.bend) {
+        const c = unbendPoint(q.bend, p.r.x + p.r.w / 2, p.r.y + p.r.h / 2)
+        pr = { x: c.x - p.r.w / 2, y: c.y - p.r.h / 2, w: p.r.w, h: p.r.h }
+      }
+      if (q.orient === 'v') {
+        const gap = pr.x - (q.r.x + q.r.w)
+        return gap > -cs && gap < 0.6 * cs && pr.x + pr.w / 2 > q.r.x + q.r.w / 2 && overlap(pr.y, pr.y + pr.h, q.r.y, q.r.y + q.r.h) >= 0.6 * pr.h
+      }
+      const gap = q.r.y - (pr.y + pr.h)
+      return gap > -cs && gap < 0.6 * cs && pr.y + pr.h / 2 < q.r.y + q.r.h / 2 && overlap(pr.x, pr.x + pr.w, q.r.x, q.r.x + q.r.w) >= 0.6 * pr.w
+    })
+    return !!hit
+  }
+  return ps.filter((p) => {
+    const it = sc.items[p.i]
+    if (p.n === 0 || !JAPANESE.test(it.text)) return false
+    if (p.n === 1 && it.confidence < 0.7) return false
+    if (p.n <= 2 && median > 0 && charSize(p) < median * 0.45) return false
+    // Printed furigana in the page (ひんぱん next to 頻繁): a few kana
+    // half the size of the text.
+    if (p.n <= 4 && p.n >= 2 && KANA_ONLY.test(it.text) && medianPitch > 0 && pitch(p) < medianPitch * 0.7) return false
+    if (printedRuby(p, it.text)) return false
+    // Short and unsure: pattern or drawing taken for text (flowers → 「次衣。」).
+    if (p.n <= 3 && it.confidence < 0.65) return false
+    const b = it.box
+    const cut = b.x * k <= edge || b.y * k <= edge || (b.x + b.width) * k >= W - edge || (b.y + b.height) * k >= H - edge
+    if (cut && p.n <= 3) return false
+    return true
+  })
+}
+
+// The OCR widens its boxes to read the character edges well: by 40 %
+// of the text thickness on the sides, by 60 % at both ends (box =
+// text + 1.8 × thickness across). To place furigana, we go back
+// to the text itself: otherwise a column seems to touch its neighbour, and the
+// readings slide towards the next kanji. The character pitch also includes
+// the letter spacing, hence the 0.82 for the character thickness.
+function tighten(r: Rect, n: number, orient: 'v' | 'h' | '?'): Rect {
+  const cx = r.x + r.w / 2
+  const cy = r.y + r.h / 2
+  if (orient === 'v') {
+    const pad = Math.min(r.w / 3, (r.h - n * r.w * 0.4) / 2) // ends added by the OCR
+    const h = r.h - 2 * Math.max(0, pad)
+    const w = Math.min(r.w * 0.78, (h / n) * 0.82)
+    return { x: cx - w / 2, y: r.y + Math.max(0, pad), w, h }
+  }
+  if (orient === 'h') {
+    const pad = Math.min(r.h / 3, (r.w - n * r.h * 0.4) / 2)
+    const w = r.w - 2 * Math.max(0, pad)
+    const h = Math.min(r.h * 0.78, (w / n) * 0.82)
+    return { x: r.x + Math.max(0, pad), y: cy - h / 2, w, h }
+  }
+  const side = Math.min(r.w, r.h) * 0.78
+  return { x: cx - side / 2, y: cy - side / 2, w: side, h: side }
+}
+
+// Grouping box: thickness brought down to about one character.
+function groupRect(r: Rect, n: number, orient: 'v' | 'h' | '?'): Rect {
+  const cx = r.x + r.w / 2
+  const cy = r.y + r.h / 2
+  if (orient === 'v') {
+    const w = Math.min(r.w, (r.h / n) * 1.05)
+    return { x: cx - w / 2, y: r.y, w, h: r.h }
+  }
+  if (orient === 'h') {
+    const h = Math.min(r.h, (r.w / n) * 1.05)
+    return { x: r.x, y: cy - h / 2, w: r.w, h }
+  }
+  const side = Math.min(r.w, r.h)
+  return { x: cx - side / 2, y: cy - side / 2, w: side, h: side }
+}
+
+const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.min(a1, b1) - Math.max(a0, b0)
+
+// Two zones go into the same bubble if they are neighbours, in the same direction and of similar size.
+// Maximum gap between two columns of the same bubble, in column widths.
+// Inside a bubble, columns almost touch (gap ≈ 0.1); between two
+// neighbouring bubbles, the gap was 0.9 on page 91 tested (2026-12-20).
+let VGAP = 0.55
+function sameBubble(a: Placed, b: Placed, items: OcrItem[]) {
+  if (items[a.i].walls?.includes(b.i)) return false
+  if (a.orient !== '?' && b.orient !== '?' && a.orient !== b.orient) return false
+  // Two lone characters: assume columns, the most common case in a manga.
+  const vertical = a.orient !== 'h' && b.orient !== 'h'
+  const A = a.g
+  const B = b.g
+  if (vertical) {
+    const wa = Math.min(A.w, A.h)
+    const wb = Math.min(B.w, B.h)
+    if (Math.max(wa, wb) > 1.8 * Math.min(wa, wb)) return false
+    // The same column split in two by detection: pieces one below
+    // the other, almost touching (2026-12-20, 「それでね」 / 「今度一緒に」).
+    const vgap = Math.max(B.y - (A.y + A.h), A.y - (B.y + B.h))
+    if (overlap(A.x, A.x + A.w, B.x, B.x + B.w) >= 0.6 * Math.min(A.w, B.w) && vgap <= 0.6 * Math.max(wa, wb)) return true
+    const gap = Math.max(B.x - (A.x + A.w), A.x - (B.x + B.w))
+    // The columns of a bubble start at almost the same top: the shorter one
+    // is largely beside the other. Two bubbles one above the other only
+    // touch at a corner (2026-12-20, bubbles glued into one).
+    return gap <= VGAP * Math.max(wa, wb) && overlap(A.y, A.y + A.h, B.y, B.y + B.h) >= 0.5 * Math.min(A.h, B.h)
+  }
+  if (Math.max(A.h, B.h) > 1.8 * Math.min(A.h, B.h)) return false
+  const gap = Math.max(B.y - (A.y + A.h), A.y - (B.y + B.h))
+  return gap <= 0.9 * Math.max(A.h, B.h) && overlap(A.x, A.x + A.w, B.x, B.x + B.w) >= 0.3 * Math.min(A.w, B.w)
+}
+
+function sortColumns(members: Placed[]) {
+  members.sort((a, b) => b.g.x + b.g.w / 2 - (a.g.x + a.g.w / 2))
+  const cols: Placed[][] = []
+  for (const p of members) {
+    const c = cols.find((col) => col.some((q) => overlap(p.g.x, p.g.x + p.g.w, q.g.x, q.g.x + q.g.w) >= 0.6 * Math.min(p.g.w, q.g.w)))
+    if (c) c.push(p)
+    else cols.push([p])
+  }
+  members.splice(0, members.length, ...cols.flatMap((c) => c.sort((a, b) => a.g.y - b.g.y)))
+}
+
+function groupBubbles(ps: Placed[], items: OcrItem[]): Bubble[] {
+  const parent = ps.map((_, i) => i)
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])))
+  for (let a = 0; a < ps.length; a++)
+    for (let b = a + 1; b < ps.length; b++) if (sameBubble(ps[a], ps[b], items)) parent[find(a)] = find(b)
+  const groups = new Map<number, Placed[]>()
+  ps.forEach((p, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), p]))
+  return [...groups.values()].map((members) => {
+    const v = members.filter((p) => p.orient === 'v').length
+    const h = members.filter((p) => p.orient === 'h').length
+    const vertical = v > h || (v === h && members.every((p) => p.orient === '?'))
+    // Reading order: columns right to left, rows top to bottom.
+    // Pieces of the same column are read top to bottom.
+    if (vertical) sortColumns(members)
+    else members.sort((a, b) => a.g.y - b.g.y)
+    const x0 = Math.min(...members.map((p) => p.g.x))
+    const y0 = Math.min(...members.map((p) => p.g.y))
+    const x1 = Math.max(...members.map((p) => p.g.x + p.g.w))
+    const y1 = Math.max(...members.map((p) => p.g.y + p.g.h))
+    return { r: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, members, vertical, tight: false, num: 0, size: 0, text: '' }
+  })
+}
+
+// ---------- Text mode: novel, summary, running text (2026-12-20) ----------
+// A running text block: at least 4 parallel columns (or rows), with the
+// same character size, starting from the same edge and following each other at
+// a regular interval. They are read in one go, then split into sentences.
+// "Manga" or "Texte" forced by the panel button, for the current read.
+type TextMode = 'auto' | 'manga' | 'texte'
+let textMode: TextMode = 'auto'
+const lineLen = (p: Placed) => (p.orient === 'v' ? p.r.h : p.r.w)
+const linePitch = (p: Placed) => lineLen(p) / Math.max(1, p.n)
+const lineStart = (p: Placed) => (p.orient === 'v' ? p.r.y : p.r.x)
+const lineAcross = (p: Placed) => (p.orient === 'v' ? p.r.x + p.r.w / 2 : p.r.y + p.r.h / 2)
+const median_ = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1] ?? 0
+
+function proseBlocks(ps: Placed[], items: OcrItem[], force: boolean): Placed[][] {
+  const lines = ps.filter((p) => p.orient !== '?')
+  const link = (a: Placed, b: Placed) => {
+    if (a.orient !== b.orient) return false
+    if (items[a.i].walls?.includes(b.i) || items[b.i].walls?.includes(a.i)) return false
+    const pa = linePitch(a)
+    const pb = linePitch(b)
+    const long = a.n >= 6 && b.n >= 6
+    if (long && Math.max(pa, pb) > 1.5 * Math.min(pa, pb)) return false
+    // A short line (end of paragraph) has a badly measured pitch: take the other's.
+    const k = long ? (pa + pb) / 2 : Math.max(pa, pb)
+    const v = a.orient === 'v'
+    // The same column split in two by detection: pieces end to end.
+    const ov = v ? overlap(a.r.x, a.r.x + a.r.w, b.r.x, b.r.x + b.r.w) / Math.min(a.r.w, b.r.w)
+      : overlap(a.r.y, a.r.y + a.r.h, b.r.y, b.r.y + b.r.h) / Math.min(a.r.h, b.r.h)
+    const gapAlong = Math.max(lineStart(b) - (lineStart(a) + lineLen(a)), lineStart(a) - (lineStart(b) + lineLen(b)))
+    if (ov >= 0.5 && gapAlong >= -0.3 * k && gapAlong <= 1.5 * k) return true
+    // Neighbouring columns: the measured ink sometimes includes printed furigana
+    // (wider column) and the OCR may skip a column: gap of 3 characters at most.
+    const gap = v ? Math.max(b.r.x - (a.r.x + a.r.w), a.r.x - (b.r.x + b.r.w)) : Math.max(b.r.y - (a.r.y + a.r.h), a.r.y - (b.r.y + b.r.h))
+    if (gap > 3 * k) return false
+    return Math.abs(lineStart(a) - lineStart(b)) <= 2.5 * k
+  }
+  const exercise = !force && lines.filter((p) => EXERCISE_MARK.test(items[p.i].text.trim()) || EXERCISE_BOX.test(items[p.i].text)).length >= 3
+  const parent = lines.map((_, i) => i)
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])))
+  for (let a = 0; a < lines.length; a++)
+    for (let b = a + 1; b < lines.length; b++) if (link(lines[a], lines[b])) parent[find(a)] = find(b)
+  const groups = new Map<number, Placed[]>()
+  lines.forEach((p, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), p]))
+  return [...groups.values()].filter((g) => {
+    if (g.length < (force ? 2 : 4)) return false
+    if (force) return true
+    // Exercise page (questions ①②, choices, boxes □): separate blocks, read
+    // like bubbles (asked on 2026-12-20, running text chopped them up).
+    // Counted over the whole page: a question may fall into another block.
+    if (exercise) return false
+    // Long lines: a large manga bubble has columns of a few characters.
+    return g.filter((p) => p.n >= 8).length >= 3 && median_(g.map((p) => p.n)) >= 10
+  })
+}
+
+// Reading order of a block: columns right to left (rows top to
+// bottom), pieces of the same column end to end. Returns the columns.
+function proseColumns(members: Placed[], vertical: boolean): Placed[][] {
+  const sorted = [...members].sort((a, b) => (vertical ? lineAcross(b) - lineAcross(a) : lineAcross(a) - lineAcross(b)))
+  const cols: Placed[][] = []
+  for (const p of sorted) {
+    const c = cols.find((col) =>
+      col.every((q) => {
+        const k = Math.max(linePitch(p), linePitch(q))
+        const ov = vertical ? overlap(p.r.x, p.r.x + p.r.w, q.r.x, q.r.x + q.r.w) / Math.min(p.r.w, q.r.w)
+          : overlap(p.r.y, p.r.y + p.r.h, q.r.y, q.r.y + q.r.h) / Math.min(p.r.h, q.r.h)
+        const along = overlap(lineStart(p), lineStart(p) + lineLen(p), lineStart(q), lineStart(q) + lineLen(q))
+        return ov >= 0.5 && along <= 0.3 * k
+      }),
+    )
+    if (c) c.push(p)
+    else cols.push([p])
+  }
+  for (const c of cols) c.sort((a, b) => lineStart(a) - lineStart(b))
+  return cols
+}
+
+function proseBubble(members: Placed[], vertical: boolean): Bubble {
+  const cols = proseColumns(members, vertical)
+  // End of paragraph: a column that stops clearly before its neighbours
+  // (1.5 characters at least; a justified line ends within 1, and the OCR
+  // sometimes drops the 「——。」 that ends a paragraph).
+  const pitch = median_(members.filter((p) => p.n >= 6).map(linePitch)) || median_(members.map(linePitch))
+  const ends = cols.map((c) => Math.max(...c.map((p) => lineStart(p) + lineLen(p))))
+  const breaks = new Set<Placed>()
+  cols.forEach((c, i) => {
+    const near = ends.slice(Math.max(0, i - 3), i + 4)
+    if (Math.max(...near) - ends[i] >= 1.5 * pitch) breaks.add(c[c.length - 1])
+  })
+  const ordered = cols.flat()
+  const x0 = Math.min(...ordered.map((p) => p.g.x))
+  const y0 = Math.min(...ordered.map((p) => p.g.y))
+  const x1 = Math.max(...ordered.map((p) => p.g.x + p.g.w))
+  const y1 = Math.max(...ordered.map((p) => p.g.y + p.g.h))
+  return { r: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, members: ordered, vertical, tight: false, num: 0, size: 0, text: '', sentences: [], breaks }
+}
+
+// Page lines into bubbles and running text blocks.
+// Open book: the columns of the facing page, on the other side of the
+// binding (a stroke separates them from the text columns), are not read; we
+// only keep the page of the text block (asked on 2026-12-20, in text mode
+// as in manga mode).
+function otherPage(ps: Placed[], items: OcrItem[]): Set<Placed> {
+  const out = new Set<Placed>()
+  const blocks = proseBlocks(ps, items, false).filter((g) => g.filter((p) => p.orient === 'v').length * 2 >= g.length)
+  if (!blocks.length) return out
+  const inBlock = new Set(blocks.flat())
+  for (const g of blocks) {
+    const x0 = Math.min(...g.map((q) => q.r.x))
+    const x1 = Math.max(...g.map((q) => q.r.x + q.r.w))
+    const idx = new Set(g.map((q) => q.i))
+    for (const p of ps) {
+      if (inBlock.has(p) || p.orient !== 'v') continue
+      const cx = p.r.x + p.r.w / 2
+      if (cx >= x0 && cx <= x1) continue
+      if (items[p.i].walls?.some((j) => idx.has(j))) out.add(p)
+    }
+  }
+  // Whatever is even further on the other side belongs to the same facing page.
+  const all = blocks.flat()
+  const left = Math.min(...all.map((q) => q.r.x))
+  const mid = (q: Placed) => q.r.x + q.r.w / 2
+  for (const p of [...out]) {
+    const side = mid(p) < left ? -1 : 1
+    for (const q of ps) if (!inBlock.has(q) && q.orient === 'v' && (mid(q) - mid(p)) * side >= 0) out.add(q)
+  }
+  return out
+}
+
+// Open book, horizontal text (exercise book, 2026-12-20): the facing
+// page only shows as a narrow strip at the edge of the photo, its lines
+// cut by that edge. On each side we look for at least 2 lines cut
+// by the edge, a boundary that no line of the main page crosses
+// just before them, a strip under 35 % of the width, and opposite at
+// least 4 long lines (8 signs): everything in the strip is dropped.
+function otherPageH(ps: Placed[], items: OcrItem[]): Set<Placed> {
+  const out = new Set<Placed>()
+  if (!scene) return out
+  const W = scene.src.w / scene.ratio // width of the image read by the OCR
+  const edge = W * 0.015
+  const lines = ps.filter((p) => p.orient === 'h' && p.n >= 3)
+  if (lines.filter((p) => p.n >= 8).length < 4) return out
+  const box = (p: Placed) => items[p.i].box
+  const char = (p: Placed) => box(p).height
+  for (const side of [1, -1]) {
+    const cut = lines.filter((p) => (side > 0 ? box(p).x + box(p).width >= W - edge : box(p).x <= edge))
+    if (cut.length < 2) continue
+    // Boundary: the start (main page side) of the cut lines. The binding
+    // is not always straight in the photo: line x = a + b·y fitted on
+    // these starts, then pushed so they all stay on the strip side.
+    const pts = cut.map((p) => ({ x: side > 0 ? box(p).x : box(p).x + box(p).width, y: box(p).y + box(p).height / 2 }))
+    const my = pts.reduce((s, q) => s + q.y, 0) / pts.length
+    const mx = pts.reduce((s, q) => s + q.x, 0) / pts.length
+    const vy = pts.reduce((s, q) => s + (q.y - my) ** 2, 0)
+    let slope = vy > 0 ? pts.reduce((s, q) => s + (q.y - my) * (q.x - mx), 0) / vy : 0
+    if (Math.abs(slope) > 0.3) slope = 0
+    const shift = side > 0 ? Math.min(...pts.map((q) => q.x - (mx + slope * (q.y - my)))) : Math.max(...pts.map((q) => q.x - (mx + slope * (q.y - my))))
+    const g = (y: number) => mx + slope * (y - my) + shift
+    const width = Math.max(...pts.map((q) => (side > 0 ? W - g(q.y) : g(q.y))))
+    if (width > W * 0.35) continue
+    const inStrip = (p: Placed) => {
+      const b = box(p)
+      const cx = b.x + b.width / 2
+      const gy = g(b.y + b.height / 2)
+      return side > 0 ? cx > gy : cx < gy
+    }
+    const c = 0.5 * Math.min(...cut.map(char))
+    const crossing = lines.filter((p) => {
+      if (inStrip(p)) return false
+      const gy = g(box(p).y + box(p).height / 2)
+      return side > 0 ? box(p).x + box(p).width > gy + c : box(p).x < gy - c
+    })
+    if (crossing.length) continue
+    const main = lines.filter((p) => !inStrip(p) && p.n >= 8)
+    if (main.length < 4) continue
+    for (const p of ps) if (inStrip(p)) out.add(p)
+  }
+  return out
+}
+
+function layoutBubbles(ps: Placed[], items: OcrItem[]): Bubble[] {
+  const away = otherPage(ps, items)
+  for (const p of otherPageH(ps, items)) away.add(p)
+  if (away.size) ps = ps.filter((p) => !away.has(p))
+  if (textMode === 'manga') return groupBubbles(ps, items)
+  const force = textMode === 'texte'
+  const blocks = proseBlocks(ps, items, force)
+  const inBlock = new Set(blocks.flat())
+  // Piece left outside the text but lying on a text line (a slanted line
+  // read a second time, as a misread piece: 「O多Dナ」): it is a
+  // duplicate, not a bubble. Drop it, like a short unsure bit lying
+  // in the block (2026-12-20, "sentences" 13 and 14 that came from nowhere).
+  const members = blocks.flat()
+  const covered = (p: Placed) =>
+    members.some((q) => {
+      const a = p.r
+      const b = q.r
+      const ix = overlap(a.x, a.x + a.w, b.x, b.x + b.w)
+      const iy = overlap(a.y, a.y + a.h, b.y, b.y + b.h)
+      return (ix * iy) / Math.max(1, a.w * a.h) >= 0.4
+    })
+  const inArea = (p: Placed) =>
+    blocks.some((g) => {
+      const x0 = Math.min(...g.map((q) => q.r.x))
+      const y0 = Math.min(...g.map((q) => q.r.y))
+      const x1 = Math.max(...g.map((q) => q.r.x + q.r.w))
+      const y1 = Math.max(...g.map((q) => q.r.y + q.r.h))
+      const cx = p.r.x + p.r.w / 2
+      const cy = p.r.y + p.r.h / 2
+      return cx > x0 && cx < x1 && cy > y0 && cy < y1
+    })
+  const stray = (p: Placed) => covered(p) || (inArea(p) && p.n <= 8 && items[p.i].confidence < 0.8)
+  const rest = groupBubbles(ps.filter((p) => !inBlock.has(p) && !(blocks.length && stray(p))), items)
+  const prose = blocks.map((g) => proseBubble(g, g.filter((p) => p.orient === 'v').length * 2 >= g.length))
+  // Forced text: each bubble is also read sentence by sentence.
+  if (force) for (const b of rest) Object.assign(b, { sentences: [], breaks: new Set() })
+  return [...rest, ...prose]
+}
+
+// End of sentence: 。！？ (and the closing marks that follow: 」』）…). A paragraph
+// end cuts too. A "sentence" without Japanese (「……」) joins the previous one.
+const SENTENCE_END = /[。！？!?｡．]/
+const DASH_END = /[—―─]/
+// Start of a question (①, 1., (1), 例) and boxes to fill in on an exercise page.
+const EXERCISE_MARK = /^(?:[①-⑳⑴-⒇❶-❿]|[0-9０-９]{1,2}(?![0-9０-９年月日時分秒歳才円%％.,])|[(（][0-9０-９]{1,2}[)）]|例)/
+const EXERCISE_BOX = /[□■◻☐]|[(（]\s*[)）]|・\s*分からない|はい\s*・\s*いいえ|[ぁ-ゖ一-龯][ab][ぁ-ゖ一-龯□]/
+const SENTENCE_TAIL = /[。！？!?｡．」』）)】〕〉》"”’'…‥\s]/
+function splitSentences(sc: Scene, b: Bubble): Bubble[] {
+  const chars: { p: Placed; idx: number; c: string }[] = []
+  const cut = new Set<number>()
+  for (const p of b.members) {
+    ;[...sc.items[p.i].text].forEach((c, idx) => chars.push({ p, idx, c }))
+    if (b.breaks?.has(p)) cut.add(chars.length - 1)
+  }
+  const pieces: (typeof chars)[] = []
+  let from = 0
+  for (let i = 0; i < chars.length; i++) {
+    let end = -1
+    if (SENTENCE_END.test(chars[i].c)) {
+      let j = i + 1
+      while (j < chars.length && SENTENCE_TAIL.test(chars[j].c) && !cut.has(j - 1)) j++
+      end = j - 1
+    } else if (cut.has(i)) end = i
+    // 「…真意は——」 at the end of a line: the OCR often drops the small 。 after
+    // the dash; a line ending in a long dash ends the sentence.
+    else if (DASH_END.test(chars[i].c) && (i + 1 >= chars.length || chars[i + 1].p !== chars[i].p)) end = i
+    if (end < 0) continue
+    pieces.push(chars.slice(from, end + 1))
+    from = end + 1
+    i = end
+  }
+  if (from < chars.length) pieces.push(chars.slice(from))
+  // 「？」」 at the bottom of a column: the OCR often reads the 」 as 「こ」 or 「J」.
+  // Alone at the end of a line right after ？！, it is the closing mark of the previous sentence
+  // (otherwise the next sentence's number lands at the bottom of the column).
+  for (let k = 1; k < pieces.length; k++) {
+    const piece = pieces[k]
+    const prev = pieces[k - 1]
+    const lead = piece.filter((ch) => ch.p === piece[0].p).length
+    if (lead === 1 && piece.length > 1 && /[こJ」]/.test(piece[0].c) && /[？！?!]/.test(prev[prev.length - 1]?.c ?? '') && prev[prev.length - 1].p === piece[0].p)
+      prev.push(piece.shift()!)
+  }
+  const merged: (typeof chars)[] = []
+  // Piece with fewer than 2 Japanese signs (「②」, 「あ。」, cut read):
+  // attached to the previous sentence, otherwise two numbers land at the same place.
+  const jpCount = (piece: typeof chars) => piece.filter((ch) => JAPANESE.test(ch.c)).length
+  for (const piece of pieces) {
+    if (jpCount(piece) < 2 && merged.length) merged[merged.length - 1].push(...piece)
+    else if (merged.length && jpCount(merged[merged.length - 1]) < 2) merged[merged.length - 1].push(...piece)
+    else merged.push([...piece])
+  }
+  return merged.map((piece) => {
+    const range: { p: Placed; from: number; to: number }[] = []
+    for (const ch of piece) {
+      const last = range[range.length - 1]
+      if (last && last.p === ch.p && last.to === ch.idx) last.to++
+      else range.push({ p: ch.p, from: ch.idx, to: ch.idx + 1 })
+    }
+    const spans = range.map(({ p, from, to }) => {
+      const cell = lineLen(p) / Math.max(1, p.n)
+      const v = b.vertical && p.orient !== 'h'
+      return v ? { x: p.r.x, y: p.r.y + from * cell, w: p.r.w, h: (to - from) * cell } : { x: p.r.x + from * cell, y: p.r.y, w: (to - from) * cell, h: p.r.h }
+    })
+    const x0 = Math.min(...spans.map((r) => r.x))
+    const y0 = Math.min(...spans.map((r) => r.y))
+    const x1 = Math.max(...spans.map((r) => r.x + r.w))
+    const y1 = Math.max(...spans.map((r) => r.y + r.h))
+    return {
+      r: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 },
+      members: [...new Set(range.map((q) => q.p))],
+      vertical: b.vertical, tight: true, num: 0, size: 0,
+      text: piece.map((ch) => ch.c).join('').trim(),
+      range, spans,
+      edge: Math.min(...b.members.map((q) => q.r.x)),
+    }
+  })
+}
+
+// Sentence of a block closest to a tapped point.
+function sentenceNear(b: Bubble, x: number, y: number): Bubble | null {
+  let best: Bubble | null = null
+  let bestD = Infinity
+  for (const s of b.sentences ?? [])
+    for (const r of s.spans ?? []) {
+      const d = Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h))
+      if (d < bestD) {
+        bestD = d
+        best = s
+      }
+    }
+  return best
+}
+
+// Kanji groups of a zone that get furigana (except known kanji).
+const isKnown = (text: string) => known.size > 0 && [...text].every((c) => !hasKanji(c) || known.has(c))
+function rubySegs(sc: Scene, p: Placed): Seg[] {
+  const segs: Seg[] = []
+  for (const tk of sc.tokens[p.i] ?? []) {
+    if (!hasKanji(tk.surface)) continue
+    for (const seg of splitFurigana(tk.surface, tk.reading)) {
+      if (!seg.ruby || isKnown(seg.text)) continue
+      segs.push({ from: tk.start + seg.start, len: [...seg.text].length, ruby: seg.ruby })
+    }
+  }
+  return segs
+}
+
+// Size and place of each bubble's furigana, same size across the whole
+// bubble. A bubble where they do not fit, even small, is "tight".
+function planBubbles(sc: Scene) {
+  glyphs.clear()
+  for (const b of bubbles) {
+    // Columns of a vertical bubble: the same sentence continuing. Rows of a
+    // horizontal block: line breaks are kept (lists, addresses…).
+    b.text = b.members.map((p) => sc.items[p.i].text).join(b.vertical || b.sentences ? '' : '\n')
+    if (b.sentences) b.sentences = splitSentences(sc, b)
+    const parts = b.members.map((p) => {
+      const vertical = b.vertical && p.orient !== 'h'
+      const segs = rubySegs(sc, p)
+      const max = maxRubySize(p.r, p.n, vertical, freeSpace(p, placed, vertical))
+      return { p, vertical, segs, size: fitRuby(p.r, p.n, vertical, segs, max) }
+    })
+    // A single character (onomatopoeia, 「何」) does not deserve a panel entry.
+    const chars = [...b.text].filter((c) => JAPANESE.test(c)).length
+    b.tight = chars >= 2 && parts.some((q) => q.size === null)
+    if (b.tight) continue
+    b.size = Math.min(...parts.filter((q) => q.segs.length).map((q) => q.size ?? MIN_RUBY), 99)
+    for (const q of parts) {
+      if (!q.segs.length) continue
+      const g =
+        layoutRuby(q.p.r, q.p.n, q.vertical, q.segs, b.size) ??
+        (q.size ? layoutRuby(q.p.r, q.p.n, q.vertical, q.segs, q.size) : null) ??
+        layoutRuby(q.p.r, q.p.n, q.vertical, q.segs, b.size, false)
+      if (g) glyphs.set(q.p, g)
+    }
+  }
+  // Numbers of the tight bubbles, in reading order: manga (vertical) right
+  // to left, horizontal text left to right, always top to bottom.
+  // A running text block counts as one bubble, replaced by its sentences.
+  const listed = bubbles.filter((b) => b.tight || b.sentences)
+  const rtl = listed.filter((b) => b.vertical).length * 2 >= listed.length
+  tightBubbles = readingOrder(listed, rtl).flatMap((b) => b.sentences ?? [b])
+  tightBubbles.forEach((b, i) => (b.num = i + 1))
+}
+
+// Reading order of tight bubbles. Horizontal text: successive cuts
+// ("XY-cut"): first cut at a vertical gutter that crosses the whole
+// piece (left column, then right), otherwise at the largest space
+// between two paragraphs (top then bottom), and repeat in each piece. Two text columns are thus read one after
+// the other, and not line by line jumping from one to the other.
+function readingOrder(bs: Bubble[], rtl: boolean): Bubble[] {
+  if (bs.length < 2) return bs
+  // Thickness of a line (or width of a column): gutter threshold.
+  const line = Math.min(...bs.map((b) => (b.vertical ? b.r.w : b.r.h) / Math.max(1, b.members.length)))
+  // Largest vertical gutter crossing the whole group.
+  const gutter = (group: Bubble[]) => {
+    const sorted = [...group].sort((a, b) => a.r.x - b.r.x)
+    let best = { gap: 0, at: -1 }
+    let end = sorted[0].r.x + sorted[0].r.w
+    for (let i = 1; i < sorted.length; i++) {
+      const gap = sorted[i].r.x - end
+      if (gap > best.gap) best = { gap, at: i }
+      end = Math.max(end, sorted[i].r.x + sorted[i].r.w)
+    }
+    return best.gap >= line ? { at: best.at, sorted } : null
+  }
+  // Manga: rows of panels top to bottom, then right to left; in a
+  // row without a clear cut, the rightmost bubble first (2026-12-20).
+  if (rtl) {
+    const byY = [...bs].sort((a, b) => a.r.y - b.r.y)
+    const rows: Bubble[][] = [[byY[0]]]
+    let bottom = byY[0].r.y + byY[0].r.h
+    for (const b of byY.slice(1)) {
+      if (b.r.y > bottom) rows.push([b])
+      else rows[rows.length - 1].push(b)
+      bottom = Math.max(bottom, b.r.y + b.r.h)
+    }
+    if (rows.length > 1) return rows.flatMap((row) => readingOrder(row, rtl))
+    const g = gutter(bs)
+    if (g) return [...readingOrder(g.sorted.slice(g.at), rtl), ...readingOrder(g.sorted.slice(0, g.at), rtl)]
+    return [...bs].sort((a, b) => b.r.x + b.r.w - (a.r.x + a.r.w))
+  }
+  const g = gutter(bs)
+  if (g) {
+    const left = readingOrder(g.sorted.slice(0, g.at), rtl)
+    const right = readingOrder(g.sorted.slice(g.at), rtl)
+    return rtl ? [...right, ...left] : [...left, ...right]
+  }
+  // Horizontal bands separated by an empty space across the whole width…
+  const byY = [...bs].sort((a, b) => a.r.y - b.r.y)
+  const strips: Bubble[][] = [[byY[0]]]
+  let end = byY[0].r.y + byY[0].r.h
+  for (const b of byY.slice(1)) {
+    if (b.r.y > end) strips.push([b])
+    else strips[strips.length - 1].push(b)
+    end = Math.max(end, b.r.y + b.r.h)
+  }
+  if (strips.length === 1) return byY.sort((a, b) => a.r.y - b.r.y || (rtl ? b.r.x - a.r.x : a.r.x - b.r.x))
+  // … grouped when they follow each other in the same columns: two columns
+  // whose paragraphs fall at the same height stay two columns.
+  const groups: Bubble[][] = []
+  for (const strip of strips) {
+    const last = groups[groups.length - 1]
+    if (last && gutter([...last, ...strip])) last.push(...strip)
+    else groups.push([...strip])
+  }
+  return groups.flatMap((grp) => readingOrder(grp, rtl))
+}
+
+// Free space to the right of a column (or above a row) before the neighbouring zone.
+function freeSpace(p: Placed, ps: Placed[], vertical: boolean) {
+  let gap = Infinity
+  for (const q of ps) {
+    if (q === p) continue
+    if (vertical) {
+      if (q.r.x + q.r.w / 2 <= p.r.x + p.r.w) continue
+      if (overlap(p.r.y, p.r.y + p.r.h, q.r.y, q.r.y + q.r.h) <= 0) continue
+      gap = Math.min(gap, q.r.x - (p.r.x + p.r.w))
+    } else {
+      if (q.r.y + q.r.h / 2 >= p.r.y) continue
+      if (overlap(p.r.x, p.r.x + p.r.w, q.r.x, q.r.x + q.r.w) <= 0) continue
+      gap = Math.min(gap, p.r.y - (q.r.y + q.r.h))
+    }
+  }
+  return gap
+}
+
+// A new read gives almost the same boxes, within a few points:
+// without correction, furigana jump at each read. For each zone already
+// shown at the same place with the same text, keep the old position and
+// only move it 40 % towards the new measurement.
+const similarText = (a: string, b: string) => {
+  const x = [...a]
+  const y = [...b]
+  if (x.length !== y.length) return false
+  return x.filter((c, i) => c === y[i]).length * 2 >= x.length
+}
+
+function stabilize(ps: Placed[], sc: Scene, prev: { text: string; r: Rect }[]) {
+  for (const p of ps) {
+    const text = sc.items[p.i].text
+    const shown = toScreen(p.r)
+    const cx = shown.x + shown.w / 2
+    const cy = shown.y + shown.h / 2
+    const tol = Math.max(10, 0.8 * Math.min(p.r.w, p.r.h))
+    let best: Rect | null = null
+    let bestD = Infinity
+    for (const q of prev) {
+      if (!similarText(text, q.text)) continue
+      const d = Math.hypot(q.r.x + q.r.w / 2 - cx, q.r.y + q.r.h / 2 - cy)
+      if (d < tol && d < bestD) {
+        best = q.r
+        bestD = d
+      }
+    }
+    if (!best) continue
+    const k = 0.4 // share of the new measurement
+    const old = fromScreen(best)
+    p.r = {
+      x: old.x + (p.r.x - old.x) * k,
+      y: old.y + (p.r.y - old.y) * k,
+      w: old.w + (p.r.w - old.w) * k,
+      h: old.h + (p.r.h - old.h) * k,
+    }
+  }
+}
+
+function bubbleAt(x: number, y: number) {
+  const pad = 14
+  const hits = bubbles.filter(
+    (b) => x >= b.r.x - pad && x <= b.r.x + b.r.w + pad && y >= b.r.y - pad && y <= b.r.y + b.r.h + pad,
+  )
+  return hits.sort((a, b) => a.r.w * a.r.h - b.r.w * b.r.h)[0] ?? null
+}
+
+function draw() {
+  const ctx = sizeCanvas(overlay)
+  const W = overlay.clientWidth
+  const H = overlay.clientHeight
+  ctx.clearRect(0, 0, W, H)
+  if (!scene) {
+    bubbles = []
+    placed = []
+    if (tightBubbles.length) {
+      tightBubbles = []
+      afterLayout()
+    }
+    return
+  }
+  const sc = scene
+  // The layout only changes with a new read; afterwards it is shifted.
+  if (!layoutKey || layoutKey.scene !== sc || layoutKey.w !== W || layoutKey.h !== H || layoutKey.z !== still_) {
+    // A lone character read without confidence is almost always a pattern in
+    // the image (cake, icon) taken for a kanji: ignore it.
+    placed = keepText(placeItems(sc), sc)
+    if (sc.prev) {
+      stabilize(placed, sc, sc.prev)
+      sc.prev = undefined
+    }
+    bubbles = layoutBubbles(placed, sc.items)
+    planBubbles(sc)
+    layoutKey = { scene: sc, w: W, h: H, z: still_ }
+    afterLayout()
+  }
+  // Motion too large to track: show nothing until the next read.
+  if (trackingLost) return
+  const c = viewCenter()
+  ctx.translate(c.x + view.x, c.y + view.y)
+  ctx.scale(view.s, view.s)
+  ctx.translate(-c.x, -c.y)
+
+  const focus = sheet.hidden ? null : focusedBubble()
+  for (const b of bubbles) {
+    if (settings.boxes) {
+      ctx.strokeStyle = 'rgba(232, 84, 58, 0.8)'
+      ctx.lineWidth = 1
+      for (const p of b.members) ctx.strokeRect(p.r.x, p.r.y, p.r.w, p.r.h)
+    }
+    if (!b.sentences && (b.tight || b === focus)) drawMark(ctx, b, b === focus)
+    if (b.tight) continue
+    ctx.font = `600 ${b.size}px "Hiragino Sans", system-ui, sans-serif`
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = Math.max(2, b.size * 0.24)
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'
+    ctx.fillStyle = '#fff6c8'
+    for (const p of b.members) {
+      const vertical = b.vertical && p.orient !== 'h'
+      ctx.textAlign = vertical ? 'left' : 'center'
+      ctx.textBaseline = vertical ? 'top' : 'bottom'
+      for (const g of glyphs.get(p) ?? []) {
+        if (p.bend) {
+          // Slanted line: each furigana follows the line at its place.
+          const q = bendPoint(p.bend, g.x, g.y)
+          ctx.save()
+          ctx.translate(q.x, q.y)
+          ctx.rotate(q.rot)
+          ctx.strokeText(g.c, 0, 0)
+          ctx.fillText(g.c, 0, 0)
+          ctx.restore()
+          continue
+        }
+        ctx.strokeText(g.c, g.x, g.y)
+        ctx.fillText(g.c, g.x, g.y)
+      }
+    }
+  }
+  const taken: { x: number; y: number }[] = []
+  for (const s of tightBubbles) if (s.spans) drawSentence(ctx, s, s === focus && !peeking(), taken)
+  updateShift()
+}
+
+// Tight bubble: underlined in vermilion with its number (the panel's).
+// The bubble being read in the panel is outlined with a solid stroke.
+// Bubble of slanted lines (src/bend.ts): its outline follows the lines on
+// the image, and the corner where its number goes (top right).
+function bentOutline(b: Bubble, pad: number) {
+  if (!b.members.some((p) => p.bend)) return null
+  const v = b.vertical
+  // a: along the lines (x of a row, y of a column); c: across.
+  const map = (p: Placed, a: number, c: number) => {
+    const x = v ? c : a
+    const y = v ? a : c
+    return p.bend ? bendPoint(p.bend, x, y) : { x, y }
+  }
+  const a0 = (v ? b.r.y : b.r.x) - pad
+  const a1 = (v ? b.r.y + b.r.h : b.r.x + b.r.w) + pad
+  const lo = (p: Placed) => (v ? p.g.x : p.g.y) - pad
+  const hi = (p: Placed) => (v ? p.g.x + p.g.w : p.g.y + p.g.h) + pad
+  const ms = [...b.members].sort((p, q) => lo(p) - lo(q))
+  const first = ms[0]
+  const last = ms[ms.length - 1]
+  const N = 8
+  const outline: { x: number; y: number }[] = []
+  for (let k = 0; k <= N; k++) outline.push(map(first, a0 + ((a1 - a0) * k) / N, lo(first)))
+  for (const p of ms) outline.push(map(p, a1, lo(p)), map(p, a1, hi(p)))
+  for (let k = N; k >= 0; k--) outline.push(map(last, a0 + ((a1 - a0) * k) / N, hi(last)))
+  for (const p of [...ms].reverse()) outline.push(map(p, a0, hi(p)), map(p, a0, lo(p)))
+  return { outline, corner: v ? map(last, a0, hi(last)) : map(first, a1, lo(first)) }
+}
+
+function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean) {
+  const pad = 5
+  // Bubble off screen (zoomed image): neither frame nor number.
+  const m = ctx.getTransform()
+  const d = devicePixelRatio || 1
+  const p0 = m.transformPoint({ x: b.r.x, y: b.r.y })
+  const p1 = m.transformPoint({ x: b.r.x + b.r.w, y: b.r.y + b.r.h })
+  if (p1.x / d < 0 || p1.y / d < 0 || p0.x / d > overlay.clientWidth || p0.y / d > overlay.clientHeight) return
+  ctx.save()
+  ctx.strokeStyle = '#e8543a'
+  ctx.lineWidth = focused ? 2.5 : 1.5
+  ctx.setLineDash(focused ? [] : [5, 4])
+  const bent = bentOutline(b, pad)
+  ctx.beginPath()
+  if (bent) {
+    bent.outline.forEach((q, k) => (k ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)))
+    ctx.closePath()
+  } else ctx.roundRect(b.r.x - pad, b.r.y - pad, b.r.w + 2 * pad, b.r.h + 2 * pad, 8)
+  ctx.stroke()
+  if (b.num) {
+    const rad = 9
+    // Number always on screen: a bubble cut by the top or the edge
+    // kept its number out of view (the missing "10", 2026-12-20).
+    const dpr = devicePixelRatio || 1
+    const at = ctx.getTransform().transformPoint(bent?.corner ?? { x: b.r.x + b.r.w + pad, y: b.r.y - pad })
+    const top = Math.max(rad + 2, parseFloat(getComputedStyle(statusEl).top) + 22)
+    const cx = Math.min(overlay.clientWidth - rad - 2, Math.max(rad + 2, at.x / dpr))
+    const cy = Math.min(overlay.clientHeight - rad - 2, Math.max(top, at.y / dpr))
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.setLineDash([])
+    ctx.fillStyle = '#e8543a'
+    ctx.beginPath()
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#fff'
+    ctx.font = '700 12px system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(String(b.num), cx, cy + 0.5)
+  }
+  ctx.restore()
+}
+
+// Sentence of a text block: its number outside the text, against the corner of its
+// first character (in the line spacing above a row, in the space to
+// the right of a column); placed on the previous 。, it often hid a
+// character (a character's position is only estimated). When it is read
+// in the panel, its pieces are highlighted column by column.
+// taken: numbers already placed; a number that would touch another one is
+// shifted aside (textbook page where two sentences start at the same place).
+function drawSentence(ctx: CanvasRenderingContext2D, s: Bubble, focused: boolean, taken: { x: number; y: number }[]) {
+  const spans = s.spans!
+  if (focused) {
+    ctx.save()
+    ctx.fillStyle = 'rgba(232, 84, 58, 0.3)'
+    for (const r of spans) {
+      ctx.beginPath()
+      ctx.roundRect(r.x - 2, r.y - 1, r.w + 4, r.h + 2, 3)
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+  const first = spans[0]
+  const dpr = devicePixelRatio || 1
+  const rad = 6.5
+  // The number goes just before the sentence, in reading direction: above
+  // the first character of a column, left of the first of a row. That way it
+  // only covers the blank at the top of the column or the 「。」 of the previous sentence.
+  // Column: above the first character, in the blank before it. Row
+  // (user's choice, 2026-12-20): in the left margin, at the height
+  // of the line where the sentence starts, with a small tick at the exact start of the
+  // sentence if it starts mid-line; without a margin, in the line spacing
+  // above the first character.
+  const m = ctx.getTransform()
+  const at = m.transformPoint(s.vertical ? { x: first.x + first.w / 2, y: first.y } : { x: first.x + Math.min(first.w, first.h) / 2, y: first.y })
+  let x0 = at.x / dpr
+  let y0 = at.y / dpr - (rad + 1)
+  let tick: { x: number; y: number; h: number } | null = null
+  let inMargin = false
+  if (!s.vertical && s.edge !== undefined) {
+    const left = m.transformPoint({ x: s.edge, y: first.y + first.h / 2 })
+    const lx = left.x / dpr - rad - 3
+    if (lx - rad >= 0) {
+      inMargin = true
+      x0 = lx
+      y0 = left.y / dpr
+      const startX = m.transformPoint({ x: first.x, y: first.y })
+      const bottom = m.transformPoint({ x: first.x, y: first.y + first.h })
+      if (startX.x / dpr - left.x / dpr > 4) tick = { x: startX.x / dpr - 1.5, y: startX.y / dpr, h: (bottom.y - startX.y) / dpr }
+    }
+  }
+  const D = 2 * rad + 1
+  const free = (x: number, y: number) => taken.every((t) => Math.hypot(t.x - x, t.y - y) >= D)
+  const tries = s.vertical
+    ? [[0, 0], [0, -D], [D * 0.75, -D / 2], [-D * 0.75, -D / 2], [0, -2 * D]]
+    : inMargin
+      ? [[0, 0], [-D, 0], [-2 * D, 0], [-3 * D, 0]]
+      : [[0, 0], [-D, 0], [D, 0], [0, -D / 2], [-2 * D, 0]]
+  const spot = tries.map(([dx, dy]) => ({ x: x0 + dx, y: y0 + dy })).find((p) => free(p.x, p.y)) ?? { x: x0, y: y0 }
+  taken.push(spot)
+  // Sentence starting at the image edge: the number stays fully on screen.
+  if (spot.x < -2 * rad || spot.y < -2 * rad || spot.x > overlay.clientWidth + 2 * rad || spot.y > overlay.clientHeight + 2 * rad) return
+  const cx = Math.min(overlay.clientWidth - rad - 1, Math.max(rad + 1, spot.x))
+  const cy = Math.min(overlay.clientHeight - rad - 1, Math.max(rad + 1, spot.y))
+  ctx.save()
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.fillStyle = focused ? '#e8543a' : 'rgba(232, 84, 58, 0.78)'
+  if (tick) ctx.fillRect(tick.x - 1, tick.y, 2, tick.h)
+  ctx.beginPath()
+  ctx.arc(cx, cy, rad, 0, Math.PI * 2)
+  ctx.fill()
+  if (focused) {
+    ctx.strokeStyle = '#fff'
+    ctx.lineWidth = 1.5
+    ctx.stroke()
+  }
+  ctx.fillStyle = '#fff'
+  ctx.font = `700 ${s.num > 9 ? 8 : 9}px system-ui, sans-serif`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(String(s.num), cx, cy + 0.5)
+  ctx.restore()
+}
+
+const sheetNote = $('sheet-note')
+function note2(text: string) {
+  sheetNote.hidden = !text
+  sheetNote.textContent = text
+}
+
+
+// ---------- Bottom panel: bubble text, set horizontally ----------
+// Two ways to open it:
+// - by itself ("auto") when bubbles are too tight for their
+//   furigana: it lists those bubbles, numbered as on the page;
+// - by tapping a bubble ("tap"): it shows that bubble.
+// It is closed by swiping it down (or with Fermer). Closed by
+// hand, it only reopens by itself for new tight bubbles.
+type SheetMode = 'auto' | 'tap'
+let sheetMode: SheetMode | null = null
+let sheetSeq = 0
+let sheetKey = '' // texts shown, so the panel is not rebuilt for nothing
+let focusText: string | null = null // highlighted bubble (text)
+// During the live scan, the auto panel stays collapsed (one line) to
+// let the camera show; tapping it expands it.
+let sheetExpanded = false
+const peeking = () => sheetMode === 'auto' && mode === 'live' && !sheetExpanded
+const dismissed = new Set<string>()
+const sheetTitle = $('sheet-title')
+
+function focusedBubble(): Bubble | null {
+  if (sheetMode === 'tap') return selectedPoint ? bubbleAt(selectedPoint.x, selectedPoint.y) : null
+  return tightBubbles.find((b) => b.text === focusText) ?? tightBubbles[0] ?? null
+}
+
+// After each new layout: open, update or close the auto panel.
+// (Called during draw(): wait for the current drawing to finish.)
+function afterLayout() {
+  queueMicrotask(updateAutoSheet)
+}
+function updateAutoSheet() {
+  if (sheetMode === 'tap') return
+  // A reread may change a character: texts are compared roughly.
+  const seen = (t: string) => dismissed.has(t) || [...dismissed].some((d) => similarText(d, t))
+  const fresh = tightBubbles.some((b) => !seen(b.text))
+  if (sheetMode === 'auto') {
+    if (!tightBubbles.length) closeSheet(false)
+    else refreshSheet()
+  } else if (fresh) {
+    sheetMode = 'auto'
+    focusText = null
+    refreshSheet()
+  }
+}
+
+function refreshSheet() {
+  if (!sheetMode) return
+  const list = sheetMode === 'auto' ? tightBubbles : [focusedBubble()].filter((b): b is Bubble => !!b)
+  if (!list.length) return closeSheet(false)
+  const key = list.map((b) => `${b.num}:${b.text}`).join('|') + `#${settings.known}`
+  sheet.hidden = false
+  sheet.classList.toggle('peek', peeking())
+  sheetTitle.textContent = sheetMode !== 'auto' ? 'Texte de la bulle' : sheetLabel(list)
+  updateModeButton()
+  if (key === sheetKey) return
+  sheetKey = key
+  void fillSheet(list)
+}
+
+// Panel title: sentences of a running text, tight bubbles, or both.
+function sheetLabel(list: Bubble[]) {
+  const nS = list.filter((b) => b.spans).length
+  const nB = list.length - nS
+  const phrases = `${nS} ${nS > 1 ? 'phrases' : 'phrase'}`
+  const bulles = `${nB} ${nB > 1 ? 'bulles serrées' : 'bulle serrée'}`
+  if (peeking()) return `${nS && nB ? `${phrases}, ${bulles}` : nS ? phrases : bulles} : toucher pour lire`
+  if (nS && nB) return 'Texte et bulles serrées'
+  if (nS) return 'Texte'
+  return nB > 1 ? 'Bulles serrées' : 'Bulle serrée'
+}
+
+// "Manga / Texte" button: forces reading as bubbles or as running text
+// when detection gets it wrong, for the current image.
+const modeBtn = $<HTMLButtonElement>('sheet-mode')
+const textShown = () => bubbles.some((b) => b.sentences)
+function updateModeButton() {
+  const t = textShown()
+  modeBtn.querySelector('[data-m="manga"]')!.classList.toggle('on', !t)
+  modeBtn.querySelector('[data-m="texte"]')!.classList.toggle('on', t)
+  modeBtn.setAttribute('aria-label', t ? 'Lire comme un manga (bulles)' : 'Lire comme un texte suivi (phrases)')
+}
+modeBtn.addEventListener('click', (e) => {
+  e.stopPropagation()
+  if (!scene) return
+  textMode = textShown() ? 'manga' : 'texte'
+  layoutKey = null
+  focusText = null
+  dismissed.clear()
+  sheetMode = 'auto'
+  sheetExpanded = true
+  sheetKey = ''
+  draw()
+  // Nothing left to list (everything fits on the page): the panel closes.
+  if (tightBubbles.length) refreshSheet()
+  else closeSheet(false)
+})
+
+async function fillSheet(list: Bubble[]) {
+  const mine = ++sheetSeq
+  const texts = list.map((b) => b.text)
+  // Raw text right away, furigana as soon as segmentation is ready, then the
+  // kanji words of each bubble with their meaning (JMdict, in English).
+  const render = (tokens?: Token[][], words?: Word[][]) => {
+    sheetText.textContent = ''
+    list.forEach((b, i) => {
+      const entry = document.createElement('div')
+      entry.className = 'entry'
+      const line = document.createElement('p')
+      line.className = 'line'
+      if (b.num && sheetMode === 'auto') {
+        const badge = document.createElement('span')
+        badge.className = 'num'
+        badge.textContent = String(b.num)
+        line.append(badge)
+        entry.addEventListener('click', () => {
+          focusText = b.text
+          draw()
+          markFocus()
+        })
+      }
+      if (!tokens) line.append(texts[i])
+      else appendRuby(line, tokens[i] ?? [])
+      entry.append(line)
+      const ws = words?.[i] ?? []
+      if (ws.length) entry.append(wordList(ws))
+      sheetText.append(entry)
+    })
+    markFocus(!!words)
+  }
+  render()
+  // The whole text of each bubble is segmented again: a word may be split across two columns.
+  let tokens: Token[][]
+  try {
+    tokens = (await runLang(texts)).tokens
+  } catch {
+    return // dictionary unavailable: the raw text stays shown
+  }
+  if (mine !== sheetSeq) return
+  render(tokens)
+  try {
+    const words = await Promise.all(tokens.map((t) => wordsWithRuby(t)))
+    if (mine === sheetSeq) render(tokens, words)
+    note2('')
+  } catch (e) {
+    if (mine === sheetSeq) note2(`Sens des mots indisponibles (${e instanceof Error ? e.message : e}).`)
+  }
+}
+
+// Words that got furigana (at least one kanji not known yet), once each.
+async function wordsWithRuby(tokens: Token[]): Promise<Word[]> {
+  const seen = new Set<string>()
+  return (await lookupWords(tokens)).filter((w) => {
+    if (isKnown(w.surface) || seen.has(w.lemma)) return false
+    seen.add(w.lemma)
+    return true
+  })
+}
+
+// List "word · reading · short meaning" under a bubble's text.
+function wordList(ws: Word[]) {
+  const ul = document.createElement('ul')
+  ul.className = 'words'
+  for (const w of ws) {
+    const li = document.createElement('li')
+    // 食べる (たべる) : to eat
+    const head = document.createElement('span')
+    head.className = 'w'
+    head.lang = 'ja'
+    head.textContent = w.lemma
+    const rd = document.createElement('span')
+    rd.className = 'rd'
+    rd.lang = 'ja'
+    rd.textContent = ` (${w.reading})`
+    const sense = document.createElement('span')
+    sense.className = 'sense'
+    sense.lang = 'en'
+    sense.textContent = w.senses[0] ?? ''
+    li.append(head, rd, ' : ', sense)
+    ul.append(li)
+  }
+  return ul
+}
+
+function appendRuby(el: HTMLElement, tokens: Token[]) {
+  for (const tk of tokens) {
+    if (!hasKanji(tk.surface)) {
+      el.append(tk.surface)
+      continue
+    }
+    for (const seg of splitFurigana(tk.surface, tk.reading)) {
+      if (!seg.ruby || isKnown(seg.text)) {
+        el.append(seg.text)
+        continue
+      }
+      const ruby = document.createElement('ruby')
+      const rt = document.createElement('rt')
+      ruby.append(seg.text)
+      rt.textContent = seg.ruby
+      ruby.append(rt)
+      el.append(ruby)
+    }
+  }
+}
+
+let scrollToFocus = false
+// final: the panel will not be rebuilt any more (words loaded); before that, the height
+// of the entries still changes and it will need scrolling again.
+function markFocus(final = true) {
+  if (sheetMode !== 'auto') return
+  const f = focusedBubble()
+  sheetText.querySelectorAll<HTMLElement>('.entry').forEach((e, i) => {
+    const on = tightBubbles[i] === f
+    e.classList.toggle('focus', on)
+    if (on && scrollToFocus) {
+      if (final) scrollToFocus = false
+      e.scrollIntoView({ block: 'nearest' })
+    }
+  })
+}
+
+function openSheet(b: Bubble, x: number, y: number) {
+  if (!scene) return
+  // Text block: read the tapped sentence.
+  if (b.sentences) b = sentenceNear(b, x, y) ?? b
+  // List already shown: only highlight the entry (without rebuilding it).
+  const same = b.tight && sheetMode === 'auto' && !sheet.hidden && !peeking()
+  // Tight bubble already listed: highlight it in the list.
+  if (b.tight) {
+    sheetMode = 'auto'
+    focusText = b.text
+    scrollToFocus = true
+    dismissed.delete(b.text)
+  } else {
+    sheetMode = 'tap'
+    selectedPoint = { x, y }
+  }
+  sheetExpanded = true
+  if (!same) sheetKey = ''
+  refreshSheet()
+  draw()
+  if (same) markFocus()
+}
+
+// Tapping the collapsed panel expands it.
+sheet.addEventListener('click', (e) => {
+  if (!peeking() || (e.target as HTMLElement).closest('#sheet-close, #sheet-mode')) return
+  sheetExpanded = true
+  refreshSheet()
+  draw()
+})
+
+function closeSheet(byUser = true) {
+  if (byUser && sheetMode === 'auto') for (const b of tightBubbles) dismissed.add(b.text)
+  sheetSeq++
+  sheetMode = null
+  sheetKey = ''
+  sheetExpanded = false
+  sheet.classList.remove('peek')
+  sheet.hidden = true
+  sheet.style.transform = ''
+  selectedPoint = null
+  draw()
+}
+
+// The bubble being read must stay visible above the panel: if it is underneath,
+// the image scrolls up (video, frozen image and furigana together).
+let shift = 0
+function updateShift() {
+  let want = 0
+  const b = sheet.hidden || peeking() ? null : focusedBubble()
+  if (b && !trackingLost) {
+    const r = toScreen(b.r)
+    const sheetTop = overlay.clientHeight - sheet.offsetHeight
+    const top = 56 // keep the top of the bubble below the status bar
+    want = Math.max(0, Math.min(r.y + r.h + 16 - sheetTop, r.y - top))
+  }
+  // Live, the bubble moves a little every frame: only move beyond 24 points.
+  if (Math.abs(want - shift) < 24 && want !== 0) return
+  if (want === shift) return
+  shift = want
+  for (const el of [video, still, overlay]) el.style.transform = shift ? `translateY(${-shift}px)` : ''
+}
+
+// Swiping the panel down closes it: from its top (handle, title),
+// or from the text when it is already scrolled to the top.
+let dragY: number | null = null
+let dragDy = 0
+sheet.addEventListener('touchstart', (e) => {
+  const onText = sheetText.contains(e.target as Node)
+  dragY = !onText || sheetText.scrollTop <= 0 ? e.touches[0].clientY : null
+  dragDy = 0
+}, { passive: true })
+sheet.addEventListener('touchmove', (e) => {
+  if (dragY === null) return
+  dragDy = e.touches[0].clientY - dragY
+  if (dragDy <= 0) {
+    sheet.style.transform = ''
+    return
+  }
+  e.preventDefault()
+  sheet.style.transform = `translateY(${dragDy}px)`
+}, { passive: false })
+sheet.addEventListener('touchend', () => {
+  if (dragY === null) return
+  dragY = null
+  if (dragDy > 70) closeSheet()
+  else sheet.style.transform = ''
+})
+
+// ---------- Motion tracking ----------
+// At each camera frame, measure how much the text moved since
+// the image read, and shift the furigana by as much.
+let lastMotionAt = performance.now()
+let lastTarget: View | null = null
+// Previous frame: when the text is lost from view, compare it with the
+// current frame to know whether the camera stopped (and start a read).
+let prevFrame: Pyramid | null = null
+
+function trackStep(fresh = false) {
+  const sc = scene
+  if (!sc?.ref || video.readyState < 2) return
+  if (fresh || !anchor) anchor = { pyr: sc.ref, base: { s: 1, dx: 0, dy: 0 }, last: { s: 1, dx: 0, dy: 0 } }
+  const cur = pyramid(grabThumb(video, sc.src.w, sc.src.h))
+  const before = prevFrame
+  prevFrame = cur
+  const d = estimateMotion(anchor.pyr, cur, anchor.last)
+  if (d.lost) {
+    trackingLost = true
+    // Lost from view: count motion only if the image still moves
+    // from frame to frame. Otherwise the camera is stable and a read starts again.
+    const step = before ? estimateMotion(before, cur) : null
+    if (!step || step.lost || Math.hypot(step.dx, step.dy) > 0.5 || Math.abs(step.s - 1) > 0.005) lastMotionAt = performance.now()
+    return
+  }
+  trackingLost = false
+  // Total motion since the image read = motion of the reference, then since the reference.
+  const b = anchor.base
+  const total = { s: d.s * b.s, dx: d.s * b.dx + d.dx, dy: d.s * b.dy + d.dy }
+  // Far from the reference (shift or zoom): the current frame becomes the
+  // new reference, to follow large motions without losing the text.
+  if (Math.hypot(d.dx, d.dy) > 16 || Math.abs(d.s - 1) > 0.08) anchor = { pyr: cur, base: total, last: { s: 1, dx: 0, dy: 0 } }
+  else anchor.last = { s: d.s, dx: d.dx, dy: d.dy }
+  const m = mapper(sc.src)
+  const k = (sc.src.w / THUMB_W) * m.scale // thumbnail pixels to screen points
+  const next: View = { s: total.s, x: total.dx * k, y: total.dy * k }
+  // Distance in screen points between two views (zoom counts at the screen edge).
+  const gap = (a: View, z: View) => Math.hypot(a.x - z.x, a.y - z.y) + Math.abs(a.s - z.s) * 200
+  // More than 1.5 points from one frame to the next: the camera moves (very
+  // small zoom changes are ignored, they are measurement noise).
+  const moved = (a: View, z: View) => Math.hypot(a.x - z.x, a.y - z.y) + Math.max(0, Math.abs(a.s - z.s) - 0.003) * 200
+  if (!fresh && lastTarget && moved(next, lastTarget) > 1.5) lastMotionAt = performance.now()
+  lastTarget = next
+  // Adaptive smoothing: small gaps (measurement noise, shaking hand)
+  // are strongly damped; real motions are followed right away.
+  const dist = gap(next, view)
+  const a = fresh ? 1 : dist < 3 ? 0.2 : dist < 10 ? 0.5 : 1
+  view = { s: view.s + (next.s - view.s) * a, x: view.x + (next.x - view.x) * a, y: view.y + (next.y - view.y) * a }
+}
+
+type VideoWithFrameCallback = HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
+let frameCount = 0
+// Only one callback chain at a time: restarted at each new camera
+// stream (iOS may drop pending callbacks when the stream changes).
+let frameLoop = 0
+function onVideoFrame(token: number) {
+  if (token !== frameLoop) return
+  // Camera still for more than a second: only one frame in three is tracked.
+  const calm = performance.now() - lastMotionAt > 1000
+  if (mode === 'live' && settings.interval < 0) holdWatch()
+  else if (mode === 'live' && scene?.ref && (!calm || ++frameCount % 3 === 0)) {
+    trackStep()
+    draw()
+  }
+  const v = video as VideoWithFrameCallback
+  if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => onVideoFrame(token))
+  else requestAnimationFrame(() => onVideoFrame(token))
+}
+function startFrameLoop() {
+  onVideoFrame(++frameLoop)
+}
+
+// ---------- Reading loop ----------
+let busy = false
+let running = false
+
+// The models or the dictionary could not load: reading is impossible.
+class Unavailable extends Error {}
+
+// Page photographed at an angle: the image (photo, frozen or held) is straightened
+// before its first read, and that is the one displayed (src/deskew.ts).
+const straightened = new WeakSet<ImageBitmap>()
+async function straighten() {
+  const s = currentSource()
+  if (!s || !(s.el instanceof ImageBitmap) || straightened.has(s.el)) return
+  if (import.meta.env.DEV && localStorage.getItem('dev.noDeskew')) return
+  const old = s.el
+  straightened.add(old)
+  const deg = measureSkew(old, s.w, s.h)
+  if (!deg) return
+  const b = await rotateBitmap(old, s.w, s.h, deg)
+  straightened.add(b)
+  if (currentSource()?.el !== old) return b.close()
+  if (mode === 'photo') photoBitmap = b
+  else if (mode === 'frozen') frozenBitmap = b
+  else if (hold) hold.bitmap = b
+  else return b.close()
+  old.close()
+  log(`page redressée de ${deg}°`)
+  drawStill()
+}
+
+async function processOnce(maxSide: number) {
+  let src = currentSource()
+  if (!src || busy) return
+  busy = true
+  let bitmap: ImageBitmap | null = null
+  try {
+    await straighten()
+    src = currentSource()
+    if (!src) return
+    if (ocrFailed) throw new Unavailable(`modèles de lecture : ${ocrFailed}`)
+    if (langFailed) throw new Unavailable(`dictionnaire : ${langFailed}`)
+    // Wait for the models before preparing the image (otherwise one image per loop, never freed).
+    try {
+      await ocrReady
+    } catch (e) {
+      throw new Unavailable(`modèles de lecture : ${e instanceof Error ? e.message : e}`)
+    }
+    try {
+      await langReady
+    } catch (e) {
+      throw new Unavailable(`dictionnaire : ${e instanceof Error ? e.message : e}`)
+    }
+    if (src.el !== currentSource()?.el) return
+    const t0 = performance.now()
+    const s = Math.min(1, maxSide / Math.max(src.w, src.h))
+    const w = Math.round(src.w * s)
+    const h = Math.round(src.h * s)
+    // Thumbnail of the same image, taken just before, to track motion afterwards.
+    const ref = mode === 'live' && !hold ? pyramid(grabThumb(src.el, src.w, src.h)) : undefined
+    bitmap = await createImageBitmap(src.el as ImageBitmapSource, { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' })
+    const capture = performance.now() - t0
+    const sent = bitmap
+    bitmap = null // transferred to the worker
+    const ocr = await runOcr(sent)
+    // Several errors in a row (GPU lost when coming back from background…): restart the worker.
+    if (ocrErrorsInRow >= 3) startOcrWorker()
+    else if (ocrReads >= RECYCLE_READS) recycleOcrWorker()
+    if (ocr.aborted) return
+    const lang = await runLang(ocr.items.map((it) => it.text))
+    if (src.el === currentSource()?.el) {
+      // Positions shown for the previous read (with the current shift).
+      const prev =
+        mode === 'live' && scene?.ref && !trackingLost && layoutKey?.scene === scene
+          ? placed.map((p) => ({
+              text: scene!.items[p.i].text,
+              r: toScreen(p.r),
+            }))
+          : undefined
+      scene = { src, ratio: src.w / w, items: ocr.items, tokens: lang.tokens, ref, prev }
+      textMode = 'auto' // a forced "Manga / Texte" only applies to the corrected read
+      view = { s: 1, x: 0, y: 0 }
+      trackingLost = false
+      if (ref && mode === 'live') trackStep(true)
+      draw()
+    }
+    const total = performance.now() - t0
+    lastText = ocr.items.map((it) => it.text).join('\n')
+    runs.push({
+      key: settingsKey(),
+      at: performance.now(),
+      capture: Math.round(capture),
+      ocr: ocr.ms,
+      lang: lang.ms,
+      total: Math.round(total),
+      chars: ocr.items.reduce((a, it) => a + [...it.text].length, 0),
+      items: ocr.items.length,
+      size: `${w}×${h}`,
+      detect: ocr.detect ?? '',
+    })
+    if (runs.length > 500) runs.shift()
+    setStatus(`${Math.round(total)} ms · ${ocr.items.length} zones`)
+  } catch (e) {
+    lastError = e instanceof Error ? e.message : String(e)
+    if (e instanceof Unavailable) throw e
+  } finally {
+    bitmap?.close()
+    busy = false
+  }
+}
+
+// Economical reading: the OCR is what heats the phone. It only
+// runs once per still moment (auto freeze below). Without
+// motion for 90 s, the app goes to sleep (image frozen, camera
+// off) until Reprendre is tapped.
+const SLEEP_MS = 90_000
+let lastReadAt = 0
+
+// ---------- Auto freeze (2026-12-20, user's choice) ----------
+// No furigana on moving video: as soon as the phone stays still
+// for half a second, the current frame is kept ("held") and read at full size,
+// and the furigana settle on it. The camera keeps running behind: when
+// the phone moves again, the held image fades out and we wait for
+// the next still moment. No camera cut, so neither blur nor zoom
+// jump at each resume. "Figer" keeps the held image and stops the camera.
+type Hold = { bitmap: ImageBitmap; ref: Pyramid; lost: number }
+let hold: Hold | null = null
+const HOLD_MS = 500
+const HOLD_SHIFT = 30 // screen points of shift that release the held image
+
+// Camera motion, frame by frame (without a held image), or relative
+// to the held image (one frame in three).
+function holdWatch() {
+  if (!video.videoWidth || video.readyState < 2) return
+  if (hold) {
+    if (++frameCount % 3) return
+    const cur = pyramid(grabThumb(video, video.videoWidth, video.videoHeight))
+    const d = estimateMotion(hold.ref, cur)
+    if (d.lost) {
+      if (++hold.lost >= 2) releaseHold()
+      return
+    }
+    hold.lost = 0
+    const m = mapper({ el: video, w: video.videoWidth, h: video.videoHeight, fit: 'cover' })
+    const k = (video.videoWidth / THUMB_W) * m.scale
+    if (Math.hypot(d.dx, d.dy) * k > HOLD_SHIFT || Math.abs(d.s - 1) > 0.08) releaseHold()
+    return
+  }
+  if (++frameCount % 2) return
+  const cur = pyramid(grabThumb(video, video.videoWidth, video.videoHeight))
+  const before = prevFrame
+  prevFrame = cur
+  const step = before ? estimateMotion(before, cur) : null
+  if (!step || step.lost || Math.hypot(step.dx, step.dy) > 0.5 || Math.abs(step.s - 1) > 0.005) lastMotionAt = performance.now()
+}
+
+async function holdFrame() {
+  const t0 = lastMotionAt
+  const vw = video.videoWidth
+  const vh = video.videoHeight
+  const ref = pyramid(grabThumb(video, vw, vh))
+  let bitmap: ImageBitmap
+  try {
+    bitmap = await createImageBitmap(video)
+  } catch {
+    return
+  }
+  if (mode !== 'live' || hold || lastMotionAt !== t0) {
+    bitmap.close()
+    return
+  }
+  hold = { bitmap, ref, lost: 0 }
+  frameCount = 0
+  showStill()
+  drawStill()
+  while (busy) await new Promise((r) => setTimeout(r, 30))
+  if (hold?.bitmap !== bitmap) return
+  await processOnce(stillSide())
+  lastReadAt = performance.now()
+}
+
+// The phone moved: the held image and its furigana fade out.
+function releaseHold() {
+  const h = hold
+  if (!h) return
+  hold = null
+  scene = null
+  anchor = null
+  prevFrame = null
+  lastMotionAt = performance.now()
+  hideCard()
+  draw()
+  const fade = ++stillFade
+  still.style.transition = 'opacity 0.2s ease'
+  still.style.opacity = '0'
+  setTimeout(() => {
+    h.bitmap.close()
+    if (fade !== stillFade) return
+    still.style.transition = ''
+    still.style.opacity = ''
+    still.hidden = true
+  }, 220)
+}
+
+// Camera off (photo, error): the held image no longer makes sense.
+function dropHold() {
+  if (!hold) return
+  hold.bitmap.close()
+  hold = null
+}
+
+// Reading impossible (models or dictionary): stop everything and say so.
+function showUnavailable(e: unknown) {
+  const msg = e instanceof Error ? e.message : String(e)
+  freezeFrame()
+  setStatus(`Lecture impossible (${msg}). Vérifie la connexion puis touche ✕ pour reprendre.`)
+}
+
+async function loop() {
+  if (running) return
+  running = true
+  lastMotionAt = performance.now()
+  try {
+    while (mode === 'live') {
+      const t = performance.now()
+      if (settings.interval >= 0) {
+        await processOnce(settings.res)
+        lastReadAt = performance.now()
+        const wait = settings.interval - (performance.now() - t)
+        await new Promise((r) => setTimeout(r, Math.max(30, wait)))
+        continue
+      }
+      if (t - lastMotionAt > SLEEP_MS) {
+        freezeFrame()
+        setStatus('En veille pour ne pas chauffer : touche ✕ pour reprendre')
+        break
+      }
+      if (!hold && t - lastMotionAt >= HOLD_MS && video.videoWidth && video.style.opacity !== '0') await holdFrame()
+      await new Promise((r) => setTimeout(r, 100))
+    }
+  } catch (e) {
+    if (e instanceof Unavailable) showUnavailable(e)
+  } finally {
+    running = false
+  }
+}
+
+// ---------- Camera and photo ----------
+// On iPhone Pro, the main lens does not focus up close: the
+// text of a book stays blurry. The "virtual" cameras (triple, dual
+// wide) switch to macro mode by themselves, like the Camera app.
+// We choose them when they exist, with a ×2 zoom that gives back the framing
+// of the main lens (×1 = ultra wide on these cameras).
+const SIZE = { width: { ideal: 1920 }, height: { ideal: 1080 } }
+
+function pickVirtualCamera(devices: MediaDeviceInfo[]) {
+  const cams = devices.filter((d) => d.kind === 'videoinput' && d.label)
+  // Main lens only ("sans macro" setting): "Back Camera" /
+  // "Caméra arrière", without ultra wide, telephoto or virtual camera.
+  if (settings.lens === 'main')
+    return cams.find((d) => /back|arri[eè]re/i.test(d.label) && !/ultra|tele|t[ée]l[ée]|dual|double|triple|wide|grand|front|avant/i.test(d.label)) ?? null
+  return (
+    cams.find((d) => /triple/i.test(d.label)) ??
+    cams.find((d) => /(dual|double).*(wide|grand)|(wide|grand).*(dual|double)/i.test(d.label)) ??
+    null
+  )
+}
+
+type ZoomCaps = MediaTrackCapabilities & { zoom?: { min: number; max: number }; focusMode?: string[] }
+
+// One camera start at a time. `cameraGen` changes at each stop:
+// a start that became useless in the meantime (photo opened…) closes its stream.
+let cameraStarting: Promise<void> | null = null
+let cameraGen = 0
+
+function stopCamera() {
+  dropHold()
+  cameraGen++
+  liveTrack = null
+  const stream = video.srcObject as MediaStream | null
+  stream?.getTracks().forEach((t) => t.stop())
+  video.srcObject = null
+}
+
+const cameraLive = () => {
+  const stream = video.srcObject as MediaStream | null
+  return !!stream && stream.getVideoTracks().some((t) => t.readyState === 'live')
+}
+
+function startCamera(): Promise<void> {
+  if (cameraLive()) return Promise.resolve()
+  cameraStarting ??= openCamera().finally(() => {
+    cameraStarting = null
+  })
+  return cameraStarting
+}
+
+// Chosen virtual camera (stable id for this site): opened
+// directly on the next starts, without going through the default camera.
+const CAMERA_KEY = 'shiori1.camera'
+
+async function openCamera() {
+  const gen = cameraGen
+  const stopAll = (st: MediaStream) => st.getTracks().forEach((t) => t.stop())
+  const open = (video: MediaTrackConstraints) => navigator.mediaDevices.getUserMedia({ audio: false, video })
+  let stream: MediaStream | null = null
+  const saved = localStorage.getItem(CAMERA_KEY) ?? localStorage.getItem('shiori.camera')
+  if (saved && settings.lens === 'macro') stream = await open({ deviceId: { exact: saved }, ...SIZE }).catch(() => null)
+  stream ??= await open({ facingMode: { ideal: 'environment' }, ...SIZE })
+  let label = stream.getVideoTracks()[0]?.label ?? ''
+  try {
+    const virtual = pickVirtualCamera(await navigator.mediaDevices.enumerateDevices())
+    if (virtual && virtual.label !== label && gen === cameraGen) {
+      stopAll(stream)
+      stream = await open({ deviceId: { exact: virtual.deviceId }, ...SIZE })
+      label = virtual.label
+    }
+    if (virtual && virtual.label === label && settings.lens === 'macro') localStorage.setItem(CAMERA_KEY, virtual.deviceId)
+  } catch {
+    // keep the default camera
+    if (!stream.active) stream = await open({ facingMode: { ideal: 'environment' }, ...SIZE })
+  }
+  if (gen !== cameraGen) {
+    stopAll(stream)
+    return
+  }
+  const track = stream.getVideoTracks()[0]
+  // Camera stopped by iOS (call, other app): restart it if we are live.
+  track?.addEventListener('ended', () => {
+    if (mode === 'live' && document.visibilityState === 'visible') void backToLive()
+  })
+  // Video hidden until the right zoom: no framing jump when opening.
+  video.style.opacity = '0'
+  video.srcObject = stream
+  await video.play()
+  // Zoom and focus are set once frames arrive: on
+  // iPhone, a zoom set before the camera ran was reported (×2) but
+  // not applied on the first start (wider view than after "Reprendre").
+  await firstFrame()
+  if (gen !== cameraGen) return
+  const zoom = await tuneCamera(track, label)
+  const settle = await settleCamera(gen)
+  if (gen !== cameraGen) return
+  video.style.opacity = ''
+  liveTrack = track ?? null
+  log(`caméra prête : ${label || 'par défaut'}${zoom} · nette en ${settle} ms`)
+  startFrameLoop()
+  const t = track?.getSettings()
+  env.camera = t ? `${t.width}×${t.height} · ${label || 'caméra par défaut'}${zoom}` : ''
+}
+
+// After opening, the iPhone still changes zoom for a few frames
+// (wide view then tight at "Reprendre") and focuses (image
+// blurry at first). The video stays hidden, and the OCR waits, until the
+// sharpness of the image centre stops changing: 0.35 s at least, 1.5 s at most.
+async function settleCamera(gen: number) {
+  const N = 96
+  const c = document.createElement('canvas')
+  c.width = c.height = N
+  const ctx = c.getContext('2d', { willReadFrequently: true })
+  const t0 = performance.now()
+  const hist: number[] = []
+  let best = 0
+  while (ctx && performance.now() - t0 < 1500 && gen === cameraGen) {
+    await firstFrame()
+    const vw = video.videoWidth
+    const vh = video.videoHeight
+    if (!vw || !vh) continue
+    const side = Math.min(vw, vh) * 0.5
+    ctx.drawImage(video, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, N, N)
+    const d = ctx.getImageData(0, 0, N, N).data
+    let e = 0
+    for (let y = 0; y < N - 1; y++) {
+      for (let x = 0; x < N - 1; x++) {
+        const i = (y * N + x) * 4
+        const g = d[i + 1]
+        const gx = d[i + 5] - g
+        const gy = d[i + N * 4 + 1] - g
+        e += gx * gx + gy * gy
+      }
+    }
+    hist.push(e)
+    best = Math.max(best, e)
+    if (performance.now() - t0 >= 350 && hist.length >= 4) {
+      const last = hist.slice(-3)
+      if (Math.max(...last) <= Math.min(...last) * 1.15 && last[2] >= best * 0.85) break
+    }
+  }
+  return Math.round(performance.now() - t0)
+}
+
+function firstFrame() {
+  return new Promise<void>((resolve) => {
+    const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
+    const done = () => resolve()
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(done)
+    else requestAnimationFrame(done)
+    setTimeout(done, 500)
+  })
+}
+
+// Camera zoom. On the iPhone's virtual cameras, Safari counts the
+// zoom from the main lens (min 0.5 = ultra wide): ×1
+// gives the Camera app framing, ×2 was too tight, ×1 made
+// the characters too small for detection (2026-12-20): ×1.5. A pinch on the live image changes
+// the zoom, and the app remembers it.
+const ZOOM_KEY = 'shiori1.zoom'
+let liveTrack: MediaStreamTrack | null = null
+let zoomRange: { min: number; max: number } | null = null
+
+async function tuneCamera(track: MediaStreamTrack | undefined, label: string) {
+  if (!track) return ''
+  try {
+    const caps = (track.getCapabilities?.() ?? {}) as ZoomCaps
+    const advanced: Record<string, unknown>[] = []
+    zoomRange = caps.zoom && caps.zoom.max > caps.zoom.min ? { min: caps.zoom.min, max: caps.zoom.max } : null
+    if (zoomRange && /triple|dual|double/i.test(label)) {
+      const saved = Number(localStorage.getItem(ZOOM_KEY) ?? localStorage.getItem('shiori.zoom'))
+      const wanted = saved > 0 ? saved : 1.5
+      advanced.push({ zoom: Math.min(zoomRange.max, Math.max(zoomRange.min, wanted)) })
+    }
+    if (caps.focusMode?.includes('continuous')) advanced.push({ focusMode: 'continuous' })
+    if (advanced.length) await track.applyConstraints({ advanced } as MediaTrackConstraints)
+    const z = (track.getSettings() as MediaTrackSettings & { zoom?: number }).zoom
+    return z ? ` · zoom ×${Math.round(z * 100) / 100}${zoomRange ? ` (${zoomRange.min} à ${zoomRange.max})` : ''}` : ''
+  } catch {
+    return '' // settings not supported: never mind
+  }
+}
+
+// Photo or frozen image: pinch to zoom (up to ×6), drag to
+// pan, double tap to go back to the whole image. The furigana
+// are recomputed each time: zoomed in, they have more room.
+let gesture: { d: number; mx: number; my: number; z: typeof still_; moved: boolean } | null = null
+let suppressClick = false
+let lastTap = 0
+let zoomFrame = 0
+function resetZoom() {
+  still_ = { s: 1, x: 0, y: 0 }
+  hideCard()
+}
+function applyZoom(z: typeof still_) {
+  hideCard()
+  const src = currentSource()
+  if (!src) return
+  const dw = overlay.clientWidth
+  const dh = overlay.clientHeight
+  const base = src.fit === 'cover' ? Math.max(dw / src.w, dh / src.h) : Math.min(dw / src.w, dh / src.h)
+  const s = Math.min(6, Math.max(1, z.s))
+  // The image does not leave the screen: shift bounded by what overflows.
+  const limX = Math.max(0, (src.w * base * s - dw) / 2)
+  const limY = Math.max(0, (src.h * base * s - dh) / 2)
+  still_ = { s, x: Math.min(limX, Math.max(-limX, z.x)), y: Math.min(limY, Math.max(-limY, z.y)) }
+  if (!zoomFrame)
+    zoomFrame = requestAnimationFrame(() => {
+      zoomFrame = 0
+      drawStill()
+      draw()
+    })
+}
+const midpoint = (t: TouchList) => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 })
+$('stage').addEventListener('touchstart', (e) => {
+  if (mode !== 'photo' && mode !== 'frozen') return
+  const t = e.target as HTMLElement
+  if (t !== still && t !== overlay && t !== video && t.id !== 'stage') return
+  if (e.touches.length === 2) {
+    const m = midpoint(e.touches)
+    gesture = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), mx: m.x, my: m.y, z: still_, moved: true }
+  } else if (e.touches.length === 1) {
+    gesture = { d: 0, mx: e.touches[0].clientX, my: e.touches[0].clientY, z: still_, moved: false }
+  }
+}, { passive: true })
+$('stage').addEventListener('touchmove', (e) => {
+  if (!gesture || (mode !== 'photo' && mode !== 'frozen')) return
+  const dw = overlay.clientWidth
+  const dh = overlay.clientHeight
+  const z0 = gesture.z
+  if (e.touches.length === 2 && gesture.d > 0) {
+    const m = midpoint(e.touches)
+    const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY)
+    const s = Math.min(6, Math.max(1, (z0.s * d) / gesture.d))
+    // The point under the fingers stays under the fingers.
+    const r = s / z0.s
+    const cx = dw / 2 + z0.x
+    const cy = dh / 2 + z0.y
+    applyZoom({ s, x: m.x - (gesture.mx - cx) * r - dw / 2, y: m.y - (gesture.my - cy) * r - dh / 2 })
+    gesture.moved = true
+  } else if (e.touches.length === 1 && gesture.d === 0 && z0.s > 1) {
+    const dx = e.touches[0].clientX - gesture.mx
+    const dy = e.touches[0].clientY - gesture.my
+    if (!gesture.moved && Math.hypot(dx, dy) < 8) return
+    gesture.moved = true
+    applyZoom({ s: z0.s, x: z0.x + dx, y: z0.y + dy })
+  }
+}, { passive: true })
+$('stage').addEventListener('touchend', (e) => {
+  if (!gesture || e.touches.length > 0) return
+  const moved = gesture.moved
+  gesture = null
+  if (moved) {
+    suppressClick = true
+    setTimeout(() => (suppressClick = false), 400)
+    return
+  }
+  const now = Date.now()
+  if (now - lastTap < 300 && still_.s > 1) {
+    applyZoom({ s: 1, x: 0, y: 0 })
+    suppressClick = true
+    setTimeout(() => (suppressClick = false), 400)
+  }
+  lastTap = now
+})
+
+// Pinch on the live image: camera zoom.
+let pinch: { d: number; z: number } | null = null
+let zoomPending: number | null = null
+const touchDist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
+const stageEl = $('stage')
+stageEl.addEventListener('touchstart', (e) => {
+  if (e.touches.length !== 2 || mode !== 'live' || !liveTrack || !zoomRange) return
+  const z = (liveTrack.getSettings() as MediaTrackSettings & { zoom?: number }).zoom ?? 1
+  pinch = { d: touchDist(e.touches), z }
+}, { passive: true })
+stageEl.addEventListener('touchmove', (e) => {
+  if (!pinch || e.touches.length !== 2 || !liveTrack || !zoomRange) return
+  const z = Math.min(zoomRange.max, Math.max(zoomRange.min, (pinch.z * touchDist(e.touches)) / pinch.d))
+  const first = zoomPending === null
+  zoomPending = Math.round(z * 20) / 20
+  setStatus(`Zoom ×${zoomPending.toLocaleString('fr-FR')}`)
+  if (first) {
+    requestAnimationFrame(async () => {
+      const zz = zoomPending
+      zoomPending = null
+      if (zz === null || !liveTrack) return
+      await liveTrack.applyConstraints({ advanced: [{ zoom: zz }] } as unknown as MediaTrackConstraints).catch(() => {})
+    })
+  }
+}, { passive: true })
+stageEl.addEventListener('touchend', (e) => {
+  if (!pinch || e.touches.length > 0) return
+  pinch = null
+  const z = (liveTrack?.getSettings() as (MediaTrackSettings & { zoom?: number }) | undefined)?.zoom
+  if (z) {
+    localStorage.setItem(ZOOM_KEY, String(z))
+    log(`zoom ×${z}`)
+    const m = env.camera.match(/^(.*) · zoom ×[\d.]+(.*)$/)
+    if (m) env.camera = `${m[1]} · zoom ×${Math.round(z * 100) / 100}${m[2]}`
+  }
+  setTimeout(() => statusEl.textContent?.startsWith('Zoom') && setStatus(''), 800)
+})
+
+
+// Back from background: iOS may have stopped the camera.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && mode === 'live' && !cameraLive()) void backToLive()
+})
+
+function showApp() {
+  $('intro').hidden = true
+  bar.hidden = false
+}
+
+// « Fermer » on a frozen image or a photo: back to the camera.
+$('close').addEventListener('click', () => {
+  if (mode === 'frozen' || mode === 'photo' || mode === 'off') void backToLive()
+})
+
+// Leaving the « Scanner » tab: the camera stops (no sensor on and no
+// reading while another screen is shown). A frozen image or a photo stays.
+let pausedByTab = false
+function pause() {
+  if (mode !== 'live') return
+  log('onglet quitté')
+  pausedByTab = true
+  dropHold()
+  stopCamera()
+  setMode('off')
+  scene = null
+  draw()
+  setStatus('')
+}
+function resume() {
+  if (!pausedByTab) return
+  pausedByTab = false
+  if (mode === 'off') void backToLive()
+}
+
+// Freezes the image: the last camera frame is kept and the camera stopped
+// (no sensor on and no reading while the image is frozen).
+function freezeFrame(): 'held' | 'new' | undefined {
+  if (mode !== 'live') return
+  log('figer')
+  setMode('frozen')
+  resetZoom()
+  freezeBtn.textContent = 'Reprendre'
+  freezeBtn.classList.add('on')
+  if (hold) {
+    // The held image (already read, or being read) becomes the frozen image.
+    frozenBitmap?.close()
+    frozenBitmap = hold.bitmap
+    hold = null
+    showStill()
+    drawStill()
+    stopCamera()
+    return 'held'
+  }
+  if (video.videoWidth) {
+    const c = document.createElement('canvas')
+    c.width = video.videoWidth
+    c.height = video.videoHeight
+    c.getContext('2d')!.drawImage(video, 0, 0)
+    const keep = c
+    void createImageBitmap(keep).then((b) => {
+      keep.width = 0
+      keep.height = 0
+      if (mode !== 'frozen') return b.close()
+      frozenBitmap?.close()
+      frozenBitmap = b
+      resetZoom()
+      showStill()
+      drawStill()
+    })
+    // While waiting for the bitmap, the canvas serves as the frozen image.
+    showStill()
+    const ctx = sizeCanvas(still)
+    const m = mapper({ el: keep, w: keep.width, h: keep.height, fit: 'cover' })
+    ctx.drawImage(keep, m.x(0), m.y(0), keep.width * m.scale, keep.height * m.scale)
+  }
+  stopCamera()
+  return 'new'
+}
+
+// Opens a photo taken or chosen. We go through an <img> tag: Safari
+// applies the photo's orientation there, and the image is reduced to 1920 px at most
+// (maximum size read by the OCR), because iPhone photos (12 to 48 MP)
+// exceed what Safari agrees to keep in memory for a canvas.
+async function decodePhoto(file: File): Promise<ImageBitmap> {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = new Image()
+    // Only wait for loading (size known), without img.decode():
+    // decode() prepares the image at full size (up to 200 MB for 48 MP),
+    // whereas Safari can decode it directly downscaled when drawing.
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve()
+      img.onerror = () => reject(new Error('format d\u2019image illisible'))
+      img.src = url
+    })
+    const s = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight))
+    const c = document.createElement('canvas')
+    c.width = Math.round(img.naturalWidth * s)
+    c.height = Math.round(img.naturalHeight * s)
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+    img.src = ''
+    const bitmap = await createImageBitmap(c)
+    // Free the canvas memory right away (Safari keeps it otherwise).
+    c.width = 0
+    c.height = 0
+    return bitmap
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+// Note set during the whole opening of a photo: if the iPhone closes the page
+// at that moment, we explain it on reopening.
+const PHOTO_KEY = 'shiori1.photo'
+const PICKING_KEY = 'shiori1.picking'
+// Current step of the photo (opening or reading), for the message.
+const STAGE_KEY = 'shiori1.photo-stage'
+const stage = (s: 'ouverture' | 'lecture') => {
+  log(`photo : ${s}`)
+  try {
+    sessionStorage.setItem(STAGE_KEY, s)
+  } catch {
+    // storage unavailable
+  }
+}
+
+// If the iPhone still closed the page during a read, the following photos and
+// frozen images are read at 1280 px instead of 1920 (until the
+// next version of the app).
+const SAFE_KEY = 'shiori1.safe-still'
+let safeStill = false
+try {
+  safeStill = localStorage.getItem(SAFE_KEY) === __APP_VERSION__
+} catch {
+  // storage unavailable
+}
+const stillSide = () => (safeStill ? 1280 : 1920)
+const note = (key: string, on: boolean) => {
+  try {
+    if (on) sessionStorage.setItem(key, String(Date.now()))
+    else sessionStorage.removeItem(key)
+  } catch {
+    // storage unavailable
+  }
+}
+
+// Changes with each photo opened and each return to the camera: a photo
+// whose opening was overtaken stops by itself.
+let photoGen = 0
+
+async function openPhoto(file: File) {
+  const gen = ++photoGen
+  // Photo mode right away: nothing else (back to camera, cancel) must
+  // slip in during decoding.
+  setMode('photo')
+  stopCamera()
+  releaseStill()
+  scene = null
+  draw()
+  freezeBtn.textContent = 'Caméra'
+  freezeBtn.classList.add('on')
+  note(PHOTO_KEY, true)
+  stage('ouverture')
+  showApp()
+  setStatus('Ouverture de la photo…')
+  let bitmap: ImageBitmap
+  try {
+    bitmap = await decodePhoto(file)
+  } catch (e) {
+    if (gen === photoGen) {
+      note(PHOTO_KEY, false)
+      lastError = `Photo : ${e instanceof Error ? e.message : e} (${file.type || 'type inconnu'}, ${Math.round(file.size / 1024)} Ko)`
+      setStatus('Impossible d\u2019ouvrir cette photo')
+    }
+    return
+  }
+  if (gen !== photoGen) return bitmap.close()
+  photoBitmap = bitmap
+  still_ = { s: 1, x: 0, y: 0 }
+  rotateBtn.hidden = false
+  showStill()
+  drawStill()
+  setStatus('Lecture de la photo…')
+  stage('lecture')
+  while (busy) await new Promise((r) => setTimeout(r, 50))
+  try {
+    if (gen === photoGen) await processOnce(stillSide())
+  } catch (e) {
+    setStatus(`Lecture impossible (${e instanceof Error ? e.message : e})`)
+  } finally {
+    if (gen === photoGen) note(PHOTO_KEY, false)
+  }
+}
+
+// Rotates the photo by a quarter turn (book photographed horizontally:
+// the iOS picker gives no orientation) then reads it again.
+rotateBtn.addEventListener('click', async () => {
+  if (mode !== 'photo' || !photoBitmap || rotateBtn.disabled) return
+  const gen = photoGen
+  const src = photoBitmap
+  rotateBtn.disabled = true
+  try {
+    const c = document.createElement('canvas')
+    c.width = src.height
+    c.height = src.width
+    const ctx = c.getContext('2d')!
+    ctx.translate(c.width, 0)
+    ctx.rotate(Math.PI / 2)
+    ctx.drawImage(src, 0, 0)
+    const turned = await createImageBitmap(c)
+    c.width = 0
+    c.height = 0
+    if (gen !== photoGen || mode !== 'photo') return turned.close()
+    src.close()
+    photoBitmap = turned
+    still_ = { s: 1, x: 0, y: 0 }
+    scene = null
+    anchor = null
+    closeSheet(false)
+    drawStill()
+    draw()
+    setStatus('Lecture de la photo…')
+    while (busy) await new Promise((r) => setTimeout(r, 50))
+    if (gen === photoGen) await processOnce(stillSide())
+  } catch (e) {
+    setStatus(`Lecture impossible (${e instanceof Error ? e.message : e})`)
+  } finally {
+    rotateBtn.disabled = false
+  }
+})
+
+async function backToLive() {
+  log('retour à la caméra')
+  photoGen++
+  note(PHOTO_KEY, false)
+  setMode('live')
+  // The frozen image stays shown until the camera is ready (at the right
+  // zoom): no black frame or framing jump.
+  rotateBtn.hidden = true
+  photoBitmap?.close()
+  photoBitmap = null
+  frozenBitmap?.close()
+  frozenBitmap = null
+  // The furigana of the photo or frozen image no longer apply to the video.
+  scene = null
+  anchor = null
+  prevFrame = null
+  draw()
+  freezeBtn.textContent = 'Figer'
+  freezeBtn.classList.remove('on')
+  if (ocrFailed) startOcrWorker()
+  setStatus('Ouverture de la caméra…')
+  try {
+    await startCamera()
+    await video.play()
+  } catch (e) {
+    if (mode === 'live') releaseStill()
+    if (mode !== 'live') return
+    setMode('off')
+    freezeBtn.textContent = 'Caméra'
+    freezeBtn.classList.add('on')
+    lastError = `Caméra : ${e instanceof Error ? e.message : e}`
+    setStatus('Impossible d\u2019ouvrir la caméra. Touche Caméra pour réessayer.')
+    return
+  }
+  if (mode !== 'live') return
+  // Fade from the frozen image to the video (already sharp and at the right zoom).
+  const fade = ++stillFade
+  still.style.transition = 'opacity 0.25s ease'
+  still.style.opacity = '0'
+  setTimeout(() => {
+    still.style.transition = ''
+    still.style.opacity = ''
+    if (fade === stillFade && mode === 'live') releaseStill()
+  }, 260)
+  setStatus('')
+  void loop()
+}
+let stillFade = 0
+function showStill() {
+  stillFade++ // a running fade must not remove the new image
+  still.style.transition = ''
+  still.style.opacity = ''
+  still.hidden = false
+}
+
+$('start').addEventListener('click', async () => {
+  if (mode !== 'intro') return
+  setMode('live')
+  try {
+    await startCamera()
+    showApp()
+    setStatus('Chargement des modèles…')
+    void loop()
+  } catch (e) {
+    setMode('intro')
+    const err = $('intro-error')
+    err.hidden = false
+    err.textContent = `Impossible d'ouvrir la caméra : ${e instanceof Error ? e.message : e}. Vérifie que Safari a le droit d'utiliser la caméra.`
+  }
+})
+
+let lastFreezeClick = 0
+freezeBtn.addEventListener('click', async () => {
+  // Fast double tap: keep only the first.
+  const now = performance.now()
+  if (now - lastFreezeClick < 500) return
+  lastFreezeClick = now
+  if (mode === 'live') {
+    // Camera not open yet: nothing to freeze.
+    if (!cameraLive() || !video.videoWidth) return
+    const how = freezeFrame()
+    // On a frozen image, take the time to read at a better resolution.
+    while (busy) await new Promise((r) => setTimeout(r, 50))
+    // Held image already read: nothing to read again.
+    if (how === 'held' && scene && scene.src.el === frozenBitmap) return
+    // Wait for the frozen image's bitmap (a few milliseconds).
+    const frozen = () => (mode as Mode) === 'frozen'
+    for (let i = 0; i < 40 && frozen() && !frozenBitmap; i++) await new Promise((r) => setTimeout(r, 25))
+    if (!frozen()) return
+    setStatus('Lecture de l\u2019image figée…')
+    try {
+      await processOnce(stillSide())
+    } catch (e) {
+      setStatus(`Lecture impossible (${e instanceof Error ? e.message : e})`)
+    }
+  } else if (mode !== 'picking') {
+    await backToLive()
+  }
+})
+
+// Taking a photo opens the iOS camera over the app. With the
+// live camera open, it gave a black screen: we stop it before
+// opening the picker (except from a photo, where it already is), and we
+// note that the picker is open to explain a possible reload.
+let modeBeforePicking: Mode = 'intro'
+
+function startPicking() {
+  note(PICKING_KEY, true)
+  if (mode === 'picking') return
+  modeBeforePicking = mode
+  if (mode === 'live' || mode === 'frozen' || mode === 'off') {
+    setMode('picking')
+    stopCamera()
+    freezeBtn.textContent = 'Caméra'
+    freezeBtn.classList.add('on')
+  }
+  // Free the displayed image. The OCR stays loaded: restarting it for each
+  // photo made memory (WebGPU) climb until the page closed.
+  releaseStill()
+  scene = null
+  draw()
+}
+
+function cancelPicking() {
+  note(PICKING_KEY, false)
+  // From the home screen: stay there.
+  if (modeBeforePicking === 'intro') {
+    if (mode === 'picking') setMode('intro')
+    return
+  }
+  // Otherwise back to the camera (the previous image was freed).
+  if (mode === 'picking' || (mode === 'photo' && !photoBitmap)) void backToLive()
+}
+
+for (const id of ['photo', 'photo-intro']) {
+  const input = $<HTMLInputElement>(id)
+  input.addEventListener('click', startPicking)
+  input.addEventListener('change', () => {
+    const file = input.files?.[0]
+    input.value = ''
+    if (file) {
+      note(PICKING_KEY, false)
+      void openPhoto(file)
+    } else cancelPicking()
+  })
+  // Picker closed without a photo: go back where we were.
+  input.addEventListener('cancel', cancelPicking)
+}
+
+// The page was reloaded while taking or reading a photo: say so.
+try {
+  const recent = (key: string) => {
+    const t = Number(sessionStorage.getItem(key))
+    sessionStorage.removeItem(key)
+    return t > 0 && Date.now() - t < 5 * 60 * 1000
+  }
+  const duringPick = recent(PICKING_KEY)
+  const duringPhoto = recent(PHOTO_KEY)
+  const photoStage = sessionStorage.getItem(STAGE_KEY) ?? 'lecture'
+  sessionStorage.removeItem(STAGE_KEY)
+  if (duringPick || duringPhoto) {
+    const what = duringPhoto ? `${photoStage === 'ouverture' ? 'l\u2019ouverture' : 'la lecture'} de la photo` : 'la prise de la photo'
+    if (duringPhoto && photoStage === 'lecture' && !safeStill) {
+      safeStill = true
+      localStorage.setItem(SAFE_KEY, __APP_VERSION__)
+    }
+    const err = $('intro-error')
+    err.hidden = false
+    err.textContent =
+      `L\u2019app a été fermée par l\u2019iPhone pendant ${what}, sans doute faute de mémoire. ` +
+      (safeStill
+        ? 'Les prochaines photos seront lues en 1280 px pour en demander moins. '
+        : '') +
+      'Tu peux réessayer, ou prendre la photo avec l\u2019app Appareil photo puis la choisir dans la Photothèque.'
+    lastError = `Page rechargée pendant ${what}${safeStill ? ' (photos lues en 1280 px)' : ''}`
+  }
+} catch {
+  // storage unavailable
+}
+
+// Crash at the last opening: say so right on the home screen, with a
+// report to copy (the journal of the last steps, kept on the phone).
+if (crash) {
+  // The older photo message would say the same thing, less precisely.
+  $('intro-error').hidden = true
+  $('crash').hidden = false
+  $('crash-text').textContent =
+    `L\u2019app s\u2019est fermée d\u2019un coup la dernière fois, pendant : « ${crash.step} ». ` +
+    'Copie le rapport et envoie-le-moi pour que je regarde.'
+  const btn = $<HTMLButtonElement>('crash-copy')
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(crash.report)
+      btn.textContent = 'Rapport copié'
+    } catch {
+      btn.textContent = 'Copie impossible'
+    }
+  })
+}
+
+function onSettingsChange(next: Settings) {
+  const prev = settings
+  settings = next
+  // Other lens: reopen the camera if it is running.
+  if (prev.lens !== settings.lens && cameraLive()) {
+    stopCamera()
+    void startCamera()
+  }
+  if (prev.known !== settings.known) {
+    known = knownKanji(settings.known)
+    layoutKey = null // the furigana to show change, and so does the room they take
+    refreshSheet()
+  }
+  // Changing the model requires restarting the OCR worker (furigana shown stay).
+  if (prev.model !== settings.model || prev.backend !== settings.backend) {
+    setStatus('Chargement du modèle…')
+    startOcrWorker()
+  }
+  draw()
+}
+settingsStore.subscribe((s) => {
+  if (s !== settings) onSettingsChange(s)
+})
+
+// ---------- Card for a word tapped on the page ----------
+// Tapping a kanji with furigana (or its furigana): reading and meaning of the
+// word (JMdict, English) in a small card near the finger.
+const card = $('word-card')
+let cardSeq = 0
+let cardBubble: { b: Bubble; x: number; y: number } | null = null
+function hideCard() {
+  if (card.hidden) return
+  card.hidden = true
+  cardBubble = null
+  cardSeq++
+}
+card.querySelector('.wc-bubble')!.addEventListener('click', (e) => {
+  e.stopPropagation()
+  const cb = cardBubble
+  hideCard()
+  if (cb) openSheet(cb.b, cb.x, cb.y)
+})
+
+// Tapped character: text zone and position of the character in its line.
+function charAt(x0t: number, y0t: number): { p: Placed; b: Bubble; idx: number } | null {
+  let x = x0t
+  let y = y0t
+  for (const b of bubbles) {
+    for (const p of b.members) {
+      const vertical = b.vertical && p.orient !== 'h'
+      const r = p.r
+      // Slanted line: the tapped point, mapped back into its upright box.
+      if (p.bend) ({ x, y } = unbendPoint(p.bend, x0t, y0t))
+      else ({ x, y } = { x: x0t, y: y0t })
+      // Furigana are to the right of a column, above a row: tapping them counts too.
+      const x0 = r.x - 4
+      const x1 = r.x + r.w + (vertical ? r.w * 0.8 : 4)
+      const y0 = r.y - (vertical ? 4 : r.h * 0.8)
+      const y1 = r.y + r.h + 4
+      if (x < x0 || x > x1 || y < y0 || y > y1) continue
+      const n = Math.max(1, p.n)
+      const at = vertical ? (y - r.y) / (r.h / n) : (x - r.x) / (r.w / n)
+      return { p, b, idx: Math.min(n - 1, Math.max(0, Math.floor(at))) }
+    }
+  }
+  return null
+}
+
+function fillCard(word: string, reading: string, senses: string[]) {
+  card.querySelector('.w')!.textContent = word
+  card.querySelector('.rd')!.textContent = reading
+  const ol = card.querySelector('.wc-senses')!
+  ol.textContent = ''
+  for (const s of senses) {
+    const li = document.createElement('li')
+    li.textContent = s
+    ol.append(li)
+  }
+}
+
+function placeCard(cx: number, cy: number) {
+  const w = card.offsetWidth
+  const h = card.offsetHeight
+  const left = Math.min(innerWidth - w - 12, Math.max(12, cx - w / 2))
+  const below = cy + 24
+  const top = below + h < innerHeight - 90 ? below : Math.max(12, cy - h - 24)
+  card.style.left = `${left}px`
+  card.style.top = `${top}px`
+}
+
+// Returns true if the tap falls on a word with furigana (the card opens).
+function showWordAt(x: number, y: number, cx: number, cy: number): boolean {
+  if (!scene) return false
+  const hit = charAt(x, y)
+  if (!hit || hit.b.tight) return false // tight bubble: its words are in the panel
+  const tokens = scene.tokens[hit.p.i] ?? []
+  const tk = tokens.find((t) => hit.idx >= t.start && hit.idx < t.start + [...t.surface].length)
+  if (!tk || !hasKanji(tk.surface) || isKnown(tk.surface)) return false
+  const mine = ++cardSeq
+  cardBubble = { b: hit.b, x, y }
+  fillCard(tk.surface, tk.reading, [])
+  card.hidden = false
+  placeCard(cx, cy)
+  lookupWords(tokens)
+    .then((words) => {
+      if (mine !== cardSeq) return
+      const w = words.find((w) => hit.idx >= w.start && hit.idx < w.start + w.len)
+      if (w) fillCard(w.lemma, w.reading, w.senses)
+      else fillCard(tk.surface, tk.reading, ['(pas dans le dictionnaire)'])
+      placeCard(cx, cy)
+    })
+    .catch(() => {
+      if (mine !== cardSeq) return
+      fillCard(tk.surface, tk.reading, ['(dictionnaire indisponible)'])
+    })
+  return true
+}
+
+// Tapping a word with furigana opens its card; tapping a bubble opens its
+// text at the bottom; tapping elsewhere closes.
+$('stage').addEventListener('click', (e) => {
+  if (suppressClick) return
+  const t = e.target as HTMLElement
+  if (t !== video && t !== still && t.id !== 'stage') return
+  if (!card.hidden) {
+    hideCard()
+    return
+  }
+  const rect = overlay.getBoundingClientRect()
+  const x = e.clientX - rect.left
+  const y = e.clientY - rect.top
+  const p = fromScreen({ x, y, w: 0, h: 0 })
+  if (!trackingLost && showWordAt(p.x, p.y, e.clientX, e.clientY)) return
+  const hit = trackingLost ? null : charAt(p.x, p.y)
+  const b = hit?.b.sentences ? hit.b : trackingLost ? null : bubbleAt(p.x, p.y)
+  if (b) openSheet(b, p.x, p.y)
+  else if (!sheet.hidden) closeSheet()
+})
+$('sheet-close').addEventListener('click', () => closeSheet())
+
+// Rotation or resize: live, the video dimensions
+// change and the previous read no longer fits; forget it and read again.
+let lastVideoSize = ''
+addEventListener('resize', () => {
+  if (mode === 'live') {
+    scene = null
+    anchor = null
+    prevFrame = null
+    lastMotionAt = performance.now()
+  }
+  drawStill()
+  draw()
+})
+video.addEventListener('resize', () => {
+  const size = `${video.videoWidth}×${video.videoHeight}`
+  if (size === lastVideoSize) return
+  lastVideoSize = size
+  if (mode === 'live') {
+    scene = null
+    anchor = null
+    prevFrame = null
+    draw()
+  }
+})
+
+startOcrWorker()
+
+// Test helpers (in development, or test build: VITE_TEST=1 npm run build).
+if (import.meta.env.DEV || import.meta.env.VITE_TEST) {
+  Object.assign(window, {
+    __bubbles: () =>
+      bubbles.map((b) => ({
+        tight: b.tight, size: b.size, vertical: b.vertical, text: b.text,
+        members: b.members.map((p) => {
+          const v = b.vertical && p.orient !== 'h'
+          const room = freeSpace(p, placed, v)
+          const segs = scene ? rubySegs(scene, p) : []
+          const max = maxRubySize(p.r, p.n, v, room)
+          return { r: p.r, n: p.n, orient: p.orient, room, max, segs, fit: fitRuby(p.r, p.n, v, segs, max), text: scene?.items[p.i].text, conf: scene?.items[p.i].confidence }
+        }),
+      })),
+    __vgap: (v: number) => { VGAP = v; layoutKey = null; draw() },
+    __sentences: () => tightBubbles.map((b) => ({ num: b.num, text: b.text, spans: b.spans?.map((r) => [r.x, r.y, r.w, r.h].map(Math.round)) })),
+    __blocks: () => bubbles.filter((b) => b.sentences).map((b) => ({ vertical: b.vertical, lines: b.members.length, breaks: b.members.filter((p) => b.breaks?.has(p)).map((p) => scene?.items[p.i].text) })),
+    __raw: () => scene?.items.map((it, i) => [i, it.text.slice(0, 12), Math.round(it.box.x), Math.round(it.box.y), Math.round(it.box.width), Math.round(it.box.height), +it.confidence.toFixed(2), it.walls ?? [], it.ink ? [it.ink.x, it.ink.y, it.ink.width, it.ink.height].map(Math.round) : null]),
+    __shiori: () => ({ still: still_, mode, running, busy, trackingLost, view, hold: !!hold, sinceMotion: performance.now() - lastMotionAt, sinceRead: performance.now() - lastReadAt, scene: !!scene, ref: !!scene?.ref }),
+  })
+}
+
+provideScanner({
+  pause,
+  resume,
+  onMode: (f) => {
+    modeListeners.push(f)
+    f(mode)
+  },
+  metrics: metricsRows,
+  report,
+  lastText: () => lastText,
+  jmdictDate: dictDate,
+})

@@ -1,126 +1,20 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#111111" />
+    <meta name="theme-color" content="#1c1c1c" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Shiori" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" href="icon-180.png" />
-    <title>Shiori, prototype de scan</title>
+    <link rel="icon" href="logo.svg" type="image/svg+xml" />
+    <title>Shiori</title>
   </head>
   <body>
-    <main id="stage">
-      <video id="video" playsinline muted autoplay></video>
-      <canvas id="still" hidden></canvas>
-      <canvas id="overlay"></canvas>
-
-      <section id="intro">
-        <h1>Shiori <span lang="ja">栞</span></h1>
-        <p>Prototype de mesure : la caméra lit le texte japonais et ajoute les furigana. Touche une bulle pour lire son texte en grand.</p>
-        <p class="small">Tout se passe sur ce téléphone : aucune image ni aucun texte n'est envoyé. Au premier lancement, l'app télécharge les modèles (6 à 30 Mo selon le réglage).</p>
-        <button id="start" type="button">Démarrer la caméra</button>
-        <label class="link">ou choisir une photo<input id="photo-intro" type="file" accept="image/*" hidden /></label>
-        <p id="intro-error" class="error" hidden></p>
-        <div id="crash" hidden>
-          <p id="crash-text" class="error"></p>
-          <button id="crash-copy" type="button" class="plain">Copier le rapport</button>
-        </div>
-      </section>
-
-      <div id="status" aria-live="polite"></div>
-
-      <nav id="bar" hidden>
-        <button id="freeze" type="button">Figer</button>
-        <label class="btn">Photo<input id="photo" type="file" accept="image/*" hidden /></label>
-        <button id="rotate" type="button" hidden>Tourner</button>
-        <button id="toggle-panel" type="button">Mesures</button>
-      </nav>
-
-      <section id="sheet" hidden>
-        <div class="grip" aria-hidden="true"></div>
-        <div class="row">
-          <h2 id="sheet-title">Texte de la bulle</h2>
-          <button id="sheet-mode" type="button"><span data-m="manga">Manga</span><span data-m="texte">Texte</span></button>
-          <button id="sheet-close" type="button">Fermer</button>
-        </div>
-        <p id="sheet-note" class="small" hidden></p>
-        <div id="sheet-text" lang="ja"></div>
-      </section>
-
-      <div id="word-card" hidden role="dialog" aria-label="Mot">
-        <div class="wc-head"><span class="w" lang="ja"></span><span class="rd" lang="ja"></span></div>
-        <ol class="wc-senses" lang="en"></ol>
-        <button type="button" class="wc-bubble plain">Texte de la bulle</button>
-      </div>
-
-      <section id="panel" hidden>
-        <div class="row">
-          <h2>Mesures</h2>
-          <button id="copy" type="button">Copier les mesures</button>
-        </div>
-        <table id="metrics"></table>
-        <h2>Réglages</h2>
-        <div class="settings">
-          <label>Modèle OCR
-            <select id="set-model">
-              <option value="v6-small">PP-OCRv6 small (30 Mo, conseillé)</option>
-              <option value="v6-tiny">PP-OCRv6 tiny (6 Mo, rapide, lit mal les kana)</option>
-              <option value="v5-mobile">PP-OCRv5 mobile (japonais, vertical)</option>
-            </select>
-          </label>
-          <label>Résolution envoyée à l'OCR
-            <select id="set-res">
-              <option value="640">640 px (rapide)</option>
-              <option value="960">960 px</option>
-              <option value="1280">1280 px (conseillé)</option>
-              <option value="1600">1600 px</option>
-              <option value="1920">1920 px (pleine résolution, page entière)</option>
-            </select>
-          </label>
-          <label>Quand relire le texte
-            <select id="set-interval">
-              <option value="-1">Seulement quand la caméra bouge (économe, conseillé)</option>
-              <option value="0">Aussi vite que possible</option>
-              <option value="500">0,5 s</option>
-              <option value="1000">1 s</option>
-              <option value="2000">2 s</option>
-            </select>
-          </label>
-          <label>Calcul
-            <select id="set-backend">
-              <option value="auto">WebGPU si possible</option>
-              <option value="wasm">WebAssembly seulement</option>
-            </select>
-          </label>
-          <label>Objectif de la caméra
-            <select id="set-lens">
-              <option value="macro">Auto, avec macro (petits textes de près)</option>
-              <option value="main">Principal, sans macro (grandes pages, de plus loin)</option>
-            </select>
-          </label>
-          <label>Kanji que je connais (sans furigana)
-            <select id="set-known">
-              <option value="0">Aucun : furigana partout</option>
-              <option value="5">N5</option>
-              <option value="4">N5 et N4</option>
-              <option value="3">N5 à N3</option>
-              <option value="2">N5 à N2</option>
-              <option value="1">Tous ceux du JLPT (N5 à N1)</option>
-            </select>
-          </label>
-          <label class="check"><input id="set-boxes" type="checkbox" /> Afficher les cadres de l'OCR</label>
-        </div>
-        <h2>Dernier texte lu</h2>
-        <p id="last-text" class="jp"></p>
-        <p class="small">Licences : PaddleOCR (Apache 2.0), ppu-paddle-ocr (MIT), ONNX Runtime (MIT), kuromoji.js (Apache 2.0), dictionnaire IPADIC, listes de kanji du JLPT de Jonathan Waller (CC BY, tanos.co.uk).</p>
-        <p class="small">Shiori © 2026 Eddyah, tous droits réservés. Licences complètes des composants : <a href="THIRD_PARTY_NOTICES.txt">THIRD_PARTY_NOTICES.txt</a>.</p>
-        <p class="small" id="jmdict-credit">Sens des mots : <a href="https://www.edrdg.org/jmdict/j_jmdict.html">JMdict</a>, propriété de l’<a href="https://www.edrdg.org/">Electronic Dictionary Research and Development Group</a>, utilisé selon sa <a href="https://www.edrdg.org/edrdg/licence.html">licence</a> (CC BY-SA 4.0). <span id="jmdict-date"></span></p>
-      </section>
-    </main>
+    <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
