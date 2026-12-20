@@ -85,7 +85,9 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   kanji). Sont aussi écartés (`keepText`, 2026-12-20) : les lectures sans
   kana ni kanji, les bouts de 1 ou 2 signes deux fois plus petits que le
   texte, les furigana imprimés (kana seuls, 2 à 4 signes, plus serrés que
-  le texte), les bouts de 3 signes ou moins peu sûrs (< 0,65) ou collés au
+  le texte ; ou plus longs, groupes séparés par des blancs comme
+  « ちちおや ははおや », moins de 0,72 fois la taille de la ligne à kanji
+  qu'ils surmontent ou bordent, et aussi serrés le long de la ligne), les bouts de 3 signes ou moins peu sûrs (< 0,65) ou collés au
   bord de l'image. Une bulle n'est « serrée » qu'avec 2 signes japonais
   au moins (la fausse bulle « あ器 »).
 - Repérage du texte (2026-12-20) : ppu-paddle-ocr garde tout pixel de la
@@ -352,7 +354,11 @@ repo (`/tmp`), puis on les supprime (voir plus bas).
    même nombre de zones à chaque passage d'un même fichier, mémoire en dents
    de scie sans hausse au fil des lectures, worker relancé toutes les 10
    lectures. (WebGPU ne finit aucune lecture dans Chromium sans GPU : ce
-   test se fait en WebAssembly.)
+   test se fait en WebAssembly.) Les tests qui lisent le texte affiché
+   (lignes attendues) demandent un build de test, `VITE_TEST=1 npm run
+   build`, qui expose `__bubbles`, `__sentences`, `__raw` ; le reste du build
+   est identique. Rebâtir sans le drapeau avant de mettre en ligne n'est pas
+   nécessaire (la CI bâtit elle-même).
 2. **Pages A4 denses** : lues sans plantage ni lot de lecture géant (le
    plugin `boundRecognitionBatches` doit s'appliquer au build).
 3. **Manga** : toutes les bulles trouvées, ordre de lecture (bandes de haut

@@ -582,6 +582,32 @@ function keepText(ps: Placed[], sc: Scene): Placed[] {
   const W = sc.src.w
   const H = sc.src.h
   const edge = Math.max(W, H) * 0.01
+  // Furigana imprimés plus longs (« ちちおや ははおや » au-dessus de 父親と母親,
+  // « けっこんあいて » : pages d'exercices, 2026-12-20) : kana seuls, moins de
+  // 0,72 fois la taille de la ligne à kanji qu'ils surmontent (ou bordent à
+  // droite, pour une colonne), collés à elle ou posés dans son cadre.
+  const KANJI = /[\u3400-\u9fff\uf900-\ufaff]/
+  const big = ps.filter((q) => q.n >= 2 && KANJI.test(sc.items[q.i].text))
+  const printedRuby = (p: Placed, text: string) => {
+    if (p.n < 2 || !KANA_ONLY.test(text.replace(/[\s,，.．]+/g, ''))) return false
+    const hit = big.some((q) => {
+      if (q === p || (q.orient === 'v' ? p.orient === 'h' : p.orient === 'v')) return false
+      // Taille des caractères de la ligne : son épaisseur, ou son pas si elle
+      // est plus petite (le cadre d'une colonne penchée relue est plus large).
+      const cs = Math.min(charSize(q), pitch(q))
+      if (charSize(p) >= cs * 0.72) return false
+      // Petits signes aussi le long de la ligne (sauf groupes séparés par des
+      // blancs) : une colonne de kana étroite (« れてるし。 ») n'en est pas.
+      if (!/\s/.test(text.trim()) && pitch(p) >= cs * 0.75) return false
+      if (q.orient === 'v') {
+        const gap = p.r.x - (q.r.x + q.r.w)
+        return gap > -cs && gap < 0.6 * cs && p.r.x + p.r.w / 2 > q.r.x + q.r.w / 2 && overlap(p.r.y, p.r.y + p.r.h, q.r.y, q.r.y + q.r.h) >= 0.6 * p.r.h
+      }
+      const gap = q.r.y - (p.r.y + p.r.h)
+      return gap > -cs && gap < 0.6 * cs && p.r.y + p.r.h / 2 < q.r.y + q.r.h / 2 && overlap(p.r.x, p.r.x + p.r.w, q.r.x, q.r.x + q.r.w) >= 0.6 * p.r.w
+    })
+    return !!hit
+  }
   return ps.filter((p) => {
     const it = sc.items[p.i]
     if (p.n === 0 || !JAPANESE.test(it.text)) return false
@@ -590,6 +616,7 @@ function keepText(ps: Placed[], sc: Scene): Placed[] {
     // Furigana imprimés dans la page (ひんぱん à côté de 頻繁) : quelques kana
     // deux fois plus petits que le texte.
     if (p.n <= 4 && p.n >= 2 && KANA_ONLY.test(it.text) && medianPitch > 0 && pitch(p) < medianPitch * 0.7) return false
+    if (printedRuby(p, it.text)) return false
     // Court et peu sûr : motif ou dessin pris pour du texte (fleurs → « 次衣。 »).
     if (p.n <= 3 && it.confidence < 0.65) return false
     const b = it.box
@@ -2893,8 +2920,8 @@ video.addEventListener('resize', () => {
 
 startOcrWorker()
 
-// Outil de test (seulement en développement).
-if (import.meta.env.DEV) {
+// Outil de test (en développement, ou build de test : VITE_TEST=1 npm run build).
+if (import.meta.env.DEV || import.meta.env.VITE_TEST) {
   Object.assign(window, {
     __bubbles: () =>
       bubbles.map((b) => ({
