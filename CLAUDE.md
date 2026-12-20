@@ -127,8 +127,15 @@ home screen again. The `toumei-proto` localStorage key keeps its old name
   the other stays one column (read top to bottom, `sortColumns`). Bubble
   order on a manga page (`readingOrder`): bands separated by a gap across
   the whole width, top to bottom; otherwise a gutter (right part first);
-  otherwise right to left. A bubble's number stays on screen even if the
-  bubble overflows.
+  otherwise right to left. Bubble number (user's choice, 2026-12-20, same
+  as v1): at the top right corner of the bubble, just outside its text
+  (`numberSpot`); without room there, smaller and semi-transparent (then
+  slid down the right side, along the top, or into the margin of a row);
+  never over text: lines (ink box, real outline of slanted lines) and
+  furigana drawn (`textOnScreen`), nor over another number; always fully
+  on screen. No free spot at all: no number on the page (the panel keeps
+  it). It goes away once the bubble is tapped on the page (`touchedNums`).
+  The test build exposes `__numbers()` (spots, obstacles, missed).
 - Tilted page (2026-12-20, `src/deskew.ts`): the angle of the columns (or
   rows) is measured on a small image; if the whole page leans by the same
   angle (between 1 and 6°, the three thirds of the page agreeing), the image

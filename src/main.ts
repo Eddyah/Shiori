@@ -1280,13 +1280,16 @@ function draw() {
   ctx.translate(-c.x, -c.y)
 
   const focus = sheet.hidden ? null : focusedBubble()
+  const obstacles = textOnScreen(ctx)
+  const taken: { x: number; y: number; r?: number }[] = []
+  lastNumbers = { obstacles, taken, missed: [] }
   for (const b of bubbles) {
     if (settings.boxes) {
       ctx.strokeStyle = 'rgba(232, 84, 58, 0.8)'
       ctx.lineWidth = 1
       for (const p of b.members) ctx.strokeRect(p.r.x, p.r.y, p.r.w, p.r.h)
     }
-    if (!b.sentences && (b.tight || b === focus)) drawMark(ctx, b, b === focus)
+    if (!b.sentences && (b.tight || b === focus)) drawMark(ctx, b, b === focus, obstacles, taken)
     if (b.tight) continue
     ctx.font = `600 ${b.size}px "Hiragino Sans", system-ui, sans-serif`
     ctx.lineJoin = 'round'
@@ -1314,7 +1317,6 @@ function draw() {
       }
     }
   }
-  const taken: { x: number; y: number }[] = []
   for (const s of tightBubbles) if (s.spans) drawSentence(ctx, s, s === focus && !peeking(), taken)
   updateShift()
 }
@@ -1322,7 +1324,7 @@ function draw() {
 // Tight bubble: underlined in vermilion with its number (the panel's).
 // The bubble being read in the panel is outlined with a solid stroke.
 // Bubble of slanted lines (src/bend.ts): its outline follows the lines on
-// the image, and the corner where its number goes (top right).
+// the image (its extent also places the number).
 function bentOutline(b: Bubble, pad: number) {
   if (!b.members.some((p) => p.bend)) return null
   const v = b.vertical
@@ -1345,10 +1347,95 @@ function bentOutline(b: Bubble, pad: number) {
   for (const p of ms) outline.push(map(p, a1, lo(p)), map(p, a1, hi(p)))
   for (let k = N; k >= 0; k--) outline.push(map(last, a0 + ((a1 - a0) * k) / N, hi(last)))
   for (const p of [...ms].reverse()) outline.push(map(p, a0, hi(p)), map(p, a0, lo(p)))
-  return { outline, corner: v ? map(last, a0, hi(last)) : map(first, a1, lo(first)) }
+  return { outline }
 }
 
-function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean) {
+// Text on screen (CSS px): every line and every furigana drawn. A bubble
+// number never covers any of it.
+function textOnScreen(ctx: CanvasRenderingContext2D): Rect[] {
+  const m = ctx.getTransform()
+  const d = devicePixelRatio || 1
+  const out: Rect[] = []
+  const add = (pts: { x: number; y: number }[]) => {
+    const s = pts.map((q) => m.transformPoint(q))
+    const xs = s.map((q) => q.x / d)
+    const ys = s.map((q) => q.y / d)
+    const x = Math.min(...xs)
+    const y = Math.min(...ys)
+    out.push({ x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y })
+  }
+  for (const b of bubbles) {
+    for (const p of b.members) {
+      const r = p.r
+      if (p.bend) {
+        // Slanted line: sample both long edges, the line may bulge between its ends.
+        const pts: { x: number; y: number }[] = []
+        for (let k = 0; k <= 6; k++) {
+          const t = k / 6
+          if (p.orient === 'v') pts.push(bendPoint(p.bend, r.x, r.y + t * r.h), bendPoint(p.bend, r.x + r.w, r.y + t * r.h))
+          else pts.push(bendPoint(p.bend, r.x + t * r.w, r.y), bendPoint(p.bend, r.x + t * r.w, r.y + r.h))
+        }
+        add(pts)
+      } else add([{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y + r.h }])
+      if (b.tight) continue
+      const z = b.size
+      const vertical = b.vertical && p.orient !== 'h'
+      for (const g of glyphs.get(p) ?? []) {
+        // Same anchor as when drawing: top left for a column, bottom centre for a row.
+        let c = vertical ? { x: g.x + z / 2, y: g.y + z / 2 } : { x: g.x, y: g.y - z / 2 }
+        if (p.bend) {
+          const q = bendPoint(p.bend, g.x, g.y)
+          c = vertical ? { x: q.x + z / 2, y: q.y + z / 2 } : { x: q.x, y: q.y - z / 2 }
+        }
+        add([{ x: c.x - z / 2, y: c.y - z / 2 }, { x: c.x + z / 2, y: c.y + z / 2 }])
+      }
+    }
+  }
+  return out
+}
+
+// Last numbers placed and the text they avoid (test helper __numbers).
+let lastNumbers: { obstacles: Rect[]; taken: { x: number; y: number; r?: number }[]; missed?: { num: number; box: Rect; corner: { x: number; y: number } }[] } = { obstacles: [], taken: [] }
+
+// Bubbles whose number the user already tapped (by text): their number goes away.
+const touchedNums = new Set<string>()
+const numTouched = (t: string) => touchedNums.has(t) || [...touchedNums].some((d) => similarText(d, t))
+
+// Where a bubble's number goes (user's choice, 2026-12-20): at the top right
+// corner of the bubble, just outside its text. Without room there, smaller
+// and semi-transparent; never over text (lines, furigana) or another number,
+// always fully on screen. null: no free spot, no number (the panel still has it).
+// corner: top right corner of the bubble frame, in CSS px.
+function numberSpot(corner: { x: number; y: number }, box: Rect, obstacles: Rect[], taken: { x: number; y: number; r?: number }[]) {
+  const W = overlay.clientWidth
+  const H = overlay.clientHeight
+  const top = (parseFloat(getComputedStyle(statusEl).top) || 0) + 22
+  const clear = (x: number, y: number, r: number) =>
+    obstacles.every((o) => x + r + 1 <= o.x || x - r - 1 >= o.x + o.w || y + r + 1 <= o.y || y - r - 1 >= o.y + o.h) &&
+    taken.every((t) => Math.hypot(t.x - x, t.y - y) >= r + (t.r ?? 6.5) + 1)
+  for (const [r, faint] of [[9, false], [6.5, true]] as const) {
+    const g = 1.5
+    // Diagonal out of the corner first, then right of the frame, above it,
+    // fully outside, and a little further away.
+    const tries = [[0.7 * r, -0.7 * r], [r + g, r], [-r, -r - g], [r + g, -r - g], [r + g + 4, -r - g - 4], [r + g, 2 * r + g], [-2 * r - g, -r - g], [-3 * r - g, -r - g]]
+    // Small number: still nothing free near the corner, slide it down the
+    // right side of the bubble, then left along its top.
+    if (faint) {
+      for (let k = 3; (k * r) < box.h; k++) tries.push([r + g, k * r])
+      for (let k = 4; (k * r) < box.w; k++) tries.push([-k * r, -r - g])
+      // Row of text: in the margin before it, or after its end.
+      tries.push([box.x - corner.x - r - g, box.y + box.h / 2 - corner.y], [r + g, box.y + box.h / 2 - corner.y])
+    }
+    for (const [dx, dy] of tries) {
+      const x = Math.min(W - r - 2, Math.max(r + 2, corner.x + dx))
+      const y = Math.min(H - r - 2, Math.max(r + 2, top, corner.y + dy))
+      if (clear(x, y, r)) return { x, y, r, faint }
+    }
+  }
+  return null
+}
+
+function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean, obstacles: Rect[], taken: { x: number; y: number; r?: number }[]) {
   const pad = 5
   // Bubble off screen (zoomed image): neither frame nor number.
   const m = ctx.getTransform()
@@ -1367,26 +1454,39 @@ function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean) {
     ctx.closePath()
   } else ctx.roundRect(b.r.x - pad, b.r.y - pad, b.r.w + 2 * pad, b.r.h + 2 * pad, 8)
   ctx.stroke()
-  if (b.num) {
-    const rad = 9
-    // Number always on screen: a bubble cut by the top or the edge
-    // kept its number out of view (the missing "10", 2026-12-20).
+  if (b.num && !numTouched(b.text)) {
     const dpr = devicePixelRatio || 1
-    const at = ctx.getTransform().transformPoint(bent?.corner ?? { x: b.r.x + b.r.w + pad, y: b.r.y - pad })
-    const top = Math.max(rad + 2, parseFloat(getComputedStyle(statusEl).top) + 22)
-    const cx = Math.min(overlay.clientWidth - rad - 2, Math.max(rad + 2, at.x / dpr))
-    const cy = Math.min(overlay.clientHeight - rad - 2, Math.max(top, at.y / dpr))
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.setLineDash([])
-    ctx.fillStyle = '#e8543a'
-    ctx.beginPath()
-    ctx.arc(cx, cy, rad, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#fff'
-    ctx.font = '700 12px system-ui, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(String(b.num), cx, cy + 0.5)
+    // The bubble's text on screen: its box joined with the ink of its lines
+    // (the ink can go past the box), so the number starts outside all of it.
+    const m = ctx.getTransform()
+    const pts = [b.r, ...b.members.map((p) => p.r)].flatMap((r) => [m.transformPoint({ x: r.x, y: r.y }), m.transformPoint({ x: r.x + r.w, y: r.y + r.h })])
+    const x0 = Math.min(...pts.map((q) => q.x)) / dpr
+    const y0 = Math.min(...pts.map((q) => q.y)) / dpr
+    const box = { x: x0, y: y0, w: Math.max(...pts.map((q) => q.x)) / dpr - x0, h: Math.max(...pts.map((q) => q.y)) / dpr - y0 }
+    // Slanted lines: the real outline (padded by 5) gives the extent of the text.
+    if (bent) {
+      const o = bent.outline.map((q) => m.transformPoint(q))
+      const ox = Math.min(...o.map((q) => q.x)) / dpr
+      const oy = Math.min(...o.map((q) => q.y)) / dpr
+      Object.assign(box, { x: ox + 2, y: oy + 2, w: Math.max(...o.map((q) => q.x)) / dpr - ox - 4, h: Math.max(...o.map((q) => q.y)) / dpr - oy - 4 })
+    }
+    const corner = { x: box.x + box.w + 3, y: box.y - 3 }
+    const spot = numberSpot(corner, box, obstacles, taken)
+    if (!spot) lastNumbers.missed?.push({ num: b.num, box, corner })
+    if (spot) {
+      taken.push({ x: spot.x, y: spot.y, r: spot.r })
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.setLineDash([])
+      ctx.fillStyle = spot.faint ? 'rgba(232, 84, 58, 0.55)' : '#e8543a'
+      ctx.beginPath()
+      ctx.arc(spot.x, spot.y, spot.r, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = spot.faint ? 'rgba(255, 255, 255, 0.9)' : '#fff'
+      ctx.font = `700 ${spot.faint ? 9 : 12}px system-ui, sans-serif`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(String(b.num), spot.x, spot.y + 0.5)
+    }
   }
   ctx.restore()
 }
@@ -1720,6 +1820,9 @@ function openSheet(b: Bubble, x: number, y: number) {
   panel.hidden = true
   // Tight bubble already listed: highlight it in the list.
   if (b.tight) {
+    // Bubble tapped on the page: its number has done its job.
+    if (touchedNums.size > 300) touchedNums.clear()
+    touchedNums.add(b.text)
     sheetMode = 'auto'
     focusText = b.text
     scrollToFocus = true
@@ -3049,6 +3152,7 @@ if (import.meta.env.DEV || import.meta.env.VITE_TEST) {
       })),
     __vgap: (v: number) => { VGAP = v; layoutKey = null; draw() },
     __sentences: () => tightBubbles.map((b) => ({ num: b.num, text: b.text, spans: b.spans?.map((r) => [r.x, r.y, r.w, r.h].map(Math.round)) })),
+    __numbers: () => ({ count: tightBubbles.filter((b) => b.num && !b.spans).length, ...lastNumbers }),
     __blocks: () => bubbles.filter((b) => b.sentences).map((b) => ({ vertical: b.vertical, lines: b.members.length, breaks: b.members.filter((p) => b.breaks?.has(p)).map((p) => scene?.items[p.i].text) })),
     __raw: () => scene?.items.map((it, i) => [i, it.text.slice(0, 12), Math.round(it.box.x), Math.round(it.box.y), Math.round(it.box.width), Math.round(it.box.height), +it.confidence.toFixed(2), it.walls ?? [], it.ink ? [it.ink.x, it.ink.y, it.ink.width, it.ink.height].map(Math.round) : null]),
     __shiori: () => ({ still: still_, mode, running, busy, trackingLost, view, hold: !!hold, sinceMotion: performance.now() - lastMotionAt, sinceRead: performance.now() - lastReadAt, scene: !!scene, ref: !!scene?.ref }),
