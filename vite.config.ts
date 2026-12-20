@@ -25,14 +25,29 @@ function capGpuBufferCache(): Plugin {
   }
 }
 
+// transformers.js (traduction, en WebAssembly seulement) importe la version
+// WebGPU d'ONNX Runtime : on lui donne la version WebAssembly simple, deux fois
+// plus petite (15 Mo au lieu de 29), donc moins de mémoire sur le téléphone.
+function plainOrtForTransformers(): Plugin {
+  return {
+    name: 'plain-ort-for-transformers',
+    enforce: 'pre',
+    async resolveId(id, importer) {
+      if (id !== 'onnxruntime-web/webgpu' || !importer || !/transformers/.test(importer)) return null
+      return this.resolve('onnxruntime-web/wasm', importer, { skipSelf: true })
+    },
+  }
+}
+
 // Chemins relatifs : le site marche quelle que soit l'adresse (GitHub Pages ou local).
 export default defineConfig({
   base: './',
   define: { __APP_VERSION__: JSON.stringify(version) },
-  worker: { format: 'es', plugins: () => [capGpuBufferCache()] },
+  worker: { format: 'es', plugins: () => [plainOrtForTransformers(), capGpuBufferCache()] },
   build: { target: 'es2022' },
   optimizeDeps: { exclude: ['onnxruntime-web'] },
   plugins: [
+    plainOrtForTransformers(),
     capGpuBufferCache(),
     {
       // version.json permet à l'app de voir qu'une nouvelle version est en ligne.

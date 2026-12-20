@@ -1,9 +1,13 @@
 import './style.css'
 import { hasKanji, splitFurigana } from './kana'
 import { knownKanji } from './jlpt'
+import { journalText, lastCrash, log, startJournal } from './journal'
 import { MIN_RUBY, fitRuby, layoutRuby, maxRubySize, type Glyph, type Seg } from './ruby'
 import { grabThumb, estimateMotion, pyramid, THUMB_W, type Pyramid } from './track'
 import type { Backend, LangResponse, ModelId, OcrItem, OcrResponse, Token, TranslateResponse } from './protocol'
+
+// Avant tout : rapport du plantage précédent, s'il y en a eu un.
+const crash = startJournal()
 
 // ---------- Éléments ----------
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -213,6 +217,9 @@ function report() {
   if (last) lines.push(`Dernière lecture : ${last.total} ms, image ${last.size}${last.detect && last.detect !== last.size ? `, texte repéré en ${last.detect}` : ''}`)
   if (lastError) lines.push('', `Dernière erreur : ${lastError}`)
   lines.push('', 'Dernier texte lu :', lastText)
+  lines.push('', 'Journal :', journalText())
+  const c = lastCrash()
+  if (c) lines.push('', `Dernier plantage (${new Date(c.at).toLocaleString('fr-FR')}) : ${c.step}`)
   return lines.filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n')
 }
 
@@ -263,6 +270,7 @@ function startOcrWorker() {
           localModels: m.localModels,
           isolated: m.crossOriginIsolated,
         })
+        log(`OCR prêt (${m.providers})`)
         renderMetrics()
         resolve()
       } else if (m.type === 'result') {
@@ -286,6 +294,7 @@ function startOcrWorker() {
   ocrReady.catch((e) => {
     ocrFailed = e instanceof Error ? e.message : String(e)
   })
+  log(`OCR : chargement (${settings.model}, ${settings.backend})`)
   ocrWorker.postMessage({ type: 'init', model: settings.model, backend: settings.backend })
 }
 
@@ -341,6 +350,7 @@ const runOcr = (bitmap: ImageBitmap) =>
       clearTimeout(timer)
       resolve(r)
     })
+    log(`lecture ${bitmap.width}×${bitmap.height}`)
     ocrWorker.postMessage({ type: 'run', id, bitmap }, [bitmap])
   })
 const runLang = (texts: string[]) =>
@@ -820,11 +830,19 @@ function startTranslator(): Promise<void> {
         let loaded = 0
         let total = 0
         files.forEach((f) => ((loaded += f.loaded), (total += f.total)))
+        if (m.loaded === m.total && !files.get(m.file + '#done')) {
+          files.set(m.file + '#done', { loaded: 0, total: 0 })
+          log(`traduction : ${m.file.split('/').pop()} téléchargé`)
+        }
         if (total > 5e6) note2(`Téléchargement du modèle de traduction : ${Math.round((loaded / total) * 100)} % (${Math.round(total / 1e6)} Mo, une seule fois)`)
       } else if (m.type === 'ready') {
+        log(`traduction : modèle prêt (${m.ms} ms)`)
         note2('')
         resolve()
-      } else if (m.type === 'partial') trPending.get(m.id)?.onPart(m.index, m.text)
+      } else if (m.type === 'partial') {
+        log(`traduction : bulle ${m.index + 1} traduite`)
+        trPending.get(m.id)?.onPart(m.index, m.text)
+      }
       else if (m.type === 'result') {
         trPending.get(m.id)?.done(true)
         trPending.delete(m.id)
@@ -834,6 +852,7 @@ function startTranslator(): Promise<void> {
           trPending.delete(m.id)
         } else reject(new Error(m.message))
         lastError = `Traduction : ${m.message}`
+        log(lastError)
         note2(`Traduction impossible : ${m.message}`)
       }
     }
@@ -845,6 +864,7 @@ function startTranslator(): Promise<void> {
     }
   })
   note2('Chargement du modèle de traduction…')
+  log('traduction : chargement du modèle')
   worker.postMessage({ type: 'load' })
   trReady.catch(() => stopTranslator())
   return trReady
@@ -866,10 +886,11 @@ async function translate(texts: string[], onPart: (text: string, tr: string) => 
         },
         done: () => resolve(),
       })
+      log(`traduction : ${todo.length} bulle(s) à traduire`)
       trWorker?.postMessage({ type: 'translate', id, texts: todo })
     })
   }
-  trIdle = window.setTimeout(stopTranslator, 180_000)
+  trIdle = window.setTimeout(stopTranslator, 60_000)
 }
 
 trButton.addEventListener('click', (e) => {
@@ -1400,6 +1421,7 @@ let cameraGen = 0
 
 function stopCamera() {
   cameraGen++
+  liveTrack = null
   const stream = video.srcObject as MediaStream | null
   stream?.getTracks().forEach((t) => t.stop())
   video.srcObject = null
@@ -1452,6 +1474,8 @@ async function openCamera() {
   track?.addEventListener('ended', () => {
     if (mode === 'live' && document.visibilityState === 'visible') void backToLive()
   })
+  // Vidéo cachée jusqu'au bon zoom : pas de saut de cadrage à l'ouverture.
+  video.style.opacity = '0'
   video.srcObject = stream
   await video.play()
   // Le zoom et la mise au point se règlent une fois les images arrivées : sur
@@ -1460,6 +1484,10 @@ async function openCamera() {
   await firstFrame()
   if (gen !== cameraGen) return
   const zoom = await tuneCamera(track, label)
+  await firstFrame()
+  video.style.opacity = ''
+  liveTrack = track ?? null
+  log(`caméra prête : ${label || 'par défaut'}${zoom}`)
   startFrameLoop()
   const t = track?.getSettings()
   env.camera = t ? `${t.width}×${t.height} · ${label || 'caméra par défaut'}${zoom}` : ''
@@ -1476,21 +1504,73 @@ function firstFrame() {
   })
 }
 
+// Zoom de la caméra. Sur les caméras virtuelles de l'iPhone, Safari compte le
+// zoom à partir de l'objectif principal (min 0,5 = ultra grand-angle) : ×1
+// donne le cadrage de l'app Appareil photo. Si le minimum est 1 (ultra
+// grand-angle = ×1), on prend ×1,5. Un pincement sur l'image en direct change
+// le zoom, et l'app le retient.
+const ZOOM_KEY = 'shiori.zoom'
+let liveTrack: MediaStreamTrack | null = null
+let zoomRange: { min: number; max: number } | null = null
+
 async function tuneCamera(track: MediaStreamTrack | undefined, label: string) {
   if (!track) return ''
   try {
     const caps = (track.getCapabilities?.() ?? {}) as ZoomCaps
     const advanced: Record<string, unknown>[] = []
-    const wantZoom = /triple|dual|double/i.test(label) && !!caps.zoom && caps.zoom.min <= 2 && caps.zoom.max >= 2
-    if (wantZoom) advanced.push({ zoom: 2 })
+    zoomRange = caps.zoom && caps.zoom.max > caps.zoom.min ? { min: caps.zoom.min, max: caps.zoom.max } : null
+    if (zoomRange && /triple|dual|double/i.test(label)) {
+      const saved = Number(localStorage.getItem(ZOOM_KEY))
+      const wanted = saved > 0 ? saved : zoomRange.min < 1 ? 1 : 1.5
+      advanced.push({ zoom: Math.min(zoomRange.max, Math.max(zoomRange.min, wanted)) })
+    }
     if (caps.focusMode?.includes('continuous')) advanced.push({ focusMode: 'continuous' })
     if (advanced.length) await track.applyConstraints({ advanced } as MediaTrackConstraints)
     const z = (track.getSettings() as MediaTrackSettings & { zoom?: number }).zoom
-    return z ? ` · zoom ×${z}` : ''
+    return z ? ` · zoom ×${Math.round(z * 100) / 100}${zoomRange ? ` (${zoomRange.min} à ${zoomRange.max})` : ''}` : ''
   } catch {
     return '' // réglages non gérés : tant pis
   }
 }
+
+// Pincement sur l'image en direct : zoom de la caméra.
+let pinch: { d: number; z: number } | null = null
+let zoomPending: number | null = null
+const touchDist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
+const stageEl = $('stage')
+stageEl.addEventListener('touchstart', (e) => {
+  if (e.touches.length !== 2 || mode !== 'live' || !liveTrack || !zoomRange) return
+  const z = (liveTrack.getSettings() as MediaTrackSettings & { zoom?: number }).zoom ?? 1
+  pinch = { d: touchDist(e.touches), z }
+}, { passive: true })
+stageEl.addEventListener('touchmove', (e) => {
+  if (!pinch || e.touches.length !== 2 || !liveTrack || !zoomRange) return
+  const z = Math.min(zoomRange.max, Math.max(zoomRange.min, (pinch.z * touchDist(e.touches)) / pinch.d))
+  const first = zoomPending === null
+  zoomPending = Math.round(z * 20) / 20
+  setStatus(`Zoom ×${zoomPending.toLocaleString('fr-FR')}`)
+  if (first) {
+    requestAnimationFrame(async () => {
+      const zz = zoomPending
+      zoomPending = null
+      if (zz === null || !liveTrack) return
+      await liveTrack.applyConstraints({ advanced: [{ zoom: zz }] } as unknown as MediaTrackConstraints).catch(() => {})
+    })
+  }
+}, { passive: true })
+stageEl.addEventListener('touchend', (e) => {
+  if (!pinch || e.touches.length > 0) return
+  pinch = null
+  const z = (liveTrack?.getSettings() as (MediaTrackSettings & { zoom?: number }) | undefined)?.zoom
+  if (z) {
+    localStorage.setItem(ZOOM_KEY, String(z))
+    log(`zoom ×${z}`)
+    const m = env.camera.match(/^(.*) · zoom ×[\d.]+(.*)$/)
+    if (m) env.camera = `${m[1]} · zoom ×${Math.round(z * 100) / 100}${m[2]}`
+  }
+  setTimeout(() => statusEl.textContent?.startsWith('Zoom') && setStatus(''), 800)
+})
+
 
 // Retour d'arrière-plan : iOS a pu couper la caméra.
 document.addEventListener('visibilitychange', () => {
@@ -1507,6 +1587,7 @@ function showApp() {
 // (plus de capteur allumé ni de lecture tant que l'image est figée).
 function freezeFrame() {
   if (mode !== 'live') return
+  log('figer')
   mode = 'frozen'
   freezeBtn.textContent = 'Reprendre'
   freezeBtn.classList.add('on')
@@ -1573,6 +1654,7 @@ const PICKING_KEY = 'shiori-picking'
 // Étape en cours de la photo (ouverture ou lecture), pour le message.
 const STAGE_KEY = 'shiori-photo-stage'
 const stage = (s: 'ouverture' | 'lecture') => {
+  log(`photo : ${s}`)
   try {
     sessionStorage.setItem(STAGE_KEY, s)
   } catch {
@@ -1685,10 +1767,17 @@ rotateBtn.addEventListener('click', async () => {
 })
 
 async function backToLive() {
+  log('retour à la caméra')
   photoGen++
   note(PHOTO_KEY, false)
   mode = 'live'
-  releaseStill()
+  // L'image figée reste affichée jusqu'à ce que la caméra soit prête (au bon
+  // zoom) : pas de passage par le noir ni de saut de cadrage.
+  rotateBtn.hidden = true
+  photoBitmap?.close()
+  photoBitmap = null
+  frozenBitmap?.close()
+  frozenBitmap = null
   // Les furigana de la photo ou de l'image figée ne valent plus pour la vidéo.
   scene = null
   anchor = null
@@ -1702,6 +1791,7 @@ async function backToLive() {
     await startCamera()
     await video.play()
   } catch (e) {
+    if (mode === 'live') releaseStill()
     if (mode !== 'live') return
     mode = 'off'
     freezeBtn.textContent = 'Caméra'
@@ -1712,6 +1802,7 @@ async function backToLive() {
     return
   }
   if (mode !== 'live') return
+  releaseStill()
   setStatus('')
   void loop()
 }
@@ -1856,6 +1947,32 @@ $('copy').addEventListener('click', async () => {
   }
   setTimeout(() => (btn.textContent = 'Copier les mesures'), 1800)
 })
+
+// Plantage à la dernière ouverture : on le dit dès l'écran d'accueil, avec un
+// rapport à copier (le journal des dernières étapes, gardé sur le téléphone).
+if (crash) {
+  const duringTranslation = crash.step.startsWith('traduction')
+  if (duringTranslation && settings.translate) {
+    // Sinon la traduction se relancerait toute seule et replanterait.
+    translateOn = false
+    settings.translate = false
+    saveSettings()
+  }
+  $('crash').hidden = false
+  $('crash-text').textContent =
+    `L\u2019app s\u2019est fermée d\u2019un coup la dernière fois, pendant : « ${crash.step} ». ` +
+    (duringTranslation ? 'La traduction est coupée ; touche « Traduire » pour réessayer. ' : '') +
+    'Copie le rapport et envoie-le-moi pour que je regarde.'
+  const btn = $<HTMLButtonElement>('crash-copy')
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(crash.report)
+      btn.textContent = 'Rapport copié'
+    } catch {
+      btn.textContent = 'Copie impossible'
+    }
+  })
+}
 
 function onSettingsChange() {
   const prev = { ...settings }

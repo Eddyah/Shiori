@@ -111,7 +111,7 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   reste la capture dans l'app, sans rien enregistrer.
 - Mise au point : sur iPhone Pro, l'objectif principal ne fait pas le point
   de près. On choisit la caméra virtuelle « triple » ou « double grand-angle »
-  (macro automatique) avec un zoom ×2. Le zoom se règle après la première
+  (macro automatique). Le zoom se règle après la première
   image reçue : réglé avant, iOS l'annonçait sans l'appliquer au premier
   démarrage (vue plus large qu'après « Reprendre »). L'identifiant de la
   caméra virtuelle est gardé (`shiori.camera`) pour l'ouvrir directement.
@@ -125,6 +125,21 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   package.json). Le build copie le modèle depuis Hugging Face (sans faire
   échouer le build) et le sert depuis le site ; le service worker le garde
   hors ligne. Bouton « Supprimer le modèle de traduction » dans Mesures.
+  Mémoire (plantage sur iPhone au chargement, 2026-12-20) : le worker de
+  traduction prend la version WebAssembly simple d'ONNX Runtime (plugin
+  `plainOrtForTransformers` dans `vite.config.ts`, 15 Mo au lieu de 29),
+  sans optimisation du graphe ni arène mémoire ; il s'arrête 60 s après la
+  dernière traduction. Mesuré sous Chromium : environ +500 Mo, contre +700.
+- Rapport de plantage (`src/journal.ts`) : chaque étape est notée dans le
+  stockage local, avec une marque « en cours » retirée quand la page passe
+  en arrière-plan. Si la marque est restée, la page a été fermée d'un coup :
+  l'écran d'accueil le dit, avec la dernière étape et un bouton « Copier le
+  rapport ». Plantage pendant la traduction : elle est coupée (sinon elle
+  se relancerait toute seule). Rien n'est envoyé.
+- Zoom : par défaut ×1 quand Safari compte le zoom depuis l'objectif
+  principal (minimum 0,5), sinon ×1,5 ; pincer l'image en direct change le
+  zoom, retenu (`shiori.zoom`). La vidéo reste cachée, et l'image figée
+  affichée, jusqu'à ce que la caméra soit au bon zoom (pas d'à-coup).
 - CI : les modèles sont gardés en cache (`actions/cache`) et les
   téléchargements réessayés : Hugging Face répond parfois 429.
 - Revue de bugs du 2026-12-19 corrigée (rapport

@@ -30,6 +30,7 @@ function load() {
   translator ??= pipeline('translation', MODEL, {
     dtype: 'q8',
     device: 'wasm',
+    session_options: { enableCpuMemArena: false, enableMemPattern: false, graphOptimizationLevel: 'disabled' },
     progress_callback: (p: { status: string; file?: string; loaded?: number; total?: number }) => {
       if (p.status === 'progress' && p.file && p.total) post({ type: 'progress', file: p.file, loaded: p.loaded ?? 0, total: p.total })
     },
