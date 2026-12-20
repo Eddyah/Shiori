@@ -9,10 +9,10 @@ import type { Backend, LangResponse, ModelId, OcrItem, OcrResponse, Token } from
 import { dictDate, lookupWords, type Word } from './dict'
 import { measureSkew, rotateBitmap } from './deskew'
 
-// Avant tout : rapport du plantage précédent, s'il y en a eu un.
+// First of all: report of the previous crash, if there was one.
 const crash = startJournal()
 
-// ---------- Éléments ----------
+// ---------- Elements ----------
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const video = $<HTMLVideoElement>('video')
 const still = $<HTMLCanvasElement>('still')
@@ -24,8 +24,8 @@ const sheet = $('sheet')
 const sheetText = $('sheet-text')
 const freezeBtn = $<HTMLButtonElement>('freeze')
 const rotateBtn = $('rotate') as HTMLButtonElement
-// Safari ignore user-scalable=no : on bloque le zoom de la page au pincement
-// (l'écran de scan ne doit pas bouger ; le double appui est réglé en CSS).
+// Safari ignores user-scalable=no: we block page zoom on pinch
+// (the scan screen must not move; double tap is handled in CSS).
 document.addEventListener('gesturestart', (e) => e.preventDefault())
 const sel = {
   model: $<HTMLSelectElement>('set-model'),
@@ -37,26 +37,26 @@ const sel = {
   lens: $<HTMLSelectElement>('set-lens'),
 }
 
-// ---------- Réglages, gardés sur le téléphone ----------
-// known : kanji connus, dont on masque les furigana (5 = N5, 4 = N5 et N4… ; 0 = aucun).
-// lens : « macro » = caméra virtuelle (bascule seule en macro de près), « main » =
-// objectif principal seul (pas de bascule macro, image nette sur une grande page).
+// ---------- Settings, kept on the phone ----------
+// known: known kanji, whose furigana are hidden (5 = N5, 4 = N5 and N4…; 0 = none).
+// lens: "macro" = virtual camera (switches to macro by itself up close), "main" =
+// main lens only (no macro switch, sharp image on a large page).
 type Settings = { model: ModelId; res: number; interval: number; backend: Backend; boxes: boolean; known: number; lens: 'macro' | 'main' }
 const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false, known: 0, lens: 'macro' }
 let settings: Settings = { ...DEFAULTS }
 try {
   settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('toumei-proto') ?? '{}') }
 } catch {
-  // réglages par défaut
+  // default settings
 }
-// Avec WebGPU, 1280 px devient le réglage conseillé : on y passe une fois les anciens réglages.
-// Lecture économe (seulement quand la caméra a bougé) par défaut, pour ne pas chauffer.
+// With WebGPU, 1280 px becomes the recommended setting: old settings are moved to it once.
+// Economical reading (only when the camera moved) by default, so the phone does not heat.
 if (localStorage.getItem('shiori-eco') !== '1') {
   settings.interval = -1
   try {
     localStorage.setItem('shiori-eco', '1')
   } catch {
-    // stockage indisponible
+    // storage unavailable
   }
 }
 if (localStorage.getItem('shiori-res-1280') !== '1') {
@@ -64,14 +64,14 @@ if (localStorage.getItem('shiori-res-1280') !== '1') {
   try {
     localStorage.setItem('shiori-res-1280', '1')
   } catch {
-    // stockage indisponible
+    // storage unavailable
   }
 }
 const saveSettings = () => {
   try {
     localStorage.setItem('toumei-proto', JSON.stringify(settings))
   } catch {
-    // stockage indisponible : tant pis
+    // storage unavailable: never mind
   }
 }
 sel.model.value = settings.model
@@ -83,10 +83,10 @@ sel.known.value = String(settings.known)
 sel.lens.value = settings.lens
 let known = knownKanji(settings.known)
 
-// ---------- Mise à jour ----------
-// GitHub Pages laisse le navigateur garder la page 10 minutes en cache : l'app
-// pourrait tourner sur une ancienne version. On compare avec version.json et,
-// si une autre version est en ligne, on recharge une fois avec une adresse neuve.
+// ---------- Update ----------
+// GitHub Pages lets the browser cache the page for 10 minutes: the app
+// could run an old version. We compare with version.json and,
+// if another version is live, reload once with a fresh URL.
 async function checkForUpdate() {
   if (import.meta.env.DEV) return
   try {
@@ -94,7 +94,7 @@ async function checkForUpdate() {
     if (!res.ok) return
     const { version } = (await res.json()) as { version: string }
     if (version === __APP_VERSION__) return
-    // Pas de rechargement pendant une photo ou une image figée : on attendra.
+    // No reload during a photo or a frozen image: we will wait.
     if (mode === 'photo' || mode === 'picking' || mode === 'frozen') return
     const key = 'shiori-reloaded-for'
     if (sessionStorage.getItem(key) === version) return
@@ -105,21 +105,21 @@ async function checkForUpdate() {
     note(PHOTO_KEY, false)
     location.replace(url.href)
   } catch {
-    // hors ligne : on garde la version actuelle
+    // offline: keep the current version
   }
 }
 void checkForUpdate()
-// Service worker : l'app de l'écran d'accueil s'ouvre aussi sans réseau.
+// Service worker: the home-screen app also opens without a network.
 if ('serviceWorker' in navigator && !import.meta.env.DEV) {
   navigator.serviceWorker.register('./sw.js').catch(() => {
-    // pas de mode hors ligne : tant pis
+    // no offline mode: never mind
   })
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') void checkForUpdate()
 })
 
-// ---------- Mesures ----------
+// ---------- Measurements ----------
 type Run = { key: string; at: number; capture: number; ocr: number; lang: number; total: number; chars: number; items: number; size: string; detect: string }
 const runs: Run[] = []
 const env = {
@@ -230,12 +230,12 @@ function report() {
 }
 
 // ---------- Workers ----------
-// Résultat d'une lecture. `aborted` : le worker a été relancé ou a planté
-// pendant la lecture ; on garde alors les furigana déjà affichés.
+// Result of a read. `aborted`: the worker was restarted or crashed
+// during the read; the furigana already shown are kept.
 type OcrResult = { ms: number; items: OcrItem[]; detect?: string; aborted?: boolean }
 let ocrWorker: Worker
 let ocrReady: Promise<void>
-let ocrFailed: string | null = null // modèles impossibles à charger
+let ocrFailed: string | null = null // models that cannot be loaded
 let pendingOcr = new Map<number, (r: OcrResult) => void>()
 let ocrErrorsInRow = 0
 
@@ -247,14 +247,14 @@ function abortPendingOcr() {
   pendingOcr = new Map()
 }
 
-// Filet de sécurité mémoire (plantage du 2026-12-20, demande : lire 100 pages
-// d'affilée) : le worker OCR est remplacé toutes les RECYCLE_READS lectures.
-// L'ancien rend d'abord sa mémoire GPU (sessions et appareil détruits), puis
-// le nouveau charge les modèles depuis le cache (environ 1 s) ; la lecture
-// suivante l'attend. Rien ne se voit à l'écran.
+// Memory safety net (crash of 2026-12-20, request: read 100 pages
+// in a row): the OCR worker is replaced every RECYCLE_READS reads.
+// The old one first gives back its GPU memory (sessions and device destroyed), then
+// the new one loads the models from the cache (about 1 s); the next read
+// waits for it. Nothing shows on screen.
 const RECYCLE_READS = 10
 let ocrReads = 0
-let gpuCacheMb = 0 // mémoire gardée en réserve par ONNX Runtime après la dernière lecture
+let gpuCacheMb = 0 // memory kept in reserve by ONNX Runtime after the last read
 let recycling = false
 function recycleOcrWorker() {
   if (recycling) return
@@ -293,7 +293,7 @@ function startOcrWorker() {
   env.providers = ''
   ocrWorker = new Worker(new URL('./ocr.worker.ts', import.meta.url), { type: 'module' })
   const ready = new Promise<void>((resolve, reject) => {
-    // Worker qui ne démarre pas ou qui est tué par iOS.
+    // Worker that does not start or that iOS kills.
     ocrWorker.onerror = (e) => {
       e.preventDefault()
       abortPendingOcr()
@@ -334,7 +334,7 @@ function startOcrWorker() {
       }
     }
   })
-  // Premier lancement : jusqu'à 30 Mo de modèles à télécharger.
+  // First launch: up to 30 MB of models to download.
   ocrReady = timeout(ready, 120_000, 'chargement des modèles trop long')
   ocrReady.catch((e) => {
     ocrFailed = e instanceof Error ? e.message : String(e)
@@ -367,7 +367,7 @@ const langReady = timeout(
       } else {
         lastError = m.message
         renderMetrics()
-        // Erreur sans numéro : le dictionnaire n'a pas pu se charger.
+        // Error without an id: the dictionary could not load.
         if (m.id === undefined) reject(new Error(m.message))
         else {
           pendingLang.get(m.id)?.({ ms: 0, tokens: [] })
@@ -384,12 +384,12 @@ langReady.catch((e) => {
 })
 
 let seq = 0
-// Une lecture qui ne répond pas en 20 s (GPU perdu, worker bloqué) est abandonnée
-// et le worker relancé.
+// A read that does not answer within 20 s (GPU lost, worker stuck) is abandoned
+// and the worker restarted.
 const runOcr = (bitmap: ImageBitmap) =>
   new Promise<OcrResult>((resolve) => {
     const id = ++seq
-    // Sans WebGPU (WebAssembly, un seul cœur), une page dense prend plus de 20 s.
+    // Without WebGPU (WebAssembly, single core), a dense page takes more than 20 s.
     const limit = env.providers.startsWith('webgpu') ? 20_000 : 120_000
     const timer = setTimeout(() => {
       if (!pendingOcr.has(id)) return
@@ -417,11 +417,11 @@ const runLang = (texts: string[]) =>
     langWorker.postMessage({ type: 'tokenize', id, texts })
   })
 
-// ---------- Source de l'image et correspondance avec l'écran ----------
+// ---------- Image source and mapping to the screen ----------
 type Source = { el: CanvasImageSource; w: number; h: number; fit: 'cover' | 'contain' }
-// intro : écran d'accueil ; live : caméra en direct ; frozen : image figée
-// (caméra coupée) ; photo ; picking : sélecteur de photo d'iOS ouvert ;
-// off : caméra coupée après une erreur.
+// intro: home screen; live: live camera; frozen: frozen image
+// (camera off); photo; picking: iOS photo picker open;
+// off: camera off after an error.
 type Mode = 'intro' | 'live' | 'frozen' | 'photo' | 'picking' | 'off'
 let mode: Mode = 'intro'
 let photoBitmap: ImageBitmap | null = null
@@ -435,8 +435,8 @@ function currentSource(): Source | null {
   return null
 }
 
-// Passe des coordonnées de l'image source aux coordonnées de l'écran.
-// Zoom au pincement sur une photo ou une image figée (pas en direct).
+// Maps coordinates of the source image to screen coordinates.
+// Pinch zoom on a photo or a frozen image (not live).
 let still_ = { s: 1, x: 0, y: 0 }
 function mapper(src: Source) {
   const dw = overlay.clientWidth
@@ -462,7 +462,7 @@ function sizeCanvas(c: HTMLCanvasElement) {
   return ctx
 }
 
-// Photo ou image figée, dessinée à la place de la vidéo.
+// Photo or frozen image, drawn in place of the video.
 function drawStill() {
   if (mode !== 'photo' && mode !== 'frozen' && !(mode === 'live' && hold)) return
   const src = currentSource()
@@ -486,9 +486,9 @@ function releaseStill() {
   still.hidden = true
 }
 
-// ---------- Dessin des furigana ----------
-// ref : vignette de l'image lue, pour suivre ensuite le mouvement de la caméra.
-// prev : où étaient affichées les zones de la lecture précédente, pour éviter les sauts.
+// ---------- Drawing the furigana ----------
+// ref: thumbnail of the image read, to then track the camera motion.
+// prev: where the zones of the previous read were shown, to avoid jumps.
 type Scene = {
   src: Source
   ratio: number
@@ -498,24 +498,24 @@ type Scene = {
   prev?: { text: string; r: Rect }[]
 }
 let scene: Scene | null = null
-// Passage de l'image lue à l'image affichée maintenant, en points d'écran :
-// point affiché = centre + s × (point lu − centre) + (x, y).
-// s change quand on s'approche ou s'éloigne du texte.
+// From the image read to the image shown now, in screen points:
+// shown point = centre + s × (read point − centre) + (x, y).
+// s changes when moving closer to or away from the text.
 type View = { s: number; x: number; y: number }
 let view: View = { s: 1, x: 0, y: 0 }
 let trackingLost = false
-// Image de référence du suivi. Quand la caméra s'en éloigne trop, on en prend
-// une nouvelle (base = mouvement cumulé depuis l'image lue, en pixels de vignette).
+// Tracking reference image. When the camera moves too far from it, we take
+// a new one (base = cumulative motion since the image read, in thumbnail pixels).
 type Motion = { s: number; dx: number; dy: number }
 let anchor: { pyr: Pyramid; base: Motion; last: Motion } | null = null
 
-// Centre de l'image source à l'écran (centre du zoom).
+// Centre of the source image on screen (zoom centre).
 function viewCenter() {
   if (!scene) return { x: 0, y: 0 }
   const m = mapper(scene.src)
   return { x: m.x(scene.src.w / 2), y: m.y(scene.src.h / 2) }
 }
-// Point de la mise en page (image lue) vers l'écran, et l'inverse.
+// Point of the layout (image read) to the screen, and the inverse.
 function toScreen(r: Rect): Rect {
   const c = viewCenter()
   return { x: c.x + view.s * (r.x - c.x) + view.x, y: c.y + view.s * (r.y - c.y) + view.y, w: r.w * view.s, h: r.h * view.s }
@@ -525,23 +525,23 @@ function fromScreen(r: Rect): Rect {
   return { x: c.x + (r.x - view.x - c.x) / view.s, y: c.y + (r.y - view.y - c.y) / view.s, w: r.w / view.s, h: r.h / view.s }
 }
 
-// Zones de texte à l'écran et regroupement en bulles.
+// Text zones on screen and grouping into bubbles.
 type Rect = { x: number; y: number; w: number; h: number }
-// r : texte lui-même, pour poser les furigana. g : cadre pour regrouper les
-// zones en bulles (celui d'avant la mesure de l'encre, qui regroupait mieux).
-// bend : ligne penchée ou courbée, posée droite dans r et g ; sa vraie place
-// sur l'image pour dessiner les furigana et toucher un mot (src/bend.ts).
+// r: the text itself, to place the furigana. g: box used to group the
+// zones into bubbles (the one from before the ink measurement, which grouped better).
+// bend: slanted or curved line, laid straight in r and g; its real place
+// on the image to draw the furigana and tap a word (src/bend.ts).
 type Placed = { i: number; r: Rect; g: Rect; n: number; orient: 'v' | 'h' | '?'; bend?: Bend }
-// tight : bulle trop serrée pour ses furigana, montrée dans le panneau du bas
-// (num : son numéro sur la page). size : taille commune de ses furigana.
+// tight: bubble too tight for its furigana, shown in the bottom panel
+// (num: its number on the page). size: common size of its furigana.
 type Bubble = {
   r: Rect; members: Placed[]; vertical: boolean; tight: boolean; num: number; size: number; text: string
-  // Bloc de texte suivi (roman, résumé) : ses phrases, et les lignes qui
-  // finissent un paragraphe (la phrase s'arrête là même sans 。).
+  // Running text block (novel, summary): its sentences, and the lines that
+  // end a paragraph (the sentence stops there even without 。).
   sentences?: Bubble[]; breaks?: Set<Placed>
-  // Phrase d'un bloc : morceaux de lignes qu'elle couvre, et à l'écran.
+  // Sentence of a block: pieces of lines it covers, and on screen.
   range?: { p: Placed; from: number; to: number }[]; spans?: Rect[]
-  // Bord gauche du bloc (texte horizontal) : le numéro d'une phrase va dans la marge.
+  // Left edge of the block (horizontal text): a sentence's number goes in the margin.
   edge?: number
 }
 let bubbles: Bubble[] = []
@@ -553,14 +553,14 @@ let selectedPoint: { x: number; y: number } | null = null
 
 function placeItems(sc: Scene): Placed[] {
   const m = mapper(sc.src)
-  const k = sc.ratio // de l'image envoyée à l'OCR vers l'image source
+  const k = sc.ratio // from the image sent to the OCR to the source image
   const screen = (b: OcrItem['box']) => ({ x: m.x(b.x * k), y: m.y(b.y * k), w: b.width * k * m.scale, h: b.height * k * m.scale })
   return sc.items.map((item, i) => {
     const r = screen(item.box)
     const n = [...item.text].length
-    // Un seul caractère : impossible de savoir s'il est écrit en colonne ou en ligne.
+    // A single character: no way to know whether it is in a column or a row.
     const orient = n < 2 ? '?' : r.h > r.w * 1.4 ? 'v' : 'h'
-    // Boîte de l'encre mesurée dans l'image quand elle est plausible, sinon estimation.
+    // Ink box measured in the image when plausible, otherwise an estimate.
     const ink = item.ink ? screen(item.ink) : null
     const ok = ink && ink.w > 2 && ink.h > 2 && (orient === 'v' ? ink.h > ink.w * (n / 3) : orient === 'h' ? ink.w > ink.h * (n / 3) : true)
     const bend = item.path ? makeBend(item.path.map((v, j) => (j % 2 ? m.y(v * k) : m.x(v * k))), orient === 'v', r) : undefined
@@ -568,17 +568,17 @@ function placeItems(sc: Scene): Placed[] {
   })
 }
 
-// Ce qui n'est pas du texte à lire (2026-12-20, page de manga) : lignes sans
-// kana ni kanji (« 000 », « 46V », numéro de page), caractère isolé peu sûr,
-// petits morceaux bien plus petits que le texte autour (trames, motifs lus
-// « 工 », « 王 »), et fragments coupés par le bord de l'image (« あ器 »).
+// What is not text to read (2026-12-20, manga page): lines with no
+// kana or kanji (「000」, 「46V」, page number), unsure lone character,
+// small pieces much smaller than the text around (screentones, patterns read
+// 「工」, 「王」), and fragments cut by the image edge (「あ器」).
 const JAPANESE = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uff66-\uff9f]/
 const KANA_ONLY = /^[\u3040-\u30ff…・ー。、！？!?]+$/
 function keepText(ps: Placed[], sc: Scene): Placed[] {
   const charSize = (p: Placed) => (p.orient === 'v' ? p.r.w : p.orient === 'h' ? p.r.h : Math.min(p.r.w, p.r.h))
   const sizes = ps.filter((p) => p.n >= 2).map(charSize).sort((a, b) => a - b)
   const median = sizes.length ? sizes[sizes.length >> 1] : 0
-  // Pas des caractères le long de la ligne.
+  // Character pitch along the line.
   const pitch = (p: Placed) => (p.orient === 'h' ? p.r.w : p.r.h) / p.n
   const pitches = ps.filter((p) => p.n >= 4 && p.orient !== '?').map(pitch).sort((a, b) => a - b)
   const medianPitch = pitches.length ? pitches[pitches.length >> 1] : 0
@@ -586,29 +586,39 @@ function keepText(ps: Placed[], sc: Scene): Placed[] {
   const W = sc.src.w
   const H = sc.src.h
   const edge = Math.max(W, H) * 0.01
-  // Furigana imprimés plus longs (« ちちおや ははおや » au-dessus de 父親と母親,
-  // « けっこんあいて » : pages d'exercices, 2026-12-20) : kana seuls, moins de
-  // 0,72 fois la taille de la ligne à kanji qu'ils surmontent (ou bordent à
-  // droite, pour une colonne), collés à elle ou posés dans son cadre.
+  // Longer printed furigana (「ちちおや ははおや」 above 父親と母親,
+  // 「けっこんあいて」: exercise pages, 2026-12-20): kana only, less than
+  // 0.72 times the size of the kanji line they sit above (or beside, to
+  // the right, for a column), touching it or lying inside its box.
   const KANJI = /[\u3400-\u9fff\uf900-\ufaff]/
   const big = ps.filter((q) => q.n >= 2 && KANJI.test(sc.items[q.i].text))
   const printedRuby = (p: Placed, text: string) => {
     if (p.n < 2 || !KANA_ONLY.test(text.replace(/[\s,，.．]+/g, ''))) return false
     const hit = big.some((q) => {
       if (q === p || (q.orient === 'v' ? p.orient === 'h' : p.orient === 'v')) return false
-      // Taille des caractères de la ligne : son épaisseur, ou son pas si elle
-      // est plus petite (le cadre d'une colonne penchée relue est plus large).
+      // Character size of the line: its thickness, or its pitch if that
+      // is smaller (the box of a reread slanted column is wider).
       const cs = Math.min(charSize(q), pitch(q))
-      if (charSize(p) >= cs * 0.72) return false
-      // Petits signes aussi le long de la ligne (sauf groupes séparés par des
-      // blancs) : une colonne de kana étroite (« れてるし。 ») n'en est pas.
-      if (!/\s/.test(text.trim()) && pitch(p) >= cs * 0.75) return false
-      if (q.orient === 'v') {
-        const gap = p.r.x - (q.r.x + q.r.w)
-        return gap > -cs && gap < 0.6 * cs && p.r.x + p.r.w / 2 > q.r.x + q.r.w / 2 && overlap(p.r.y, p.r.y + p.r.h, q.r.y, q.r.y + q.r.h) >= 0.6 * p.r.h
+      // Without blanks, the pitch along the line is the clearest sign: furigana
+      // are about half the pitch of their line (a narrow kana column like
+      // 「れてるし。」 has the same pitch). With blanks between groups, the pitch
+      // is meaningless: compare thickness only.
+      const small = /\s/.test(text.trim())
+        ? charSize(p) < cs * 0.72
+        : pitch(p) < pitch(q) * 0.65 && charSize(p) < charSize(q) * 0.95
+      if (!small) return false
+      // Slanted line reread straight (src/bend.ts): bring the furigana into its upright frame.
+      let pr = p.r
+      if (q.bend) {
+        const c = unbendPoint(q.bend, p.r.x + p.r.w / 2, p.r.y + p.r.h / 2)
+        pr = { x: c.x - p.r.w / 2, y: c.y - p.r.h / 2, w: p.r.w, h: p.r.h }
       }
-      const gap = q.r.y - (p.r.y + p.r.h)
-      return gap > -cs && gap < 0.6 * cs && p.r.y + p.r.h / 2 < q.r.y + q.r.h / 2 && overlap(p.r.x, p.r.x + p.r.w, q.r.x, q.r.x + q.r.w) >= 0.6 * p.r.w
+      if (q.orient === 'v') {
+        const gap = pr.x - (q.r.x + q.r.w)
+        return gap > -cs && gap < 0.6 * cs && pr.x + pr.w / 2 > q.r.x + q.r.w / 2 && overlap(pr.y, pr.y + pr.h, q.r.y, q.r.y + q.r.h) >= 0.6 * pr.h
+      }
+      const gap = q.r.y - (pr.y + pr.h)
+      return gap > -cs && gap < 0.6 * cs && pr.y + pr.h / 2 < q.r.y + q.r.h / 2 && overlap(pr.x, pr.x + pr.w, q.r.x, q.r.x + q.r.w) >= 0.6 * pr.w
     })
     return !!hit
   }
@@ -617,11 +627,11 @@ function keepText(ps: Placed[], sc: Scene): Placed[] {
     if (p.n === 0 || !JAPANESE.test(it.text)) return false
     if (p.n === 1 && it.confidence < 0.7) return false
     if (p.n <= 2 && median > 0 && charSize(p) < median * 0.45) return false
-    // Furigana imprimés dans la page (ひんぱん à côté de 頻繁) : quelques kana
-    // deux fois plus petits que le texte.
+    // Printed furigana in the page (ひんぱん next to 頻繁): a few kana
+    // half the size of the text.
     if (p.n <= 4 && p.n >= 2 && KANA_ONLY.test(it.text) && medianPitch > 0 && pitch(p) < medianPitch * 0.7) return false
     if (printedRuby(p, it.text)) return false
-    // Court et peu sûr : motif ou dessin pris pour du texte (fleurs → « 次衣。 »).
+    // Short and unsure: pattern or drawing taken for text (flowers → 「次衣。」).
     if (p.n <= 3 && it.confidence < 0.65) return false
     const b = it.box
     const cut = b.x * k <= edge || b.y * k <= edge || (b.x + b.width) * k >= W - edge || (b.y + b.height) * k >= H - edge
@@ -630,17 +640,17 @@ function keepText(ps: Placed[], sc: Scene): Placed[] {
   })
 }
 
-// L'OCR élargit ses cadres pour bien lire les bords des caractères : de 40 %
-// de l'épaisseur du texte sur les côtés, de 60 % aux deux bouts (cadre =
-// texte + 1,8 × épaisseur en travers). Pour placer les furigana, on revient
-// au texte lui-même : sinon une colonne semble toucher sa voisine, et les
-// lectures glissent vers le kanji d'à côté. Le pas des caractères compte aussi
-// l'interlettre, d'où le 0,82 pour l'épaisseur des caractères.
+// The OCR widens its boxes to read the character edges well: by 40 %
+// of the text thickness on the sides, by 60 % at both ends (box =
+// text + 1.8 × thickness across). To place furigana, we go back
+// to the text itself: otherwise a column seems to touch its neighbour, and the
+// readings slide towards the next kanji. The character pitch also includes
+// the letter spacing, hence the 0.82 for the character thickness.
 function tighten(r: Rect, n: number, orient: 'v' | 'h' | '?'): Rect {
   const cx = r.x + r.w / 2
   const cy = r.y + r.h / 2
   if (orient === 'v') {
-    const pad = Math.min(r.w / 3, (r.h - n * r.w * 0.4) / 2) // bouts ajoutés par l'OCR
+    const pad = Math.min(r.w / 3, (r.h - n * r.w * 0.4) / 2) // ends added by the OCR
     const h = r.h - 2 * Math.max(0, pad)
     const w = Math.min(r.w * 0.78, (h / n) * 0.82)
     return { x: cx - w / 2, y: r.y + Math.max(0, pad), w, h }
@@ -655,7 +665,7 @@ function tighten(r: Rect, n: number, orient: 'v' | 'h' | '?'): Rect {
   return { x: cx - side / 2, y: cy - side / 2, w: side, h: side }
 }
 
-// Cadre de regroupement : épaisseur ramenée à un caractère environ.
+// Grouping box: thickness brought down to about one character.
 function groupRect(r: Rect, n: number, orient: 'v' | 'h' | '?'): Rect {
   const cx = r.x + r.w / 2
   const cy = r.y + r.h / 2
@@ -673,15 +683,15 @@ function groupRect(r: Rect, n: number, orient: 'v' | 'h' | '?'): Rect {
 
 const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.min(a1, b1) - Math.max(a0, b0)
 
-// Deux zones vont dans la même bulle si elles sont voisines, de même sens et de taille proche.
-// Écart maximal entre deux colonnes d'une même bulle, en largeurs de colonne.
-// Dans une bulle, les colonnes se touchent presque (écart ≈ 0,1) ; entre deux
-// bulles voisines, l'écart était de 0,9 sur la page 91 testée (2026-12-20).
+// Two zones go into the same bubble if they are neighbours, in the same direction and of similar size.
+// Maximum gap between two columns of the same bubble, in column widths.
+// Inside a bubble, columns almost touch (gap ≈ 0.1); between two
+// neighbouring bubbles, the gap was 0.9 on page 91 tested (2026-12-20).
 let VGAP = 0.55
 function sameBubble(a: Placed, b: Placed, items: OcrItem[]) {
   if (items[a.i].walls?.includes(b.i)) return false
   if (a.orient !== '?' && b.orient !== '?' && a.orient !== b.orient) return false
-  // Deux caractères isolés : on suppose des colonnes, le cas le plus courant dans un manga.
+  // Two lone characters: assume columns, the most common case in a manga.
   const vertical = a.orient !== 'h' && b.orient !== 'h'
   const A = a.g
   const B = b.g
@@ -689,14 +699,14 @@ function sameBubble(a: Placed, b: Placed, items: OcrItem[]) {
     const wa = Math.min(A.w, A.h)
     const wb = Math.min(B.w, B.h)
     if (Math.max(wa, wb) > 1.8 * Math.min(wa, wb)) return false
-    // Une même colonne coupée en deux par le repérage : morceaux l'un sous
-    // l'autre, presque collés (2026-12-20, « それでね » / « 今度一緒に »).
+    // The same column split in two by detection: pieces one below
+    // the other, almost touching (2026-12-20, 「それでね」 / 「今度一緒に」).
     const vgap = Math.max(B.y - (A.y + A.h), A.y - (B.y + B.h))
     if (overlap(A.x, A.x + A.w, B.x, B.x + B.w) >= 0.6 * Math.min(A.w, B.w) && vgap <= 0.6 * Math.max(wa, wb)) return true
     const gap = Math.max(B.x - (A.x + A.w), A.x - (B.x + B.w))
-    // Les colonnes d'une bulle partent presque du même haut : la plus courte
-    // est en bonne partie à côté de l'autre. Deux bulles l'une sous l'autre ne
-    // se touchent que par un coin (2026-12-20, bulles collées en une).
+    // The columns of a bubble start at almost the same top: the shorter one
+    // is largely beside the other. Two bubbles one above the other only
+    // touch at a corner (2026-12-20, bubbles glued into one).
     return gap <= VGAP * Math.max(wa, wb) && overlap(A.y, A.y + A.h, B.y, B.y + B.h) >= 0.5 * Math.min(A.h, B.h)
   }
   if (Math.max(A.h, B.h) > 1.8 * Math.min(A.h, B.h)) return false
@@ -726,8 +736,8 @@ function groupBubbles(ps: Placed[], items: OcrItem[]): Bubble[] {
     const v = members.filter((p) => p.orient === 'v').length
     const h = members.filter((p) => p.orient === 'h').length
     const vertical = v > h || (v === h && members.every((p) => p.orient === '?'))
-    // Ordre de lecture : colonnes de droite à gauche, lignes de haut en bas.
-    // Les morceaux d'une même colonne se lisent de haut en bas.
+    // Reading order: columns right to left, rows top to bottom.
+    // Pieces of the same column are read top to bottom.
     if (vertical) sortColumns(members)
     else members.sort((a, b) => a.g.y - b.g.y)
     const x0 = Math.min(...members.map((p) => p.g.x))
@@ -738,11 +748,11 @@ function groupBubbles(ps: Placed[], items: OcrItem[]): Bubble[] {
   })
 }
 
-// ---------- Mode texte : roman, résumé, texte suivi (2026-12-20) ----------
-// Un bloc de texte suivi : au moins 4 colonnes (ou lignes) parallèles, de
-// même taille de caractères, qui partent du même bord et se suivent à
-// intervalle régulier. On les lit d'un trait, puis on découpe en phrases.
-// « Manga » ou « Texte » forcé par le bouton du panneau, pour la lecture en cours.
+// ---------- Text mode: novel, summary, running text (2026-12-20) ----------
+// A running text block: at least 4 parallel columns (or rows), with the
+// same character size, starting from the same edge and following each other at
+// a regular interval. They are read in one go, then split into sentences.
+// "Manga" or "Texte" forced by the panel button, for the current read.
 type TextMode = 'auto' | 'manga' | 'texte'
 let textMode: TextMode = 'auto'
 const lineLen = (p: Placed) => (p.orient === 'v' ? p.r.h : p.r.w)
@@ -760,16 +770,16 @@ function proseBlocks(ps: Placed[], items: OcrItem[], force: boolean): Placed[][]
     const pb = linePitch(b)
     const long = a.n >= 6 && b.n >= 6
     if (long && Math.max(pa, pb) > 1.5 * Math.min(pa, pb)) return false
-    // Une ligne courte (fin de paragraphe) a un pas mal mesuré : on prend celui de l'autre.
+    // A short line (end of paragraph) has a badly measured pitch: take the other's.
     const k = long ? (pa + pb) / 2 : Math.max(pa, pb)
     const v = a.orient === 'v'
-    // Une même colonne coupée en deux par le repérage : morceaux bout à bout.
+    // The same column split in two by detection: pieces end to end.
     const ov = v ? overlap(a.r.x, a.r.x + a.r.w, b.r.x, b.r.x + b.r.w) / Math.min(a.r.w, b.r.w)
       : overlap(a.r.y, a.r.y + a.r.h, b.r.y, b.r.y + b.r.h) / Math.min(a.r.h, b.r.h)
     const gapAlong = Math.max(lineStart(b) - (lineStart(a) + lineLen(a)), lineStart(a) - (lineStart(b) + lineLen(b)))
     if (ov >= 0.5 && gapAlong >= -0.3 * k && gapAlong <= 1.5 * k) return true
-    // Colonnes voisines : l'encre mesurée englobe parfois les furigana imprimés
-    // (colonne plus large) et l'OCR peut sauter une colonne : écart de 3 caractères au plus.
+    // Neighbouring columns: the measured ink sometimes includes printed furigana
+    // (wider column) and the OCR may skip a column: gap of 3 characters at most.
     const gap = v ? Math.max(b.r.x - (a.r.x + a.r.w), a.r.x - (b.r.x + b.r.w)) : Math.max(b.r.y - (a.r.y + a.r.h), a.r.y - (b.r.y + b.r.h))
     if (gap > 3 * k) return false
     return Math.abs(lineStart(a) - lineStart(b)) <= 2.5 * k
@@ -784,17 +794,17 @@ function proseBlocks(ps: Placed[], items: OcrItem[], force: boolean): Placed[][]
   return [...groups.values()].filter((g) => {
     if (g.length < (force ? 2 : 4)) return false
     if (force) return true
-    // Page d'exercices (questions ①②, choix, cases □) : des blocs séparés, lus
-    // comme des bulles (demandé le 2026-12-20, le texte suivi les hachait).
-    // Compté sur toute la page : une question peut tomber dans un autre bloc.
+    // Exercise page (questions ①②, choices, boxes □): separate blocks, read
+    // like bubbles (asked on 2026-12-20, running text chopped them up).
+    // Counted over the whole page: a question may fall into another block.
     if (exercise) return false
-    // Des lignes longues : une grande bulle de manga a des colonnes de quelques caractères.
+    // Long lines: a large manga bubble has columns of a few characters.
     return g.filter((p) => p.n >= 8).length >= 3 && median_(g.map((p) => p.n)) >= 10
   })
 }
 
-// Ordre de lecture d'un bloc : colonnes de droite à gauche (lignes de haut en
-// bas), morceaux d'une même colonne bout à bout. Rend les colonnes.
+// Reading order of a block: columns right to left (rows top to
+// bottom), pieces of the same column end to end. Returns the columns.
 function proseColumns(members: Placed[], vertical: boolean): Placed[][] {
   const sorted = [...members].sort((a, b) => (vertical ? lineAcross(b) - lineAcross(a) : lineAcross(a) - lineAcross(b)))
   const cols: Placed[][] = []
@@ -817,9 +827,9 @@ function proseColumns(members: Placed[], vertical: boolean): Placed[][] {
 
 function proseBubble(members: Placed[], vertical: boolean): Bubble {
   const cols = proseColumns(members, vertical)
-  // Fin de paragraphe : colonne qui s'arrête nettement avant ses voisines
-  // (1,5 caractère au moins ; une ligne justifiée finit à 1 près, et l'OCR
-  // perd parfois le « ——。 » qui termine un paragraphe).
+  // End of paragraph: a column that stops clearly before its neighbours
+  // (1.5 characters at least; a justified line ends within 1, and the OCR
+  // sometimes drops the 「——。」 that ends a paragraph).
   const pitch = median_(members.filter((p) => p.n >= 6).map(linePitch)) || median_(members.map(linePitch))
   const ends = cols.map((c) => Math.max(...c.map((p) => lineStart(p) + lineLen(p))))
   const breaks = new Set<Placed>()
@@ -835,11 +845,11 @@ function proseBubble(members: Placed[], vertical: boolean): Bubble {
   return { r: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, members: ordered, vertical, tight: false, num: 0, size: 0, text: '', sentences: [], breaks }
 }
 
-// Lignes de la page en bulles et blocs de texte suivi.
-// Livre ouvert : les colonnes de la page voisine, de l'autre côté de la
-// reliure (un trait les sépare des colonnes du texte), ne sont pas lues ; on
-// ne garde que la page du bloc de texte (demandé le 2026-12-20, en mode texte
-// comme en mode manga).
+// Page lines into bubbles and running text blocks.
+// Open book: the columns of the facing page, on the other side of the
+// binding (a stroke separates them from the text columns), are not read; we
+// only keep the page of the text block (asked on 2026-12-20, in text mode
+// as in manga mode).
 function otherPage(ps: Placed[], items: OcrItem[]): Set<Placed> {
   const out = new Set<Placed>()
   const blocks = proseBlocks(ps, items, false).filter((g) => g.filter((p) => p.orient === 'v').length * 2 >= g.length)
@@ -856,7 +866,7 @@ function otherPage(ps: Placed[], items: OcrItem[]): Set<Placed> {
       if (items[p.i].walls?.some((j) => idx.has(j))) out.add(p)
     }
   }
-  // Ce qui est encore plus loin de l'autre côté suit la même page voisine.
+  // Whatever is even further on the other side belongs to the same facing page.
   const all = blocks.flat()
   const left = Math.min(...all.map((q) => q.r.x))
   const mid = (q: Placed) => q.r.x + q.r.w / 2
@@ -867,16 +877,16 @@ function otherPage(ps: Placed[], items: OcrItem[]): Set<Placed> {
   return out
 }
 
-// Livre ouvert, texte horizontal (cahier d'exercices, 2026-12-20) : la page
-// voisine n'apparaît qu'en bande étroite au bord de la photo, ses lignes
-// coupées par ce bord. On cherche, de chaque côté, au moins 2 lignes coupées
-// par le bord, une limite qu'aucune ligne de la page principale ne traverse
-// juste avant elles, une bande de moins de 35 % de la largeur, et en face au
-// moins 4 longues lignes (8 signes) : tout ce qui est dans la bande est écarté.
+// Open book, horizontal text (exercise book, 2026-12-20): the facing
+// page only shows as a narrow strip at the edge of the photo, its lines
+// cut by that edge. On each side we look for at least 2 lines cut
+// by the edge, a boundary that no line of the main page crosses
+// just before them, a strip under 35 % of the width, and opposite at
+// least 4 long lines (8 signs): everything in the strip is dropped.
 function otherPageH(ps: Placed[], items: OcrItem[]): Set<Placed> {
   const out = new Set<Placed>()
   if (!scene) return out
-  const W = scene.src.w / scene.ratio // largeur de l'image lue par l'OCR
+  const W = scene.src.w / scene.ratio // width of the image read by the OCR
   const edge = W * 0.015
   const lines = ps.filter((p) => p.orient === 'h' && p.n >= 3)
   if (lines.filter((p) => p.n >= 8).length < 4) return out
@@ -885,9 +895,9 @@ function otherPageH(ps: Placed[], items: OcrItem[]): Set<Placed> {
   for (const side of [1, -1]) {
     const cut = lines.filter((p) => (side > 0 ? box(p).x + box(p).width >= W - edge : box(p).x <= edge))
     if (cut.length < 2) continue
-    // Limite : le début (côté page principale) des lignes coupées. La reliure
-    // n'est pas toujours droite dans la photo : droite x = a + b·y ajustée sur
-    // ces débuts, puis poussée pour les laisser tous du côté de la bande.
+    // Boundary: the start (main page side) of the cut lines. The binding
+    // is not always straight in the photo: line x = a + b·y fitted on
+    // these starts, then pushed so they all stay on the strip side.
     const pts = cut.map((p) => ({ x: side > 0 ? box(p).x : box(p).x + box(p).width, y: box(p).y + box(p).height / 2 }))
     const my = pts.reduce((s, q) => s + q.y, 0) / pts.length
     const mx = pts.reduce((s, q) => s + q.x, 0) / pts.length
@@ -926,10 +936,10 @@ function layoutBubbles(ps: Placed[], items: OcrItem[]): Bubble[] {
   const force = textMode === 'texte'
   const blocks = proseBlocks(ps, items, force)
   const inBlock = new Set(blocks.flat())
-  // Morceau resté hors du texte mais posé sur une ligne du texte (une ligne
-  // penchée lue une deuxième fois, en morceau mal lu : « O多Dナ ») : c'est un
-  // doublon, pas une bulle. On l'écarte, comme un bout court et peu sûr posé
-  // dans le bloc (2026-12-20, les « phrases » 13 et 14 qui venaient de nulle part).
+  // Piece left outside the text but lying on a text line (a slanted line
+  // read a second time, as a misread piece: 「O多Dナ」): it is a
+  // duplicate, not a bubble. Drop it, like a short unsure bit lying
+  // in the block (2026-12-20, "sentences" 13 and 14 that came from nowhere).
   const members = blocks.flat()
   const covered = (p: Placed) =>
     members.some((q) => {
@@ -952,16 +962,16 @@ function layoutBubbles(ps: Placed[], items: OcrItem[]): Bubble[] {
   const stray = (p: Placed) => covered(p) || (inArea(p) && p.n <= 8 && items[p.i].confidence < 0.8)
   const rest = groupBubbles(ps.filter((p) => !inBlock.has(p) && !(blocks.length && stray(p))), items)
   const prose = blocks.map((g) => proseBubble(g, g.filter((p) => p.orient === 'v').length * 2 >= g.length))
-  // Texte forcé : chaque bulle se lit aussi phrase par phrase.
+  // Forced text: each bubble is also read sentence by sentence.
   if (force) for (const b of rest) Object.assign(b, { sentences: [], breaks: new Set() })
   return [...rest, ...prose]
 }
 
-// Fin de phrase : 。！？ (et les fermants qui suivent : 」』）…). Une fin de
-// paragraphe coupe aussi. Une « phrase » sans japonais (« …… ») rejoint la précédente.
+// End of sentence: 。！？ (and the closing marks that follow: 」』）…). A paragraph
+// end cuts too. A "sentence" without Japanese (「……」) joins the previous one.
 const SENTENCE_END = /[。！？!?｡．]/
 const DASH_END = /[—―─]/
-// Début de question (①, 1., (1), 例) et cases à remplir d'une page d'exercices.
+// Start of a question (①, 1., (1), 例) and boxes to fill in on an exercise page.
 const EXERCISE_MARK = /^(?:[①-⑳⑴-⒇❶-❿]|[0-9０-９]{1,2}(?![0-9０-９年月日時分秒歳才円%％.,])|[(（][0-9０-９]{1,2}[)）]|例)/
 const EXERCISE_BOX = /[□■◻☐]|[(（]\s*[)）]|・\s*分からない|はい\s*・\s*いいえ|[ぁ-ゖ一-龯][ab][ぁ-ゖ一-龯□]/
 const SENTENCE_TAIL = /[。！？!?｡．」』）)】〕〉》"”’'…‥\s]/
@@ -981,8 +991,8 @@ function splitSentences(sc: Scene, b: Bubble): Bubble[] {
       while (j < chars.length && SENTENCE_TAIL.test(chars[j].c) && !cut.has(j - 1)) j++
       end = j - 1
     } else if (cut.has(i)) end = i
-    // « …真意は—— » en fin de ligne : l'OCR perd souvent le petit 。 qui suit
-    // le tiret ; une ligne qui finit sur un tiret long finit la phrase.
+    // 「…真意は——」 at the end of a line: the OCR often drops the small 。 after
+    // the dash; a line ending in a long dash ends the sentence.
     else if (DASH_END.test(chars[i].c) && (i + 1 >= chars.length || chars[i + 1].p !== chars[i].p)) end = i
     if (end < 0) continue
     pieces.push(chars.slice(from, end + 1))
@@ -990,9 +1000,9 @@ function splitSentences(sc: Scene, b: Bubble): Bubble[] {
     i = end
   }
   if (from < chars.length) pieces.push(chars.slice(from))
-  // « ？」 » en bas de colonne : l'OCR lit souvent le 」 comme « こ » ou « J ».
-  // Seul en fin de ligne juste après ？！, c'est le fermant de la phrase d'avant
-  // (sinon le numéro de la phrase suivante tombe au bas de la colonne).
+  // 「？」」 at the bottom of a column: the OCR often reads the 」 as 「こ」 or 「J」.
+  // Alone at the end of a line right after ？！, it is the closing mark of the previous sentence
+  // (otherwise the next sentence's number lands at the bottom of the column).
   for (let k = 1; k < pieces.length; k++) {
     const piece = pieces[k]
     const prev = pieces[k - 1]
@@ -1001,8 +1011,8 @@ function splitSentences(sc: Scene, b: Bubble): Bubble[] {
       prev.push(piece.shift()!)
   }
   const merged: (typeof chars)[] = []
-  // Bout de moins de 2 signes japonais (« ② », « あ。 », lecture coupée) :
-  // rattaché à la phrase d'avant, sinon deux numéros tombent au même endroit.
+  // Piece with fewer than 2 Japanese signs (「②」, 「あ。」, cut read):
+  // attached to the previous sentence, otherwise two numbers land at the same place.
   const jpCount = (piece: typeof chars) => piece.filter((ch) => JAPANESE.test(ch.c)).length
   for (const piece of pieces) {
     if (jpCount(piece) < 2 && merged.length) merged[merged.length - 1].push(...piece)
@@ -1036,7 +1046,7 @@ function splitSentences(sc: Scene, b: Bubble): Bubble[] {
   })
 }
 
-// Phrase d'un bloc la plus proche d'un point touché.
+// Sentence of a block closest to a tapped point.
 function sentenceNear(b: Bubble, x: number, y: number): Bubble | null {
   let best: Bubble | null = null
   let bestD = Infinity
@@ -1051,7 +1061,7 @@ function sentenceNear(b: Bubble, x: number, y: number): Bubble | null {
   return best
 }
 
-// Groupes de kanji d'une zone qui reçoivent des furigana (sauf kanji connus).
+// Kanji groups of a zone that get furigana (except known kanji).
 const isKnown = (text: string) => known.size > 0 && [...text].every((c) => !hasKanji(c) || known.has(c))
 function rubySegs(sc: Scene, p: Placed): Seg[] {
   const segs: Seg[] = []
@@ -1065,13 +1075,13 @@ function rubySegs(sc: Scene, p: Placed): Seg[] {
   return segs
 }
 
-// Taille et place des furigana de chaque bulle, même taille dans toute la
-// bulle. Une bulle où ils ne tiennent pas, même petits, est « serrée ».
+// Size and place of each bubble's furigana, same size across the whole
+// bubble. A bubble where they do not fit, even small, is "tight".
 function planBubbles(sc: Scene) {
   glyphs.clear()
   for (const b of bubbles) {
-    // Colonnes d'une bulle verticale : une même phrase qui continue. Lignes d'un
-    // bloc horizontal : on garde les retours à la ligne (listes, adresses…).
+    // Columns of a vertical bubble: the same sentence continuing. Rows of a
+    // horizontal block: line breaks are kept (lists, addresses…).
     b.text = b.members.map((p) => sc.items[p.i].text).join(b.vertical || b.sentences ? '' : '\n')
     if (b.sentences) b.sentences = splitSentences(sc, b)
     const parts = b.members.map((p) => {
@@ -1080,7 +1090,7 @@ function planBubbles(sc: Scene) {
       const max = maxRubySize(p.r, p.n, vertical, freeSpace(p, placed, vertical))
       return { p, vertical, segs, size: fitRuby(p.r, p.n, vertical, segs, max) }
     })
-    // Un caractère seul (onomatopée, « 何 ») ne mérite pas une entrée du panneau.
+    // A single character (onomatopoeia, 「何」) does not deserve a panel entry.
     const chars = [...b.text].filter((c) => JAPANESE.test(c)).length
     b.tight = chars >= 2 && parts.some((q) => q.size === null)
     if (b.tight) continue
@@ -1094,25 +1104,25 @@ function planBubbles(sc: Scene) {
       if (g) glyphs.set(q.p, g)
     }
   }
-  // Numéros des bulles serrées, dans l'ordre de lecture : manga (vertical) de
-  // droite à gauche, texte horizontal de gauche à droite, toujours de haut en bas.
-  // Un bloc de texte suivi compte comme une bulle, remplacée par ses phrases.
+  // Numbers of the tight bubbles, in reading order: manga (vertical) right
+  // to left, horizontal text left to right, always top to bottom.
+  // A running text block counts as one bubble, replaced by its sentences.
   const listed = bubbles.filter((b) => b.tight || b.sentences)
   const rtl = listed.filter((b) => b.vertical).length * 2 >= listed.length
   tightBubbles = readingOrder(listed, rtl).flatMap((b) => b.sentences ?? [b])
   tightBubbles.forEach((b, i) => (b.num = i + 1))
 }
 
-// Ordre de lecture des bulles serrées. Texte horizontal : découpes successives
-// (« XY-cut ») : on coupe d'abord à une gouttière verticale qui traverse tout
-// le morceau (colonne de gauche, puis de droite), sinon au plus grand espace
-// entre deux paragraphes (haut puis bas), et on recommence dans chaque morceau. Deux colonnes de texte sont ainsi lues l'une après
-// l'autre, et non ligne par ligne en sautant de l'une à l'autre.
+// Reading order of tight bubbles. Horizontal text: successive cuts
+// ("XY-cut"): first cut at a vertical gutter that crosses the whole
+// piece (left column, then right), otherwise at the largest space
+// between two paragraphs (top then bottom), and repeat in each piece. Two text columns are thus read one after
+// the other, and not line by line jumping from one to the other.
 function readingOrder(bs: Bubble[], rtl: boolean): Bubble[] {
   if (bs.length < 2) return bs
-  // Épaisseur d'une ligne (ou largeur d'une colonne) : seuil des gouttières.
+  // Thickness of a line (or width of a column): gutter threshold.
   const line = Math.min(...bs.map((b) => (b.vertical ? b.r.w : b.r.h) / Math.max(1, b.members.length)))
-  // Plus grande gouttière verticale qui traverse tout le groupe.
+  // Largest vertical gutter crossing the whole group.
   const gutter = (group: Bubble[]) => {
     const sorted = [...group].sort((a, b) => a.r.x - b.r.x)
     let best = { gap: 0, at: -1 }
@@ -1124,8 +1134,8 @@ function readingOrder(bs: Bubble[], rtl: boolean): Bubble[] {
     }
     return best.gap >= line ? { at: best.at, sorted } : null
   }
-  // Manga : rangées de cases de haut en bas, puis de droite à gauche ; dans une
-  // rangée sans découpe nette, la bulle la plus à droite d'abord (2026-12-20).
+  // Manga: rows of panels top to bottom, then right to left; in a
+  // row without a clear cut, the rightmost bubble first (2026-12-20).
   if (rtl) {
     const byY = [...bs].sort((a, b) => a.r.y - b.r.y)
     const rows: Bubble[][] = [[byY[0]]]
@@ -1146,7 +1156,7 @@ function readingOrder(bs: Bubble[], rtl: boolean): Bubble[] {
     const right = readingOrder(g.sorted.slice(g.at), rtl)
     return rtl ? [...right, ...left] : [...left, ...right]
   }
-  // Bandes horizontales séparées par un espace vide sur toute la largeur…
+  // Horizontal bands separated by an empty space across the whole width…
   const byY = [...bs].sort((a, b) => a.r.y - b.r.y)
   const strips: Bubble[][] = [[byY[0]]]
   let end = byY[0].r.y + byY[0].r.h
@@ -1156,8 +1166,8 @@ function readingOrder(bs: Bubble[], rtl: boolean): Bubble[] {
     end = Math.max(end, b.r.y + b.r.h)
   }
   if (strips.length === 1) return byY.sort((a, b) => a.r.y - b.r.y || (rtl ? b.r.x - a.r.x : a.r.x - b.r.x))
-  // … regroupées quand elles se suivent dans les mêmes colonnes : deux colonnes
-  // dont les paragraphes tombent à la même hauteur restent deux colonnes.
+  // … grouped when they follow each other in the same columns: two columns
+  // whose paragraphs fall at the same height stay two columns.
   const groups: Bubble[][] = []
   for (const strip of strips) {
     const last = groups[groups.length - 1]
@@ -1167,7 +1177,7 @@ function readingOrder(bs: Bubble[], rtl: boolean): Bubble[] {
   return groups.flatMap((grp) => readingOrder(grp, rtl))
 }
 
-// Place libre à droite d'une colonne (ou au-dessus d'une ligne) avant la zone voisine.
+// Free space to the right of a column (or above a row) before the neighbouring zone.
 function freeSpace(p: Placed, ps: Placed[], vertical: boolean) {
   let gap = Infinity
   for (const q of ps) {
@@ -1185,10 +1195,10 @@ function freeSpace(p: Placed, ps: Placed[], vertical: boolean) {
   return gap
 }
 
-// Une nouvelle lecture redonne presque les mêmes cadres, à quelques points près :
-// sans correction, les furigana sautent à chaque lecture. Pour chaque zone déjà
-// affichée au même endroit avec le même texte, on garde l'ancienne position et
-// on ne la corrige que de 40 % vers la nouvelle mesure.
+// A new read gives almost the same boxes, within a few points:
+// without correction, furigana jump at each read. For each zone already
+// shown at the same place with the same text, keep the old position and
+// only move it 40 % towards the new measurement.
 const similarText = (a: string, b: string) => {
   const x = [...a]
   const y = [...b]
@@ -1214,7 +1224,7 @@ function stabilize(ps: Placed[], sc: Scene, prev: { text: string; r: Rect }[]) {
       }
     }
     if (!best) continue
-    const k = 0.4 // part de la nouvelle mesure
+    const k = 0.4 // share of the new measurement
     const old = fromScreen(best)
     p.r = {
       x: old.x + (p.r.x - old.x) * k,
@@ -1248,10 +1258,10 @@ function draw() {
     return
   }
   const sc = scene
-  // La mise en page ne change qu'avec une nouvelle lecture ; ensuite on la décale.
+  // The layout only changes with a new read; afterwards it is shifted.
   if (!layoutKey || layoutKey.scene !== sc || layoutKey.w !== W || layoutKey.h !== H || layoutKey.z !== still_) {
-    // Un caractère isolé lu sans assurance est presque toujours un motif de
-    // l'image (gâteau, icône) pris pour un kanji : on l'ignore.
+    // A lone character read without confidence is almost always a pattern in
+    // the image (cake, icon) taken for a kanji: ignore it.
     placed = keepText(placeItems(sc), sc)
     if (sc.prev) {
       stabilize(placed, sc, sc.prev)
@@ -1262,7 +1272,7 @@ function draw() {
     layoutKey = { scene: sc, w: W, h: H, z: still_ }
     afterLayout()
   }
-  // Mouvement trop grand pour être suivi : on n'affiche rien jusqu'à la lecture suivante.
+  // Motion too large to track: show nothing until the next read.
   if (trackingLost) return
   const c = viewCenter()
   ctx.translate(c.x + view.x, c.y + view.y)
@@ -1289,7 +1299,7 @@ function draw() {
       ctx.textBaseline = vertical ? 'top' : 'bottom'
       for (const g of glyphs.get(p) ?? []) {
         if (p.bend) {
-          // Ligne penchée : chaque furigana suit la ligne à sa place.
+          // Slanted line: each furigana follows the line at its place.
           const q = bendPoint(p.bend, g.x, g.y)
           ctx.save()
           ctx.translate(q.x, q.y)
@@ -1309,14 +1319,14 @@ function draw() {
   updateShift()
 }
 
-// Bulle serrée : soulignée en vermillon avec son numéro (celui du panneau).
-// La bulle en cours de lecture dans le panneau est entourée d'un trait plein.
-// Bulle de lignes penchées (src/bend.ts) : son contour suit les lignes sur
-// l'image, et le coin où va son numéro (en haut à droite).
+// Tight bubble: underlined in vermilion with its number (the panel's).
+// The bubble being read in the panel is outlined with a solid stroke.
+// Bubble of slanted lines (src/bend.ts): its outline follows the lines on
+// the image, and the corner where its number goes (top right).
 function bentOutline(b: Bubble, pad: number) {
   if (!b.members.some((p) => p.bend)) return null
   const v = b.vertical
-  // a : le long des lignes (x d'une ligne, y d'une colonne) ; c : en travers.
+  // a: along the lines (x of a row, y of a column); c: across.
   const map = (p: Placed, a: number, c: number) => {
     const x = v ? c : a
     const y = v ? a : c
@@ -1340,7 +1350,7 @@ function bentOutline(b: Bubble, pad: number) {
 
 function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean) {
   const pad = 5
-  // Bulle hors de l'écran (image zoomée) : ni cadre ni numéro.
+  // Bubble off screen (zoomed image): neither frame nor number.
   const m = ctx.getTransform()
   const d = devicePixelRatio || 1
   const p0 = m.transformPoint({ x: b.r.x, y: b.r.y })
@@ -1359,8 +1369,8 @@ function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean) {
   ctx.stroke()
   if (b.num) {
     const rad = 9
-    // Numéro toujours à l'écran : une bulle coupée par le haut ou le bord
-    // gardait son numéro hors champ (le « 10 » qui manquait, 2026-12-20).
+    // Number always on screen: a bubble cut by the top or the edge
+    // kept its number out of view (the missing "10", 2026-12-20).
     const dpr = devicePixelRatio || 1
     const at = ctx.getTransform().transformPoint(bent?.corner ?? { x: b.r.x + b.r.w + pad, y: b.r.y - pad })
     const top = Math.max(rad + 2, parseFloat(getComputedStyle(statusEl).top) + 22)
@@ -1381,13 +1391,13 @@ function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean) {
   ctx.restore()
 }
 
-// Phrase d'un bloc de texte : son numéro hors du texte, contre le coin de son
-// premier caractère (dans l'interligne au-dessus d'une ligne, dans l'espace à
-// droite d'une colonne) ; posé sur le 。 d'avant, il cachait souvent un
-// caractère (la position d'un caractère n'est qu'estimée). Quand on la lit
-// dans le panneau, ses morceaux surlignés colonne par colonne.
-// taken : numéros déjà posés ; un numéro qui en toucherait un autre est
-// décalé à côté (page de manuel où deux phrases commencent au même endroit).
+// Sentence of a text block: its number outside the text, against the corner of its
+// first character (in the line spacing above a row, in the space to
+// the right of a column); placed on the previous 。, it often hid a
+// character (a character's position is only estimated). When it is read
+// in the panel, its pieces are highlighted column by column.
+// taken: numbers already placed; a number that would touch another one is
+// shifted aside (textbook page where two sentences start at the same place).
 function drawSentence(ctx: CanvasRenderingContext2D, s: Bubble, focused: boolean, taken: { x: number; y: number }[]) {
   const spans = s.spans!
   if (focused) {
@@ -1403,14 +1413,14 @@ function drawSentence(ctx: CanvasRenderingContext2D, s: Bubble, focused: boolean
   const first = spans[0]
   const dpr = devicePixelRatio || 1
   const rad = 6.5
-  // Le numéro se pose juste avant la phrase, dans le sens de la lecture : au-dessus
-  // du premier caractère d'une colonne, à gauche du premier d'une ligne. Il ne
-  // couvre ainsi que le blanc du haut de colonne ou le « 。 » de la phrase d'avant.
-  // Colonne : au-dessus du premier caractère, dans le blanc d'avant. Ligne
-  // (choix de l'utilisatrice, 2026-12-20) : dans la marge de gauche, à la hauteur
-  // de la ligne où la phrase commence, avec un petit trait au début exact de la
-  // phrase si elle commence en cours de ligne ; sans marge, dans l'interligne
-  // au-dessus du premier caractère.
+  // The number goes just before the sentence, in reading direction: above
+  // the first character of a column, left of the first of a row. That way it
+  // only covers the blank at the top of the column or the 「。」 of the previous sentence.
+  // Column: above the first character, in the blank before it. Row
+  // (user's choice, 2026-12-20): in the left margin, at the height
+  // of the line where the sentence starts, with a small tick at the exact start of the
+  // sentence if it starts mid-line; without a margin, in the line spacing
+  // above the first character.
   const m = ctx.getTransform()
   const at = m.transformPoint(s.vertical ? { x: first.x + first.w / 2, y: first.y } : { x: first.x + Math.min(first.w, first.h) / 2, y: first.y })
   let x0 = at.x / dpr
@@ -1438,7 +1448,7 @@ function drawSentence(ctx: CanvasRenderingContext2D, s: Bubble, focused: boolean
       : [[0, 0], [-D, 0], [D, 0], [0, -D / 2], [-2 * D, 0]]
   const spot = tries.map(([dx, dy]) => ({ x: x0 + dx, y: y0 + dy })).find((p) => free(p.x, p.y)) ?? { x: x0, y: y0 }
   taken.push(spot)
-  // Phrase qui commence au bord de l'image : le numéro reste entier à l'écran.
+  // Sentence starting at the image edge: the number stays fully on screen.
   if (spot.x < -2 * rad || spot.y < -2 * rad || spot.x > overlay.clientWidth + 2 * rad || spot.y > overlay.clientHeight + 2 * rad) return
   const cx = Math.min(overlay.clientWidth - rad - 1, Math.max(rad + 1, spot.x))
   const cy = Math.min(overlay.clientHeight - rad - 1, Math.max(rad + 1, spot.y))
@@ -1472,7 +1482,7 @@ void dictDate().then((d) => {
   if (d) $('jmdict-date').textContent = `Version du ${d}.`
 })
 
-// Ancien modèle de traduction (retiré le 2026-12-20) : on rend sa place sur le téléphone.
+// Old translation model (removed on 2026-12-20): free its space on the phone.
 if ('caches' in window) {
   void caches
     .open('shiori-v1')
@@ -1482,20 +1492,20 @@ if ('caches' in window) {
     .catch(() => {})
 }
 
-// ---------- Panneau du bas : texte des bulles, à l'horizontale ----------
-// Deux façons de l'ouvrir :
-// - tout seul (« auto ») quand des bulles sont trop serrées pour leurs
-//   furigana : il liste ces bulles, numérotées comme sur la page ;
-// - en touchant une bulle (« tap ») : il montre cette bulle.
-// On le ferme en le faisant glisser vers le bas (ou avec Fermer). Fermé à la
-// main, il ne se rouvre tout seul que pour de nouvelles bulles serrées.
+// ---------- Bottom panel: bubble text, set horizontally ----------
+// Two ways to open it:
+// - by itself ("auto") when bubbles are too tight for their
+//   furigana: it lists those bubbles, numbered as on the page;
+// - by tapping a bubble ("tap"): it shows that bubble.
+// It is closed by swiping it down (or with Fermer). Closed by
+// hand, it only reopens by itself for new tight bubbles.
 type SheetMode = 'auto' | 'tap'
 let sheetMode: SheetMode | null = null
 let sheetSeq = 0
-let sheetKey = '' // textes affichés, pour ne pas refaire le panneau pour rien
-let focusText: string | null = null // bulle mise en avant (texte)
-// Pendant le scan en direct, le panneau auto reste replié (une ligne) pour
-// laisser voir la caméra ; on le déplie en le touchant.
+let sheetKey = '' // texts shown, so the panel is not rebuilt for nothing
+let focusText: string | null = null // highlighted bubble (text)
+// During the live scan, the auto panel stays collapsed (one line) to
+// let the camera show; tapping it expands it.
 let sheetExpanded = false
 const peeking = () => sheetMode === 'auto' && mode === 'live' && !sheetExpanded
 const dismissed = new Set<string>()
@@ -1506,14 +1516,14 @@ function focusedBubble(): Bubble | null {
   return tightBubbles.find((b) => b.text === focusText) ?? tightBubbles[0] ?? null
 }
 
-// Après chaque nouvelle mise en page : ouvrir, mettre à jour ou fermer le panneau auto.
-// (Appelé pendant draw() : on attend la fin du dessin en cours.)
+// After each new layout: open, update or close the auto panel.
+// (Called during draw(): wait for the current drawing to finish.)
 function afterLayout() {
   queueMicrotask(updateAutoSheet)
 }
 function updateAutoSheet() {
   if (sheetMode === 'tap') return
-  // Une relecture peut changer un caractère : on compare les textes à peu près.
+  // A reread may change a character: texts are compared roughly.
   const seen = (t: string) => dismissed.has(t) || [...dismissed].some((d) => similarText(d, t))
   const fresh = tightBubbles.some((b) => !seen(b.text))
   if (sheetMode === 'auto') {
@@ -1540,7 +1550,7 @@ function refreshSheet() {
   void fillSheet(list)
 }
 
-// Titre du panneau : phrases d'un texte suivi, bulles serrées, ou les deux.
+// Panel title: sentences of a running text, tight bubbles, or both.
 function sheetLabel(list: Bubble[]) {
   const nS = list.filter((b) => b.spans).length
   const nB = list.length - nS
@@ -1552,8 +1562,8 @@ function sheetLabel(list: Bubble[]) {
   return nB > 1 ? 'Bulles serrées' : 'Bulle serrée'
 }
 
-// Bouton « Manga / Texte » : force la lecture en bulles ou en texte suivi
-// quand la détection se trompe, pour l'image en cours.
+// "Manga / Texte" button: forces reading as bubbles or as running text
+// when detection gets it wrong, for the current image.
 const modeBtn = $<HTMLButtonElement>('sheet-mode')
 const textShown = () => bubbles.some((b) => b.sentences)
 function updateModeButton() {
@@ -1573,7 +1583,7 @@ modeBtn.addEventListener('click', (e) => {
   sheetExpanded = true
   sheetKey = ''
   draw()
-  // Plus rien à lister (tout tient sur la page) : le panneau se ferme.
+  // Nothing left to list (everything fits on the page): the panel closes.
   if (tightBubbles.length) refreshSheet()
   else closeSheet(false)
 })
@@ -1581,8 +1591,8 @@ modeBtn.addEventListener('click', (e) => {
 async function fillSheet(list: Bubble[]) {
   const mine = ++sheetSeq
   const texts = list.map((b) => b.text)
-  // Texte brut tout de suite, furigana dès que le découpage est prêt, puis les
-  // mots en kanji de chaque bulle avec leur sens (JMdict, en anglais).
+  // Raw text right away, furigana as soon as segmentation is ready, then the
+  // kanji words of each bubble with their meaning (JMdict, in English).
   const render = (tokens?: Token[][], words?: Word[][]) => {
     sheetText.textContent = ''
     list.forEach((b, i) => {
@@ -1611,12 +1621,12 @@ async function fillSheet(list: Bubble[]) {
     markFocus(!!words)
   }
   render()
-  // On redécoupe le texte entier de chaque bulle : un mot peut être coupé entre deux colonnes.
+  // The whole text of each bubble is segmented again: a word may be split across two columns.
   let tokens: Token[][]
   try {
     tokens = (await runLang(texts)).tokens
   } catch {
-    return // dictionnaire indisponible : le texte brut reste affiché
+    return // dictionary unavailable: the raw text stays shown
   }
   if (mine !== sheetSeq) return
   render(tokens)
@@ -1629,7 +1639,7 @@ async function fillSheet(list: Bubble[]) {
   }
 }
 
-// Mots qui ont reçu des furigana (au moins un kanji pas encore connu), une fois chacun.
+// Words that got furigana (at least one kanji not known yet), once each.
 async function wordsWithRuby(tokens: Token[]): Promise<Word[]> {
   const seen = new Set<string>()
   return (await lookupWords(tokens)).filter((w) => {
@@ -1639,7 +1649,7 @@ async function wordsWithRuby(tokens: Token[]): Promise<Word[]> {
   })
 }
 
-// Liste « mot · lecture · sens court » sous le texte d'une bulle.
+// List "word · reading · short meaning" under a bubble's text.
 function wordList(ws: Word[]) {
   const ul = document.createElement('ul')
   ul.className = 'words'
@@ -1686,8 +1696,8 @@ function appendRuby(el: HTMLElement, tokens: Token[]) {
 }
 
 let scrollToFocus = false
-// final : le panneau ne sera plus refait (mots chargés) ; avant, la hauteur
-// des entrées change encore et il faudra défiler de nouveau.
+// final: the panel will not be rebuilt any more (words loaded); before that, the height
+// of the entries still changes and it will need scrolling again.
 function markFocus(final = true) {
   if (sheetMode !== 'auto') return
   const f = focusedBubble()
@@ -1703,12 +1713,12 @@ function markFocus(final = true) {
 
 function openSheet(b: Bubble, x: number, y: number) {
   if (!scene) return
-  // Bloc de texte : on lit la phrase touchée.
+  // Text block: read the tapped sentence.
   if (b.sentences) b = sentenceNear(b, x, y) ?? b
-  // Liste déjà affichée : on met seulement l'entrée en avant (sans la refaire).
+  // List already shown: only highlight the entry (without rebuilding it).
   const same = b.tight && sheetMode === 'auto' && !sheet.hidden && !peeking()
   panel.hidden = true
-  // Bulle serrée déjà listée : on la met en avant dans la liste.
+  // Tight bubble already listed: highlight it in the list.
   if (b.tight) {
     sheetMode = 'auto'
     focusText = b.text
@@ -1725,7 +1735,7 @@ function openSheet(b: Bubble, x: number, y: number) {
   if (same) markFocus()
 }
 
-// Toucher le panneau replié le déplie.
+// Tapping the collapsed panel expands it.
 sheet.addEventListener('click', (e) => {
   if (!peeking() || (e.target as HTMLElement).closest('#sheet-close, #sheet-mode')) return
   sheetExpanded = true
@@ -1746,8 +1756,8 @@ function closeSheet(byUser = true) {
   draw()
 }
 
-// La bulle lue doit rester visible au-dessus du panneau : si elle est dessous,
-// on remonte l'image (vidéo, image figée et furigana ensemble).
+// The bubble being read must stay visible above the panel: if it is underneath,
+// the image scrolls up (video, frozen image and furigana together).
 let shift = 0
 function updateShift() {
   let want = 0
@@ -1755,18 +1765,18 @@ function updateShift() {
   if (b && !trackingLost) {
     const r = toScreen(b.r)
     const sheetTop = overlay.clientHeight - sheet.offsetHeight
-    const top = 56 // garder le haut de la bulle sous la barre d'état
+    const top = 56 // keep the top of the bubble below the status bar
     want = Math.max(0, Math.min(r.y + r.h + 16 - sheetTop, r.y - top))
   }
-  // En direct, la bulle bouge un peu à chaque image : on ne bouge qu'au-delà de 24 points.
+  // Live, the bubble moves a little every frame: only move beyond 24 points.
   if (Math.abs(want - shift) < 24 && want !== 0) return
   if (want === shift) return
   shift = want
   for (const el of [video, still, overlay]) el.style.transform = shift ? `translateY(${-shift}px)` : ''
 }
 
-// Glisser le panneau vers le bas le ferme : depuis son haut (poignée, titre),
-// ou depuis le texte quand il est déjà remonté tout en haut.
+// Swiping the panel down closes it: from its top (handle, title),
+// or from the text when it is already scrolled to the top.
 let dragY: number | null = null
 let dragDy = 0
 sheet.addEventListener('touchstart', (e) => {
@@ -1791,13 +1801,13 @@ sheet.addEventListener('touchend', () => {
   else sheet.style.transform = ''
 })
 
-// ---------- Suivi du mouvement ----------
-// À chaque image de la caméra, on mesure de combien le texte a bougé depuis
-// l'image lue, et on décale les furigana d'autant.
+// ---------- Motion tracking ----------
+// At each camera frame, measure how much the text moved since
+// the image read, and shift the furigana by as much.
 let lastMotionAt = performance.now()
 let lastTarget: View | null = null
-// Image précédente : quand le texte est perdu de vue, on la compare à l'image
-// actuelle pour savoir si la caméra s'est arrêtée (et relancer une lecture).
+// Previous frame: when the text is lost from view, compare it with the
+// current frame to know whether the camera stopped (and start a read).
 let prevFrame: Pyramid | null = null
 
 function trackStep(fresh = false) {
@@ -1810,32 +1820,32 @@ function trackStep(fresh = false) {
   const d = estimateMotion(anchor.pyr, cur, anchor.last)
   if (d.lost) {
     trackingLost = true
-    // Perdu de vue : on ne compte du mouvement que si l'image bouge encore
-    // d'une image à l'autre. Sinon la caméra est stable et une lecture repart.
+    // Lost from view: count motion only if the image still moves
+    // from frame to frame. Otherwise the camera is stable and a read starts again.
     const step = before ? estimateMotion(before, cur) : null
     if (!step || step.lost || Math.hypot(step.dx, step.dy) > 0.5 || Math.abs(step.s - 1) > 0.005) lastMotionAt = performance.now()
     return
   }
   trackingLost = false
-  // Mouvement total depuis l'image lue = mouvement de la référence, puis depuis la référence.
+  // Total motion since the image read = motion of the reference, then since the reference.
   const b = anchor.base
   const total = { s: d.s * b.s, dx: d.s * b.dx + d.dx, dy: d.s * b.dy + d.dy }
-  // Loin de la référence (décalage ou zoom) : l'image actuelle devient la
-  // nouvelle référence, pour suivre de grands mouvements sans perdre le texte.
+  // Far from the reference (shift or zoom): the current frame becomes the
+  // new reference, to follow large motions without losing the text.
   if (Math.hypot(d.dx, d.dy) > 16 || Math.abs(d.s - 1) > 0.08) anchor = { pyr: cur, base: total, last: { s: 1, dx: 0, dy: 0 } }
   else anchor.last = { s: d.s, dx: d.dx, dy: d.dy }
   const m = mapper(sc.src)
-  const k = (sc.src.w / THUMB_W) * m.scale // pixels de vignette vers points d'écran
+  const k = (sc.src.w / THUMB_W) * m.scale // thumbnail pixels to screen points
   const next: View = { s: total.s, x: total.dx * k, y: total.dy * k }
-  // Écart en points d'écran entre deux vues (le zoom compte au bord de l'écran).
+  // Distance in screen points between two views (zoom counts at the screen edge).
   const gap = (a: View, z: View) => Math.hypot(a.x - z.x, a.y - z.y) + Math.abs(a.s - z.s) * 200
-  // Plus de 1,5 point d'une image à l'autre : la caméra bouge (on ignore les
-  // très petites variations de zoom, qui sont du bruit de mesure).
+  // More than 1.5 points from one frame to the next: the camera moves (very
+  // small zoom changes are ignored, they are measurement noise).
   const moved = (a: View, z: View) => Math.hypot(a.x - z.x, a.y - z.y) + Math.max(0, Math.abs(a.s - z.s) - 0.003) * 200
   if (!fresh && lastTarget && moved(next, lastTarget) > 1.5) lastMotionAt = performance.now()
   lastTarget = next
-  // Lissage adaptatif : les petits écarts (bruit de mesure, main qui tremble)
-  // sont fortement amortis ; les vrais mouvements sont suivis tout de suite.
+  // Adaptive smoothing: small gaps (measurement noise, shaking hand)
+  // are strongly damped; real motions are followed right away.
   const dist = gap(next, view)
   const a = fresh ? 1 : dist < 3 ? 0.2 : dist < 10 ? 0.5 : 1
   view = { s: view.s + (next.s - view.s) * a, x: view.x + (next.x - view.x) * a, y: view.y + (next.y - view.y) * a }
@@ -1843,12 +1853,12 @@ function trackStep(fresh = false) {
 
 type VideoWithFrameCallback = HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
 let frameCount = 0
-// Une seule chaîne de rappels à la fois : on la relance à chaque nouveau flux
-// caméra (iOS peut abandonner les rappels en attente quand le flux change).
+// Only one callback chain at a time: restarted at each new camera
+// stream (iOS may drop pending callbacks when the stream changes).
 let frameLoop = 0
 function onVideoFrame(token: number) {
   if (token !== frameLoop) return
-  // Caméra immobile depuis plus d'une seconde : on ne suit qu'une image sur trois.
+  // Camera still for more than a second: only one frame in three is tracked.
   const calm = performance.now() - lastMotionAt > 1000
   if (mode === 'live' && settings.interval < 0) holdWatch()
   else if (mode === 'live' && scene?.ref && (!calm || ++frameCount % 3 === 0)) {
@@ -1863,15 +1873,15 @@ function startFrameLoop() {
   onVideoFrame(++frameLoop)
 }
 
-// ---------- Boucle de lecture ----------
+// ---------- Reading loop ----------
 let busy = false
 let running = false
 
-// Les modèles ou le dictionnaire n'ont pas pu se charger : la lecture est impossible.
+// The models or the dictionary could not load: reading is impossible.
 class Unavailable extends Error {}
 
-// Page photographiée de biais : l'image (photo, figée ou tenue) est redressée
-// avant sa première lecture, et c'est elle qui s'affiche (src/deskew.ts).
+// Page photographed at an angle: the image (photo, frozen or held) is straightened
+// before its first read, and that is the one displayed (src/deskew.ts).
 const straightened = new WeakSet<ImageBitmap>()
 async function straighten() {
   const s = currentSource()
@@ -1904,7 +1914,7 @@ async function processOnce(maxSide: number) {
     if (!src) return
     if (ocrFailed) throw new Unavailable(`modèles de lecture : ${ocrFailed}`)
     if (langFailed) throw new Unavailable(`dictionnaire : ${langFailed}`)
-    // On attend les modèles avant de préparer l'image (sinon une image par tour, jamais libérée).
+    // Wait for the models before preparing the image (otherwise one image per loop, never freed).
     try {
       await ocrReady
     } catch (e) {
@@ -1920,20 +1930,20 @@ async function processOnce(maxSide: number) {
     const s = Math.min(1, maxSide / Math.max(src.w, src.h))
     const w = Math.round(src.w * s)
     const h = Math.round(src.h * s)
-    // Vignette de la même image, prise juste avant, pour suivre le mouvement ensuite.
+    // Thumbnail of the same image, taken just before, to track motion afterwards.
     const ref = mode === 'live' && !hold ? pyramid(grabThumb(src.el, src.w, src.h)) : undefined
     bitmap = await createImageBitmap(src.el as ImageBitmapSource, { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' })
     const capture = performance.now() - t0
     const sent = bitmap
-    bitmap = null // transféré au worker
+    bitmap = null // transferred to the worker
     const ocr = await runOcr(sent)
-    // Plusieurs erreurs de suite (GPU perdu au retour d'arrière-plan…) : on relance le worker.
+    // Several errors in a row (GPU lost when coming back from background…): restart the worker.
     if (ocrErrorsInRow >= 3) startOcrWorker()
     else if (ocrReads >= RECYCLE_READS) recycleOcrWorker()
     if (ocr.aborted) return
     const lang = await runLang(ocr.items.map((it) => it.text))
     if (src.el === currentSource()?.el) {
-      // Positions affichées de la lecture précédente (avec le décalage actuel).
+      // Positions shown for the previous read (with the current shift).
       const prev =
         mode === 'live' && scene?.ref && !trackingLost && layoutKey?.scene === scene
           ? placed.map((p) => ({
@@ -1942,7 +1952,7 @@ async function processOnce(maxSide: number) {
             }))
           : undefined
       scene = { src, ratio: src.w / w, items: ocr.items, tokens: lang.tokens, ref, prev }
-      textMode = 'auto' // « Manga / Texte » forcé ne vaut que pour la lecture corrigée
+      textMode = 'auto' // a forced "Manga / Texte" only applies to the corrected read
       view = { s: 1, x: 0, y: 0 }
       trackingLost = false
       if (ref && mode === 'live') trackStep(true)
@@ -1975,27 +1985,27 @@ async function processOnce(maxSide: number) {
   }
 }
 
-// Lecture économe : l'OCR est ce qui fait chauffer le téléphone. Il ne
-// tourne qu'une fois par immobilité (gel automatique ci-dessous). Sans
-// mouvement pendant 90 s, l'app se met en veille (image figée, caméra
-// coupée) jusqu'à ce qu'on touche Reprendre.
+// Economical reading: the OCR is what heats the phone. It only
+// runs once per still moment (auto freeze below). Without
+// motion for 90 s, the app goes to sleep (image frozen, camera
+// off) until Reprendre is tapped.
 const SLEEP_MS = 90_000
 let lastReadAt = 0
 
-// ---------- Gel automatique (2026-12-20, choix de l'utilisatrice) ----------
-// Pas de furigana sur la vidéo qui bouge : dès que le téléphone reste immobile
-// une demi-seconde, l'image du moment est gardée (« tenue ») et lue en grand,
-// et les furigana s'y posent. La caméra continue de tourner derrière : quand
-// le téléphone bouge de nouveau, l'image tenue s'efface en fondu et on attend
-// la prochaine immobilité. Pas de coupure de caméra, donc ni flou ni saut de
-// zoom à chaque reprise. « Figer » garde l'image tenue et coupe la caméra.
+// ---------- Auto freeze (2026-12-20, user's choice) ----------
+// No furigana on moving video: as soon as the phone stays still
+// for half a second, the current frame is kept ("held") and read at full size,
+// and the furigana settle on it. The camera keeps running behind: when
+// the phone moves again, the held image fades out and we wait for
+// the next still moment. No camera cut, so neither blur nor zoom
+// jump at each resume. "Figer" keeps the held image and stops the camera.
 type Hold = { bitmap: ImageBitmap; ref: Pyramid; lost: number }
 let hold: Hold | null = null
 const HOLD_MS = 500
-const HOLD_SHIFT = 30 // points d'écran de décalage qui relâchent l'image tenue
+const HOLD_SHIFT = 30 // screen points of shift that release the held image
 
-// Mouvement de la caméra, image par image (sans image tenue), ou par rapport
-// à l'image tenue (une image sur trois).
+// Camera motion, frame by frame (without a held image), or relative
+// to the held image (one frame in three).
 function holdWatch() {
   if (!video.videoWidth || video.readyState < 2) return
   if (hold) {
@@ -2045,7 +2055,7 @@ async function holdFrame() {
   lastReadAt = performance.now()
 }
 
-// Le téléphone a bougé : l'image tenue et ses furigana s'effacent.
+// The phone moved: the held image and its furigana fade out.
 function releaseHold() {
   const h = hold
   if (!h) return
@@ -2068,14 +2078,14 @@ function releaseHold() {
   }, 220)
 }
 
-// Caméra coupée (photo, erreur) : l'image tenue n'a plus de sens.
+// Camera off (photo, error): the held image no longer makes sense.
 function dropHold() {
   if (!hold) return
   hold.bitmap.close()
   hold = null
 }
 
-// Lecture impossible (modèles ou dictionnaire) : on arrête tout et on le dit.
+// Reading impossible (models or dictionary): stop everything and say so.
 function showUnavailable(e: unknown) {
   const msg = e instanceof Error ? e.message : String(e)
   freezeFrame()
@@ -2111,18 +2121,18 @@ async function loop() {
   }
 }
 
-// ---------- Caméra et photo ----------
-// Sur les iPhone Pro, l'objectif principal ne fait pas le point de près : le
-// texte d'un livre reste flou. Les caméras « virtuelles » (triple, double
-// grand-angle) passent toutes seules en mode macro, comme l'app Appareil photo.
-// On les choisit quand elles existent, avec un zoom ×2 qui redonne le cadrage
-// de l'objectif principal (×1 = ultra grand-angle sur ces caméras).
+// ---------- Camera and photo ----------
+// On iPhone Pro, the main lens does not focus up close: the
+// text of a book stays blurry. The "virtual" cameras (triple, dual
+// wide) switch to macro mode by themselves, like the Camera app.
+// We choose them when they exist, with a ×2 zoom that gives back the framing
+// of the main lens (×1 = ultra wide on these cameras).
 const SIZE = { width: { ideal: 1920 }, height: { ideal: 1080 } }
 
 function pickVirtualCamera(devices: MediaDeviceInfo[]) {
   const cams = devices.filter((d) => d.kind === 'videoinput' && d.label)
-  // Objectif principal seul (réglage « sans macro ») : « Back Camera » /
-  // « Caméra arrière », sans ultra grand-angle, téléobjectif ni caméra virtuelle.
+  // Main lens only ("sans macro" setting): "Back Camera" /
+  // "Caméra arrière", without ultra wide, telephoto or virtual camera.
   if (settings.lens === 'main')
     return cams.find((d) => /back|arri[eè]re/i.test(d.label) && !/ultra|tele|t[ée]l[ée]|dual|double|triple|wide|grand|front|avant/i.test(d.label)) ?? null
   return (
@@ -2134,8 +2144,8 @@ function pickVirtualCamera(devices: MediaDeviceInfo[]) {
 
 type ZoomCaps = MediaTrackCapabilities & { zoom?: { min: number; max: number }; focusMode?: string[] }
 
-// Un seul démarrage de caméra à la fois. `cameraGen` change à chaque arrêt :
-// un démarrage devenu inutile entre-temps (photo ouverte…) ferme son flux.
+// One camera start at a time. `cameraGen` changes at each stop:
+// a start that became useless in the meantime (photo opened…) closes its stream.
 let cameraStarting: Promise<void> | null = null
 let cameraGen = 0
 
@@ -2161,8 +2171,8 @@ function startCamera(): Promise<void> {
   return cameraStarting
 }
 
-// Caméra virtuelle retenue (identifiant stable pour ce site) : on l'ouvre
-// directement aux démarrages suivants, sans passer par la caméra par défaut.
+// Chosen virtual camera (stable id for this site): opened
+// directly on the next starts, without going through the default camera.
 const CAMERA_KEY = 'shiori.camera'
 
 async function openCamera() {
@@ -2183,7 +2193,7 @@ async function openCamera() {
     }
     if (virtual && virtual.label === label && settings.lens === 'macro') localStorage.setItem(CAMERA_KEY, virtual.deviceId)
   } catch {
-    // on garde la caméra par défaut
+    // keep the default camera
     if (!stream.active) stream = await open({ facingMode: { ideal: 'environment' }, ...SIZE })
   }
   if (gen !== cameraGen) {
@@ -2191,17 +2201,17 @@ async function openCamera() {
     return
   }
   const track = stream.getVideoTracks()[0]
-  // Caméra coupée par iOS (appel, autre app) : on la relance si on est en direct.
+  // Camera stopped by iOS (call, other app): restart it if we are live.
   track?.addEventListener('ended', () => {
     if (mode === 'live' && document.visibilityState === 'visible') void backToLive()
   })
-  // Vidéo cachée jusqu'au bon zoom : pas de saut de cadrage à l'ouverture.
+  // Video hidden until the right zoom: no framing jump when opening.
   video.style.opacity = '0'
   video.srcObject = stream
   await video.play()
-  // Le zoom et la mise au point se règlent une fois les images arrivées : sur
-  // iPhone, un zoom réglé avant que la caméra tourne était annoncé (×2) mais
-  // pas appliqué au premier démarrage (vue plus large qu'après « Reprendre »).
+  // Zoom and focus are set once frames arrive: on
+  // iPhone, a zoom set before the camera ran was reported (×2) but
+  // not applied on the first start (wider view than after "Reprendre").
   await firstFrame()
   if (gen !== cameraGen) return
   const zoom = await tuneCamera(track, label)
@@ -2216,10 +2226,10 @@ async function openCamera() {
   renderMetrics()
 }
 
-// Après l'ouverture, l'iPhone change encore de zoom pendant quelques images
-// (vue large puis serrée à « Reprendre ») et fait la mise au point (image
-// floue au début). La vidéo reste cachée, et l'OCR attend, jusqu'à ce que la
-// netteté du centre de l'image ne bouge plus : 0,35 s au moins, 1,5 s au plus.
+// After opening, the iPhone still changes zoom for a few frames
+// (wide view then tight at "Reprendre") and focuses (image
+// blurry at first). The video stays hidden, and the OCR waits, until the
+// sharpness of the image centre stops changing: 0.35 s at least, 1.5 s at most.
 async function settleCamera(gen: number) {
   const N = 96
   const c = document.createElement('canvas')
@@ -2266,11 +2276,11 @@ function firstFrame() {
   })
 }
 
-// Zoom de la caméra. Sur les caméras virtuelles de l'iPhone, Safari compte le
-// zoom à partir de l'objectif principal (min 0,5 = ultra grand-angle) : ×1
-// donne le cadrage de l'app Appareil photo, ×2 était trop serré, ×1 rendait
-// les caractères trop petits pour la détection (2026-12-20) : ×1,5. Un pincement sur l'image en direct change
-// le zoom, et l'app le retient.
+// Camera zoom. On the iPhone's virtual cameras, Safari counts the
+// zoom from the main lens (min 0.5 = ultra wide): ×1
+// gives the Camera app framing, ×2 was too tight, ×1 made
+// the characters too small for detection (2026-12-20): ×1.5. A pinch on the live image changes
+// the zoom, and the app remembers it.
 const ZOOM_KEY = 'shiori.zoom'
 let liveTrack: MediaStreamTrack | null = null
 let zoomRange: { min: number; max: number } | null = null
@@ -2291,13 +2301,13 @@ async function tuneCamera(track: MediaStreamTrack | undefined, label: string) {
     const z = (track.getSettings() as MediaTrackSettings & { zoom?: number }).zoom
     return z ? ` · zoom ×${Math.round(z * 100) / 100}${zoomRange ? ` (${zoomRange.min} à ${zoomRange.max})` : ''}` : ''
   } catch {
-    return '' // réglages non gérés : tant pis
+    return '' // settings not supported: never mind
   }
 }
 
-// Photo ou image figée : pincer pour zoomer (jusqu'à ×6), glisser pour se
-// déplacer, toucher deux fois pour revenir à l'image entière. Les furigana
-// sont recalculés à chaque fois : zoomé, ils ont plus de place.
+// Photo or frozen image: pinch to zoom (up to ×6), drag to
+// pan, double tap to go back to the whole image. The furigana
+// are recomputed each time: zoomed in, they have more room.
 let gesture: { d: number; mx: number; my: number; z: typeof still_; moved: boolean } | null = null
 let suppressClick = false
 let lastTap = 0
@@ -2314,7 +2324,7 @@ function applyZoom(z: typeof still_) {
   const dh = overlay.clientHeight
   const base = src.fit === 'cover' ? Math.max(dw / src.w, dh / src.h) : Math.min(dw / src.w, dh / src.h)
   const s = Math.min(6, Math.max(1, z.s))
-  // L'image ne quitte pas l'écran : décalage borné par ce qui dépasse.
+  // The image does not leave the screen: shift bounded by what overflows.
   const limX = Math.max(0, (src.w * base * s - dw) / 2)
   const limY = Math.max(0, (src.h * base * s - dh) / 2)
   still_ = { s, x: Math.min(limX, Math.max(-limX, z.x)), y: Math.min(limY, Math.max(-limY, z.y)) }
@@ -2346,7 +2356,7 @@ $('stage').addEventListener('touchmove', (e) => {
     const m = midpoint(e.touches)
     const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY)
     const s = Math.min(6, Math.max(1, (z0.s * d) / gesture.d))
-    // Le point sous les doigts reste sous les doigts.
+    // The point under the fingers stays under the fingers.
     const r = s / z0.s
     const cx = dw / 2 + z0.x
     const cy = dh / 2 + z0.y
@@ -2378,7 +2388,7 @@ $('stage').addEventListener('touchend', (e) => {
   lastTap = now
 })
 
-// Pincement sur l'image en direct : zoom de la caméra.
+// Pinch on the live image: camera zoom.
 let pinch: { d: number; z: number } | null = null
 let zoomPending: number | null = null
 const touchDist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
@@ -2417,7 +2427,7 @@ stageEl.addEventListener('touchend', (e) => {
 })
 
 
-// Retour d'arrière-plan : iOS a pu couper la caméra.
+// Back from background: iOS may have stopped the camera.
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && mode === 'live' && !cameraLive()) void backToLive()
 })
@@ -2428,8 +2438,8 @@ function showApp() {
   renderMetrics()
 }
 
-// Fige l'image : la dernière image de la caméra est gardée et la caméra coupée
-// (plus de capteur allumé ni de lecture tant que l'image est figée).
+// Freezes the image: the last camera frame is kept and the camera stopped
+// (no sensor on and no reading while the image is frozen).
 function freezeFrame(): 'held' | 'new' | undefined {
   if (mode !== 'live') return
   log('figer')
@@ -2438,7 +2448,7 @@ function freezeFrame(): 'held' | 'new' | undefined {
   freezeBtn.textContent = 'Reprendre'
   freezeBtn.classList.add('on')
   if (hold) {
-    // L'image tenue (déjà lue, ou en cours de lecture) devient l'image figée.
+    // The held image (already read, or being read) becomes the frozen image.
     frozenBitmap?.close()
     frozenBitmap = hold.bitmap
     hold = null
@@ -2463,7 +2473,7 @@ function freezeFrame(): 'held' | 'new' | undefined {
       showStill()
       drawStill()
     })
-    // En attendant le bitmap, le canevas sert d'image figée.
+    // While waiting for the bitmap, the canvas serves as the frozen image.
     showStill()
     const ctx = sizeCanvas(still)
     const m = mapper({ el: keep, w: keep.width, h: keep.height, fit: 'cover' })
@@ -2473,17 +2483,17 @@ function freezeFrame(): 'held' | 'new' | undefined {
   return 'new'
 }
 
-// Ouvre une photo prise ou choisie. On passe par une balise <img> : Safari y
-// applique l'orientation de la photo, et on réduit l'image à 1920 px au plus
-// (taille maximale lue par l'OCR), car les photos de l'iPhone (12 à 48 Mpx)
-// dépassent ce que Safari accepte de garder en mémoire pour un canevas.
+// Opens a photo taken or chosen. We go through an <img> tag: Safari
+// applies the photo's orientation there, and the image is reduced to 1920 px at most
+// (maximum size read by the OCR), because iPhone photos (12 to 48 MP)
+// exceed what Safari agrees to keep in memory for a canvas.
 async function decodePhoto(file: File): Promise<ImageBitmap> {
   const url = URL.createObjectURL(file)
   try {
     const img = new Image()
-    // On attend seulement le chargement (taille connue), sans img.decode() :
-    // decode() prépare l'image en pleine taille (jusqu'à 200 Mo pour 48 Mpx),
-    // alors que Safari peut la décoder directement réduite au moment du dessin.
+    // Only wait for loading (size known), without img.decode():
+    // decode() prepares the image at full size (up to 200 MB for 48 MP),
+    // whereas Safari can decode it directly downscaled when drawing.
     await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve()
       img.onerror = () => reject(new Error('format d\u2019image illisible'))
@@ -2496,7 +2506,7 @@ async function decodePhoto(file: File): Promise<ImageBitmap> {
     c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
     img.src = ''
     const bitmap = await createImageBitmap(c)
-    // Libère tout de suite la mémoire du canevas (Safari la garde sinon).
+    // Free the canvas memory right away (Safari keeps it otherwise).
     c.width = 0
     c.height = 0
     return bitmap
@@ -2505,30 +2515,30 @@ async function decodePhoto(file: File): Promise<ImageBitmap> {
   }
 }
 
-// Note posée pendant toute l'ouverture d'une photo : si l'iPhone ferme la page
-// à ce moment-là, on l'explique à la réouverture.
+// Note set during the whole opening of a photo: if the iPhone closes the page
+// at that moment, we explain it on reopening.
 const PHOTO_KEY = 'shiori-photo'
 const PICKING_KEY = 'shiori-picking'
-// Étape en cours de la photo (ouverture ou lecture), pour le message.
+// Current step of the photo (opening or reading), for the message.
 const STAGE_KEY = 'shiori-photo-stage'
 const stage = (s: 'ouverture' | 'lecture') => {
   log(`photo : ${s}`)
   try {
     sessionStorage.setItem(STAGE_KEY, s)
   } catch {
-    // stockage indisponible
+    // storage unavailable
   }
 }
 
-// Si l'iPhone a quand même fermé la page pendant une lecture, les photos et
-// images figées suivantes sont lues en 1280 px au lieu de 1920 (jusqu'à la
-// prochaine version de l'app).
+// If the iPhone still closed the page during a read, the following photos and
+// frozen images are read at 1280 px instead of 1920 (until the
+// next version of the app).
 const SAFE_KEY = 'shiori-safe-still'
 let safeStill = false
 try {
   safeStill = localStorage.getItem(SAFE_KEY) === __APP_VERSION__
 } catch {
-  // stockage indisponible
+  // storage unavailable
 }
 const stillSide = () => (safeStill ? 1280 : 1920)
 const note = (key: string, on: boolean) => {
@@ -2536,18 +2546,18 @@ const note = (key: string, on: boolean) => {
     if (on) sessionStorage.setItem(key, String(Date.now()))
     else sessionStorage.removeItem(key)
   } catch {
-    // stockage indisponible
+    // storage unavailable
   }
 }
 
-// Change à chaque photo ouverte et à chaque retour à la caméra : une photo
-// dont l'ouverture a été doublée s'arrête d'elle-même.
+// Changes with each photo opened and each return to the camera: a photo
+// whose opening was overtaken stops by itself.
 let photoGen = 0
 
 async function openPhoto(file: File) {
   const gen = ++photoGen
-  // Mode photo tout de suite : rien d'autre (retour caméra, annulation) ne doit
-  // s'intercaler pendant le décodage.
+  // Photo mode right away: nothing else (back to camera, cancel) must
+  // slip in during decoding.
   mode = 'photo'
   stopCamera()
   releaseStill()
@@ -2589,8 +2599,8 @@ async function openPhoto(file: File) {
   }
 }
 
-// Tourne la photo d'un quart de tour (livre photographié à l'horizontale :
-// le sélecteur d'iOS n'indique pas l'orientation) puis la relit.
+// Rotates the photo by a quarter turn (book photographed horizontally:
+// the iOS picker gives no orientation) then reads it again.
 rotateBtn.addEventListener('click', async () => {
   if (mode !== 'photo' || !photoBitmap || rotateBtn.disabled) return
   const gen = photoGen
@@ -2631,14 +2641,14 @@ async function backToLive() {
   photoGen++
   note(PHOTO_KEY, false)
   mode = 'live'
-  // L'image figée reste affichée jusqu'à ce que la caméra soit prête (au bon
-  // zoom) : pas de passage par le noir ni de saut de cadrage.
+  // The frozen image stays shown until the camera is ready (at the right
+  // zoom): no black frame or framing jump.
   rotateBtn.hidden = true
   photoBitmap?.close()
   photoBitmap = null
   frozenBitmap?.close()
   frozenBitmap = null
-  // Les furigana de la photo ou de l'image figée ne valent plus pour la vidéo.
+  // The furigana of the photo or frozen image no longer apply to the video.
   scene = null
   anchor = null
   prevFrame = null
@@ -2662,7 +2672,7 @@ async function backToLive() {
     return
   }
   if (mode !== 'live') return
-  // Fondu de l'image figée vers la vidéo (déjà nette et au bon zoom).
+  // Fade from the frozen image to the video (already sharp and at the right zoom).
   const fade = ++stillFade
   still.style.transition = 'opacity 0.25s ease'
   still.style.opacity = '0'
@@ -2676,7 +2686,7 @@ async function backToLive() {
 }
 let stillFade = 0
 function showStill() {
-  stillFade++ // un fondu en cours ne doit pas retirer la nouvelle image
+  stillFade++ // a running fade must not remove the new image
   still.style.transition = ''
   still.style.opacity = ''
   still.hidden = false
@@ -2700,19 +2710,19 @@ $('start').addEventListener('click', async () => {
 
 let lastFreezeClick = 0
 freezeBtn.addEventListener('click', async () => {
-  // Double appui rapide : on ne garde que le premier.
+  // Fast double tap: keep only the first.
   const now = performance.now()
   if (now - lastFreezeClick < 500) return
   lastFreezeClick = now
   if (mode === 'live') {
-    // Caméra pas encore ouverte : rien à figer.
+    // Camera not open yet: nothing to freeze.
     if (!cameraLive() || !video.videoWidth) return
     const how = freezeFrame()
-    // Sur une image figée, on prend le temps de lire en meilleure résolution.
+    // On a frozen image, take the time to read at a better resolution.
     while (busy) await new Promise((r) => setTimeout(r, 50))
-    // Image tenue déjà lue : rien à relire.
+    // Held image already read: nothing to read again.
     if (how === 'held' && scene && scene.src.el === frozenBitmap) return
-    // Attendre le bitmap de l'image figée (quelques millisecondes).
+    // Wait for the frozen image's bitmap (a few milliseconds).
     const frozen = () => (mode as Mode) === 'frozen'
     for (let i = 0; i < 40 && frozen() && !frozenBitmap; i++) await new Promise((r) => setTimeout(r, 25))
     if (!frozen()) return
@@ -2727,10 +2737,10 @@ freezeBtn.addEventListener('click', async () => {
   }
 })
 
-// Prendre une photo ouvre l'appareil photo d'iOS par-dessus l'app. Avec la
-// caméra en direct ouverte, il rendait un écran noir : on la coupe avant
-// d'ouvrir le sélecteur (sauf depuis une photo, où elle l'est déjà), et on
-// note que le sélecteur est ouvert pour expliquer un éventuel rechargement.
+// Taking a photo opens the iOS camera over the app. With the
+// live camera open, it gave a black screen: we stop it before
+// opening the picker (except from a photo, where it already is), and we
+// note that the picker is open to explain a possible reload.
 let modeBeforePicking: Mode = 'intro'
 
 function startPicking() {
@@ -2743,8 +2753,8 @@ function startPicking() {
     freezeBtn.textContent = 'Caméra'
     freezeBtn.classList.add('on')
   }
-  // On libère l'image affichée. L'OCR reste chargé : le relancer à chaque
-  // photo faisait grimper la mémoire (WebGPU) jusqu'à la fermeture de la page.
+  // Free the displayed image. The OCR stays loaded: restarting it for each
+  // photo made memory (WebGPU) climb until the page closed.
   releaseStill()
   scene = null
   draw()
@@ -2752,12 +2762,12 @@ function startPicking() {
 
 function cancelPicking() {
   note(PICKING_KEY, false)
-  // Depuis l'écran d'accueil : on y reste.
+  // From the home screen: stay there.
   if (modeBeforePicking === 'intro') {
     if (mode === 'picking') mode = 'intro'
     return
   }
-  // Sinon retour à la caméra (l'image d'avant a été libérée).
+  // Otherwise back to the camera (the previous image was freed).
   if (mode === 'picking' || (mode === 'photo' && !photoBitmap)) void backToLive()
 }
 
@@ -2772,11 +2782,11 @@ for (const id of ['photo', 'photo-intro']) {
       void openPhoto(file)
     } else cancelPicking()
   })
-  // Sélecteur fermé sans photo : on revient où on était.
+  // Picker closed without a photo: go back where we were.
   input.addEventListener('cancel', cancelPicking)
 }
 
-// La page a été rechargée pendant la prise ou la lecture d'une photo : on le dit.
+// The page was reloaded while taking or reading a photo: say so.
 try {
   const recent = (key: string) => {
     const t = Number(sessionStorage.getItem(key))
@@ -2804,7 +2814,7 @@ try {
     lastError = `Page rechargée pendant ${what}${safeStill ? ' (photos lues en 1280 px)' : ''}`
   }
 } catch {
-  // stockage indisponible
+  // storage unavailable
 }
 
 $('toggle-panel').addEventListener('click', () => {
@@ -2824,10 +2834,10 @@ $('copy').addEventListener('click', async () => {
   setTimeout(() => (btn.textContent = 'Copier les mesures'), 1800)
 })
 
-// Plantage à la dernière ouverture : on le dit dès l'écran d'accueil, avec un
-// rapport à copier (le journal des dernières étapes, gardé sur le téléphone).
+// Crash at the last opening: say so right on the home screen, with a
+// report to copy (the journal of the last steps, kept on the phone).
 if (crash) {
-  // Le message de photo plus ancien dirait la même chose, en moins précis.
+  // The older photo message would say the same thing, less precisely.
   $('intro-error').hidden = true
   $('crash').hidden = false
   $('crash-text').textContent =
@@ -2856,17 +2866,17 @@ function onSettingsChange() {
     lens: sel.lens.value === 'main' ? 'main' : 'macro',
   }
   saveSettings()
-  // Autre objectif : on rouvre la caméra si elle tourne.
+  // Other lens: reopen the camera if it is running.
   if (prev.lens !== settings.lens && cameraLive()) {
     stopCamera()
     void startCamera()
   }
   if (prev.known !== settings.known) {
     known = knownKanji(settings.known)
-    layoutKey = null // les furigana à afficher changent, donc la place qu'ils prennent
+    layoutKey = null // the furigana to show change, and so does the room they take
     refreshSheet()
   }
-  // Changer de modèle oblige à relancer le worker OCR (les furigana affichés restent).
+  // Changing the model requires restarting the OCR worker (furigana shown stay).
   if (prev.model !== settings.model || prev.backend !== settings.backend) {
     setStatus('Chargement du modèle…')
     startOcrWorker()
@@ -2876,9 +2886,9 @@ function onSettingsChange() {
 }
 Object.values(sel).forEach((el) => el.addEventListener('change', onSettingsChange))
 
-// ---------- Fiche d'un mot touché sur la page ----------
-// Toucher un kanji qui a des furigana (ou ses furigana) : lecture et sens du
-// mot (JMdict, anglais) dans une petite fiche près du doigt.
+// ---------- Card for a word tapped on the page ----------
+// Tapping a kanji with furigana (or its furigana): reading and meaning of the
+// word (JMdict, English) in a small card near the finger.
 const card = $('word-card')
 let cardSeq = 0
 let cardBubble: { b: Bubble; x: number; y: number } | null = null
@@ -2895,7 +2905,7 @@ card.querySelector('.wc-bubble')!.addEventListener('click', (e) => {
   if (cb) openSheet(cb.b, cb.x, cb.y)
 })
 
-// Caractère touché : zone de texte et position du caractère dans sa ligne.
+// Tapped character: text zone and position of the character in its line.
 function charAt(x0t: number, y0t: number): { p: Placed; b: Bubble; idx: number } | null {
   let x = x0t
   let y = y0t
@@ -2903,10 +2913,10 @@ function charAt(x0t: number, y0t: number): { p: Placed; b: Bubble; idx: number }
     for (const p of b.members) {
       const vertical = b.vertical && p.orient !== 'h'
       const r = p.r
-      // Ligne penchée : le point touché, ramené dans son cadre droit.
+      // Slanted line: the tapped point, mapped back into its upright box.
       if (p.bend) ({ x, y } = unbendPoint(p.bend, x0t, y0t))
       else ({ x, y } = { x: x0t, y: y0t })
-      // Les furigana sont à droite d'une colonne, au-dessus d'une ligne : les toucher compte aussi.
+      // Furigana are to the right of a column, above a row: tapping them counts too.
       const x0 = r.x - 4
       const x1 = r.x + r.w + (vertical ? r.w * 0.8 : 4)
       const y0 = r.y - (vertical ? 4 : r.h * 0.8)
@@ -2942,11 +2952,11 @@ function placeCard(cx: number, cy: number) {
   card.style.top = `${top}px`
 }
 
-// Rend true si le toucher tombe sur un mot à furigana (la fiche s'ouvre).
+// Returns true if the tap falls on a word with furigana (the card opens).
 function showWordAt(x: number, y: number, cx: number, cy: number): boolean {
   if (!scene) return false
   const hit = charAt(x, y)
-  if (!hit || hit.b.tight) return false // bulle serrée : ses mots sont dans le panneau
+  if (!hit || hit.b.tight) return false // tight bubble: its words are in the panel
   const tokens = scene.tokens[hit.p.i] ?? []
   const tk = tokens.find((t) => hit.idx >= t.start && hit.idx < t.start + [...t.surface].length)
   if (!tk || !hasKanji(tk.surface) || isKnown(tk.surface)) return false
@@ -2970,8 +2980,8 @@ function showWordAt(x: number, y: number, cx: number, cy: number): boolean {
   return true
 }
 
-// Toucher un mot à furigana ouvre sa fiche ; toucher une bulle ouvre son
-// texte en bas ; toucher ailleurs ferme.
+// Tapping a word with furigana opens its card; tapping a bubble opens its
+// text at the bottom; tapping elsewhere closes.
 $('stage').addEventListener('click', (e) => {
   if (suppressClick) return
   const t = e.target as HTMLElement
@@ -2996,8 +3006,8 @@ $('stage').addEventListener('click', (e) => {
 })
 $('sheet-close').addEventListener('click', () => closeSheet())
 
-// Rotation ou changement de taille : en direct, les dimensions de la vidéo
-// changent et la lecture d'avant ne colle plus ; on l'oublie et on relit.
+// Rotation or resize: live, the video dimensions
+// change and the previous read no longer fits; forget it and read again.
 let lastVideoSize = ''
 addEventListener('resize', () => {
   if (mode === 'live') {
@@ -3023,7 +3033,7 @@ video.addEventListener('resize', () => {
 
 startOcrWorker()
 
-// Outil de test (en développement, ou build de test : VITE_TEST=1 npm run build).
+// Test helpers (in development, or test build: VITE_TEST=1 npm run build).
 if (import.meta.env.DEV || import.meta.env.VITE_TEST) {
   Object.assign(window, {
     __bubbles: () =>
