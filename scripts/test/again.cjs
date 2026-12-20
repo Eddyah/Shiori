@@ -7,6 +7,7 @@
 // Check: on every photo and frozen image the bar is visible with the photo
 // button (camera or library) and « Caméra » / « Reprendre »; each step reaches
 // the expected mode; no PAGEERROR. Screenshots go to /tmp/shots/.
+const { chromium } = require('playwright')
 const URL = process.argv[2], tag = process.argv[3]
 ;(async () => {
   const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=/tmp/vid/page.mjpeg'] })

@@ -9,6 +9,7 @@
 // bar), Manga/Texte and close (panel), Texte de la bulle (word card), Mesures,
 // Copier les mesures and every setting (Réglages, gear in Mots and Historique),
 // Copier le rapport (home after a crash).
+const { chromium } = require('playwright')
 const URL = process.argv[2]
 ;(async () => {
   const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=/tmp/vid/page.mjpeg'] })
