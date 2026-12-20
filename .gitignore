@@ -4,6 +4,8 @@ public/dict/
 public/ort/
 public/models/
 public/jmdict/
+public/kanji/
+public/jlpt-words.json
 .cache/
 *.log
 .DS_Store

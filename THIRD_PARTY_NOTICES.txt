@@ -20,11 +20,64 @@ JMdict (English glosses)
   The files in public/jmdict/ are derived from JMdict and are distributed
   under the same licence. Only the English glosses are kept.
 
+KANJIDIC2 (English meanings)
+  Used for: kanji sheets: meanings, on and kun readings, stroke count,
+    school grade, frequency, radical (public/kanji/, built by
+    scripts/build-kanji.mjs)
+  Source: https://www.edrdg.org/wiki/index.php/KANJIDIC_Project
+  Copyright: Electronic Dictionary Research and Development Group (EDRDG)
+  Licence: Creative Commons Attribution-ShareAlike 4.0
+    https://www.edrdg.org/edrdg/licence.html
+    https://creativecommons.org/licenses/by-sa/4.0/
+  The files in public/kanji/ are derived from KANJIDIC2, KanjiVG and JMdict
+  and are distributed under the same licences. Only the English meanings
+  are kept; the SKIP codes are not.
+
+KanjiVG
+  Used for: stroke order of the kanji (public/kanji/)
+  Source: https://kanjivg.tagaini.net/ (release r20250816)
+  Copyright: Ulrich Apel and the KanjiVG contributors
+  Licence: Creative Commons Attribution-ShareAlike 3.0
+    https://creativecommons.org/licenses/by-sa/3.0/
+
 JLPT kanji lists
-  Used for: hiding furigana on kanji the user knows (src/jlpt.ts)
+  Used for: hiding furigana on kanji the user knows, JLPT level of kanji
+    (src/jlpt.ts)
   Source: https://www.tanos.co.uk/jlpt/
   Copyright: Jonathan Waller
   Licence: Creative Commons Attribution (CC BY)
+
+JLPT vocabulary lists
+  Used for: JLPT level of words (public/jlpt-words.json, built by
+    scripts/build-jlpt-words.mjs)
+  Source: Jonathan Waller's lists (https://www.tanos.co.uk/jlpt/, CC BY), as
+    kept by the Open Anki JLPT Decks project
+    (https://github.com/jamsinclair/open-anki-jlpt-decks)
+  Copyright: Jonathan Waller; Jamie Sinclair (Open Anki JLPT Decks)
+  Licence: Creative Commons Attribution (CC BY) for the lists; MIT for the
+    project:
+
+    MIT License
+
+    Copyright (c) 2020 Jamie Sinclair
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
 
 IPADIC (mecab-ipadic-2.7.0-20070801), inside the kuromoji dictionary
   Used for: word segmentation and readings (public/dict/)

@@ -2,7 +2,9 @@
 // - the kuromoji dictionary (word segmentation),
 // - the ONNX Runtime WebAssembly files,
 // - the PaddleOCR models, downloaded from Hugging Face if the network allows,
-// - the word dictionary (English JMdict, see build-jmdict.mjs).
+// - the word dictionary (English JMdict, see build-jmdict.mjs),
+// - the kanji data (KANJIDIC2, KanjiVG, related words, see build-kanji.mjs),
+// - the JLPT level of words (data/jlpt-words.json, see build-jlpt-words.mjs).
 // If a model cannot be downloaded, the app will load it from Hugging Face.
 import { cp, mkdir, writeFile, readFile, access, rename, rm, stat } from 'node:fs/promises'
 import { createWriteStream } from 'node:fs'
@@ -10,6 +12,7 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import path from 'node:path'
 import { buildJmdict } from './build-jmdict.mjs'
+import { buildKanji } from './build-kanji.mjs'
 
 // Hugging Face answers 429 when downloading too fast: we retry,
 // waiting longer each time (10 s, 20 s, 40 s, 80 s).
@@ -117,6 +120,13 @@ if (process.env.CI && !jmdict) {
   console.error('Build stopped: JMdict dictionary missing.')
   process.exit(1)
 }
+// Needs JMdict_e.gz (related words): after buildJmdict.
+const kanji = jmdict && (await buildKanji(root))
+if (process.env.CI && !kanji) {
+  console.error('Build stopped: kanji data missing.')
+  process.exit(1)
+}
+await cp(path.join(root, 'data', 'jlpt-words.json'), path.join(pub, 'jlpt-words.json'))
 if (process.env.CI && (missing.length || Object.keys(onnx).length === 0)) {
   console.error(`Build stopped: missing models (${missing.join(', ') || '.onnx versions not found'}).`)
   process.exit(1)

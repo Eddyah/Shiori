@@ -44,14 +44,14 @@ jobs:
           path: shared/models
           key: models-${{ hashFiles('site/*/scripts/copy-assets.mjs') }}
           restore-keys: models-
-      # JMdict dictionary (EDRDG): renewed monthly, as its licence asks
-      # (up-to-date data).
+      # Dictionaries (JMdict and KANJIDIC2 from the EDRDG, KanjiVG): renewed
+      # monthly, as the EDRDG licence asks (up-to-date data).
       - id: month
         run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: shared/cache
-          key: jmdict-${{ steps.month.outputs.month }}
+          key: dictionaries-${{ steps.month.outputs.month }}
       - name: Build both apps
         run: |
           set -euo pipefail
