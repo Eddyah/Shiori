@@ -805,12 +805,69 @@ function proseBubble(members: Placed[], vertical: boolean): Bubble {
 }
 
 // Lignes de la page en bulles et blocs de texte suivi.
+// Livre ouvert : les colonnes de la page voisine, de l'autre côté de la
+// reliure (un trait les sépare des colonnes du texte), ne sont pas lues ; on
+// ne garde que la page du bloc de texte (demandé le 2026-12-20, en mode texte
+// comme en mode manga).
+function otherPage(ps: Placed[], items: OcrItem[]): Set<Placed> {
+  const out = new Set<Placed>()
+  const blocks = proseBlocks(ps, items, false).filter((g) => g.filter((p) => p.orient === 'v').length * 2 >= g.length)
+  if (!blocks.length) return out
+  const inBlock = new Set(blocks.flat())
+  for (const g of blocks) {
+    const x0 = Math.min(...g.map((q) => q.r.x))
+    const x1 = Math.max(...g.map((q) => q.r.x + q.r.w))
+    const idx = new Set(g.map((q) => q.i))
+    for (const p of ps) {
+      if (inBlock.has(p) || p.orient !== 'v') continue
+      const cx = p.r.x + p.r.w / 2
+      if (cx >= x0 && cx <= x1) continue
+      if (items[p.i].walls?.some((j) => idx.has(j))) out.add(p)
+    }
+  }
+  // Ce qui est encore plus loin de l'autre côté suit la même page voisine.
+  const all = blocks.flat()
+  const left = Math.min(...all.map((q) => q.r.x))
+  const mid = (q: Placed) => q.r.x + q.r.w / 2
+  for (const p of [...out]) {
+    const side = mid(p) < left ? -1 : 1
+    for (const q of ps) if (!inBlock.has(q) && q.orient === 'v' && (mid(q) - mid(p)) * side >= 0) out.add(q)
+  }
+  return out
+}
+
 function layoutBubbles(ps: Placed[], items: OcrItem[]): Bubble[] {
+  const away = otherPage(ps, items)
+  if (away.size) ps = ps.filter((p) => !away.has(p))
   if (textMode === 'manga') return groupBubbles(ps, items)
   const force = textMode === 'texte'
   const blocks = proseBlocks(ps, items, force)
   const inBlock = new Set(blocks.flat())
-  const rest = groupBubbles(ps.filter((p) => !inBlock.has(p)), items)
+  // Morceau resté hors du texte mais posé sur une ligne du texte (une ligne
+  // penchée lue une deuxième fois, en morceau mal lu : « O多Dナ ») : c'est un
+  // doublon, pas une bulle. On l'écarte, comme un bout court et peu sûr posé
+  // dans le bloc (2026-12-20, les « phrases » 13 et 14 qui venaient de nulle part).
+  const members = blocks.flat()
+  const covered = (p: Placed) =>
+    members.some((q) => {
+      const a = p.r
+      const b = q.r
+      const ix = overlap(a.x, a.x + a.w, b.x, b.x + b.w)
+      const iy = overlap(a.y, a.y + a.h, b.y, b.y + b.h)
+      return (ix * iy) / Math.max(1, a.w * a.h) >= 0.4
+    })
+  const inArea = (p: Placed) =>
+    blocks.some((g) => {
+      const x0 = Math.min(...g.map((q) => q.r.x))
+      const y0 = Math.min(...g.map((q) => q.r.y))
+      const x1 = Math.max(...g.map((q) => q.r.x + q.r.w))
+      const y1 = Math.max(...g.map((q) => q.r.y + q.r.h))
+      const cx = p.r.x + p.r.w / 2
+      const cy = p.r.y + p.r.h / 2
+      return cx > x0 && cx < x1 && cy > y0 && cy < y1
+    })
+  const stray = (p: Placed) => covered(p) || (inArea(p) && p.n <= 8 && items[p.i].confidence < 0.8)
+  const rest = groupBubbles(ps.filter((p) => !inBlock.has(p) && !(blocks.length && stray(p))), items)
   const prose = blocks.map((g) => proseBubble(g, g.filter((p) => p.orient === 'v').length * 2 >= g.length))
   // Texte forcé : chaque bulle se lit aussi phrase par phrase.
   if (force) for (const b of rest) Object.assign(b, { sentences: [], breaks: new Set() })
@@ -822,8 +879,8 @@ function layoutBubbles(ps: Placed[], items: OcrItem[]): Bubble[] {
 const SENTENCE_END = /[。！？!?｡．]/
 const DASH_END = /[—―─]/
 // Début de question (①, 1., (1), 例) et cases à remplir d'une page d'exercices.
-const EXERCISE_MARK = /^(?:[①-⑳⑴-⒇❶-❿]|[0-9０-９]{1,2}[.．)）]|[(（][0-9０-９]{1,2}[)）]|例)/
-const EXERCISE_BOX = /[□■◻☐]|[(（]\s*[)）]|・\s*分からない|はい\s*・\s*いいえ/
+const EXERCISE_MARK = /^(?:[①-⑳⑴-⒇❶-❿]|[0-9０-９]{1,2}(?![0-9０-９年月日時分秒歳才円%％.,])|[(（][0-9０-９]{1,2}[)）]|例)/
+const EXERCISE_BOX = /[□■◻☐]|[(（]\s*[)）]|・\s*分からない|はい\s*・\s*いいえ|[ぁ-ゖ一-龯][ab][ぁ-ゖ一-龯□]/
 const SENTENCE_TAIL = /[。！？!?｡．」』）)】〕〉》"”’'…‥\s]/
 function splitSentences(sc: Scene, b: Bubble): Bubble[] {
   const chars: { p: Placed; idx: number; c: string }[] = []
@@ -850,6 +907,16 @@ function splitSentences(sc: Scene, b: Bubble): Bubble[] {
     i = end
   }
   if (from < chars.length) pieces.push(chars.slice(from))
+  // « ？」 » en bas de colonne : l'OCR lit souvent le 」 comme « こ » ou « J ».
+  // Seul en fin de ligne juste après ？！, c'est le fermant de la phrase d'avant
+  // (sinon le numéro de la phrase suivante tombe au bas de la colonne).
+  for (let k = 1; k < pieces.length; k++) {
+    const piece = pieces[k]
+    const prev = pieces[k - 1]
+    const lead = piece.filter((ch) => ch.p === piece[0].p).length
+    if (lead === 1 && piece.length > 1 && /[こJ」]/.test(piece[0].c) && /[？！?!]/.test(prev[prev.length - 1]?.c ?? '') && prev[prev.length - 1].p === piece[0].p)
+      prev.push(piece.shift()!)
+  }
   const merged: (typeof chars)[] = []
   // Bout de moins de 2 signes japonais (« ② », « あ。 », lecture coupée) :
   // rattaché à la phrase d'avant, sinon deux numéros tombent au même endroit.

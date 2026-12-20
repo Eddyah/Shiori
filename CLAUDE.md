@@ -141,7 +141,18 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   un tiret long finit la phrase. Page d'exercices (au moins 3 lignes qui
   commencent par ①, 1., (1), 例, ou avec des cases □, （　）, « はい・いいえ »,
   « ・分からない ») : pas de mode texte, lue en blocs comme un manga
-  (demandé le 2026-12-20). Panneau : une carte par phrase. Sur la photo : pas de
+  (demandé le 2026-12-20 ; marques comptées aussi : chiffre en début de
+  ligne, « a »/« b » entre deux caractères japonais). Morceaux écartés en mode
+  texte (2026-12-20, « phrases » 13 et 14 qui venaient de nulle part) : une
+  ligne hors du texte posée à 40 % ou plus sur une ligne du texte (doublon
+  d'une colonne penchée relue), ou un bout court (8 signes au plus) peu sûr
+  (< 0,8) dans la zone du texte ; un « こ », « J » ou « 」 seul en bas de
+  colonne juste après ？！ est le 」 de la phrase d'avant. Livre ouvert
+  (`otherPage`) : les colonnes séparées du bloc de texte vertical par un trait
+  (la reliure), et celles au-delà, sont la page voisine : pas lues, en mode
+  texte comme en manga. Limite connue : près de la reliure, les colonnes
+  courbées se collent au repérage et sont mal lues ou perdues, même relues
+  en pleine résolution. Panneau : une carte par phrase. Sur la photo : pas de
   cadre, un petit numéro par phrase : au-dessus du premier caractère d'une
   colonne ; pour une ligne, dans la marge de gauche à la hauteur de la ligne
   où la phrase commence, avec un petit trait vermillon au début exact de la
