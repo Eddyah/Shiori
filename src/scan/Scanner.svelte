@@ -86,9 +86,4 @@
     <div id="sheet-text" lang="ja"></div>
   </section>
 
-  <div id="word-card" hidden role="dialog" aria-label="Mot">
-    <div class="wc-head"><span class="w" lang="ja"></span><span class="rd" lang="ja"></span></div>
-    <ol class="wc-senses" lang="en"></ol>
-    <button type="button" class="wc-bubble btn ghost">Texte de la bulle</button>
-  </div>
 </main>

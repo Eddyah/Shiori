@@ -1,0 +1,19 @@
+<script lang="ts">
+  // JLPT level, drawn like a small seal stamp (mockup « Écrans de l'app »).
+  let { level, size = 42 }: { level: number | null; size?: number } = $props()
+</script>
+
+{#if level}
+  <span class="stamp" style:width="{size}px" style:height="{size}px" aria-label="Niveau JLPT N{level}">
+    <small>JLPT</small><b>N{level}</b>
+  </span>
+{/if}
+
+<style>
+  .stamp {
+    flex: none; display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+    border: 1.5px solid var(--shu); border-radius: 4px; color: var(--shu); transform: rotate(3deg); line-height: 1;
+  }
+  small { font-size: 7.5px; font-weight: 700; letter-spacing: 0.06em; }
+  b { font: 800 15px/1.05 var(--title); }
+</style>

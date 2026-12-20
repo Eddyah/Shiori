@@ -133,3 +133,10 @@ export async function dictDate(): Promise<string> {
     return ''
   }
 }
+
+/** One word looked up as written (related words of a kanji): its reading and senses. */
+export async function lookupEntry(word: string, reading = ''): Promise<{ reading: string; senses: string[] } | null> {
+  const list = (await shard(word))[word]
+  const p = list && pick(list, kataToHira(reading), true)
+  return p ? { reading: p.reading, senses: p.raw.slice(2) as string[] } : null
+}

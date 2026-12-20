@@ -1,4 +1,4 @@
-import { hasKanji, splitFurigana } from '../kana'
+import { hasKanji, kataToHira, splitFurigana } from '../kana'
 import { knownKanji } from '../jlpt'
 import { journalText, lastCrash, log, startJournal } from '../journal'
 import { MIN_RUBY, fitRuby, layoutRuby, maxRubySize, type Glyph, type Seg } from '../ruby'
@@ -10,6 +10,7 @@ import { measureSkew, rotateBitmap } from '../deskew'
 import { get } from 'svelte/store'
 import { settings as settingsStore, type Settings } from '../lib/settings'
 import { provideScanner, type ScanMode } from './bridge'
+import { openWordSheet } from '../lib/sheets'
 
 // First of all: report of the previous crash, if there was one.
 const crash = startJournal()
@@ -1598,7 +1599,20 @@ function wordList(ws: Word[]) {
     sense.className = 'sense'
     sense.lang = 'en'
     sense.textContent = w.senses[0] ?? ''
-    li.append(head, rd, ' : ', sense)
+    const more = document.createElement('span')
+    more.className = 'more'
+    more.setAttribute('aria-hidden', 'true')
+    more.textContent = '›'
+    li.append(head, rd, ' : ', sense, more)
+    // Touching the line opens the word sheet (not while the panel is
+    // collapsed: the touch then opens the panel).
+    li.tabIndex = 0
+    li.setAttribute('role', 'button')
+    li.addEventListener('click', (e) => {
+      if (peeking()) return
+      e.stopPropagation()
+      openWordSheet({ word: w.lemma, reading: w.reading, senses: w.senses })
+    })
     ul.append(li)
   }
   return ul
@@ -1992,7 +2006,6 @@ function releaseHold() {
   anchor = null
   prevFrame = null
   lastMotionAt = performance.now()
-  hideCard()
   draw()
   const fade = ++stillFade
   still.style.transition = 'opacity 0.2s ease'
@@ -2241,10 +2254,8 @@ let lastTap = 0
 let zoomFrame = 0
 function resetZoom() {
   still_ = { s: 1, x: 0, y: 0 }
-  hideCard()
 }
 function applyZoom(z: typeof still_) {
-  hideCard()
   const src = currentSource()
   if (!src) return
   const dw = overlay.clientWidth
@@ -2810,24 +2821,11 @@ settingsStore.subscribe((s) => {
   if (s !== settings) onSettingsChange(s)
 })
 
-// ---------- Card for a word tapped on the page ----------
-// Tapping a kanji with furigana (or its furigana): reading and meaning of the
-// word (JMdict, English) in a small card near the finger.
-const card = $('word-card')
-let cardSeq = 0
-let cardBubble: { b: Bubble; x: number; y: number } | null = null
-function hideCard() {
-  if (card.hidden) return
-  card.hidden = true
-  cardBubble = null
-  cardSeq++
-}
-card.querySelector('.wc-bubble')!.addEventListener('click', (e) => {
-  e.stopPropagation()
-  const cb = cardBubble
-  hideCard()
-  if (cb) openSheet(cb.b, cb.x, cb.y)
-})
+// ---------- Word tapped on the page ----------
+// Tapping a kanji with furigana (or its furigana) opens the word sheet (reading,
+// meanings, JLPT, its kanji) over the page, and the bubble's text in the panel
+// underneath, as « Texte de la bulle » did in the prototype.
+let wordSeq = 0
 
 // Tapped character: text zone and position of the character in its line.
 function charAt(x0t: number, y0t: number): { p: Placed; b: Bubble; idx: number } | null {
@@ -2854,71 +2852,39 @@ function charAt(x0t: number, y0t: number): { p: Placed; b: Bubble; idx: number }
   return null
 }
 
-function fillCard(word: string, reading: string, senses: string[]) {
-  card.querySelector('.w')!.textContent = word
-  card.querySelector('.rd')!.textContent = reading
-  const ol = card.querySelector('.wc-senses')!
-  ol.textContent = ''
-  for (const s of senses) {
-    const li = document.createElement('li')
-    li.textContent = s
-    ol.append(li)
-  }
-}
-
-function placeCard(cx: number, cy: number) {
-  const w = card.offsetWidth
-  const h = card.offsetHeight
-  const left = Math.min(innerWidth - w - 12, Math.max(12, cx - w / 2))
-  const below = cy + 24
-  const top = below + h < innerHeight - 90 ? below : Math.max(12, cy - h - 24)
-  card.style.left = `${left}px`
-  card.style.top = `${top}px`
-}
-
-// Returns true if the tap falls on a word with furigana (the card opens).
-function showWordAt(x: number, y: number, cx: number, cy: number): boolean {
+// Returns true if the tap falls on a word with furigana (its sheet opens).
+function showWordAt(x: number, y: number): boolean {
   if (!scene) return false
   const hit = charAt(x, y)
   if (!hit || hit.b.tight) return false // tight bubble: its words are in the panel
   const tokens = scene.tokens[hit.p.i] ?? []
   const tk = tokens.find((t) => hit.idx >= t.start && hit.idx < t.start + [...t.surface].length)
   if (!tk || !hasKanji(tk.surface) || isKnown(tk.surface)) return false
-  const mine = ++cardSeq
-  cardBubble = { b: hit.b, x, y }
-  fillCard(tk.surface, tk.reading, [])
-  card.hidden = false
-  placeCard(cx, cy)
+  const mine = ++wordSeq
+  openSheet(hit.b, x, y)
   lookupWords(tokens)
     .then((words) => {
-      if (mine !== cardSeq) return
+      if (mine !== wordSeq) return
       const w = words.find((w) => hit.idx >= w.start && hit.idx < w.start + w.len)
-      if (w) fillCard(w.lemma, w.reading, w.senses)
-      else fillCard(tk.surface, tk.reading, ['(pas dans le dictionnaire)'])
-      placeCard(cx, cy)
+      openWordSheet(w ? { word: w.lemma, reading: w.reading, senses: w.senses } : { word: tk.surface, reading: kataToHira(tk.reading), senses: [] })
     })
     .catch(() => {
-      if (mine !== cardSeq) return
-      fillCard(tk.surface, tk.reading, ['(dictionnaire indisponible)'])
+      if (mine === wordSeq) openWordSheet({ word: tk.surface, reading: kataToHira(tk.reading), senses: [] })
     })
   return true
 }
 
-// Tapping a word with furigana opens its card; tapping a bubble opens its
+// Tapping a word with furigana opens its sheet; tapping a bubble opens its
 // text at the bottom; tapping elsewhere closes.
 $('stage').addEventListener('click', (e) => {
   if (suppressClick) return
   const t = e.target as HTMLElement
   if (t !== video && t !== still && t.id !== 'stage') return
-  if (!card.hidden) {
-    hideCard()
-    return
-  }
   const rect = overlay.getBoundingClientRect()
   const x = e.clientX - rect.left
   const y = e.clientY - rect.top
   const p = fromScreen({ x, y, w: 0, h: 0 })
-  if (!trackingLost && showWordAt(p.x, p.y, e.clientX, e.clientY)) return
+  if (!trackingLost && showWordAt(p.x, p.y)) return
   const hit = trackingLost ? null : charAt(p.x, p.y)
   const b = hit?.b.sentences ? hit.b : trackingLost ? null : bubbleAt(p.x, p.y)
   if (b) openSheet(b, p.x, p.y)

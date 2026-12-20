@@ -7,7 +7,8 @@
 // - KanjiVG (Ulrich Apel, CC BY-SA 3.0): stroke order. A pinned release,
 //   checked against its SHA-256.
 // - JMdict (already downloaded by build-jmdict.mjs): common words written
-//   with each kanji ("Mots avec 小").
+//   with each kanji ("Mots avec 小"), JLPT words first (easiest level first,
+//   data/jlpt-words.json), then by frequency.
 //
 // Output: public/kanji/NN.json, split by the code point of the kanji (the app
 // only loads the shards it needs) and public/kanji/meta.json. Each shard:
@@ -25,7 +26,7 @@ import { gunzipSync } from 'node:zlib'
 
 export const KANJI_SHARDS = 64
 // Bump when the output format changes: forces a rebuild of public/kanji/.
-const FORMAT = 1
+const FORMAT = 2
 const KANJIDIC = { url: 'http://ftp.edrdg.org/pub/Nihongo/kanjidic2.xml.gz', file: 'kanjidic2.xml.gz' }
 const KANJIVG = {
   url: 'https://github.com/KanjiVG/kanjivg/releases/download/r20250816/kanjivg-20250816.xml.gz',
@@ -122,8 +123,8 @@ function priority(tags) {
 
 const IS_KANJI = /[\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{3134f}]/u
 
-/** JMdict → { kanji: [[word, reading, sense], …] }, common words first. */
-export function relatedWords(xml) {
+/** JMdict → { kanji: [[word, reading, sense], …] }, JLPT words first, then common words. */
+export function relatedWords(xml, jlpt = {}) {
   const byKanji = new Map()
   for (const m of xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
     const e = m[1]
@@ -146,14 +147,16 @@ export function relatedWords(xml) {
       for (const ch of new Set([...keb].filter((c) => IS_KANJI.test(c)))) {
         let list = byKanji.get(ch)
         if (!list) byKanji.set(ch, (list = []))
-        list.push({ keb, reading, gloss, score })
+        // N5 → 0 … N1 → 4, not in the JLPT lists → 5.
+        const lv = jlpt[keb]?.[reading] ?? jlpt[keb]?.[''] ?? 0
+        list.push({ keb, reading, gloss, score, jlpt: lv ? 5 - lv : 5 })
       }
     }
   }
   const out = {}
   for (const [ch, list] of byKanji) {
-    // Best ranked, then shortest; a word written several ways counts once.
-    list.sort((a, b) => a.score - b.score || [...a.keb].length - [...b.keb].length)
+    // Easiest JLPT level, then best ranked, then shortest.
+    list.sort((a, b) => a.jlpt - b.jlpt || a.score - b.score || [...a.keb].length - [...b.keb].length)
     const seen = new Set()
     const words = []
     for (const w of list) {
@@ -186,7 +189,8 @@ export async function buildKanji(root) {
     return false
   }
 
-  const stamp = `${FORMAT}:${(await stat(kdFile)).mtimeMs}:${(await stat(jmFile)).mtimeMs}:${KANJIVG.file}`
+  const jlptFile = path.join(root, 'data', 'jlpt-words.json')
+  const stamp = `${FORMAT}:${(await stat(kdFile)).mtimeMs}:${(await stat(jmFile)).mtimeMs}:${(await stat(jlptFile)).mtimeMs}:${KANJIVG.file}`
   const metaPath = path.join(out, 'meta.json')
   if (await exists(metaPath)) {
     const meta = JSON.parse(await readFile(metaPath, 'utf8'))
@@ -195,7 +199,7 @@ export async function buildKanji(root) {
 
   const { created, kanji } = parseKanjidic(gunzipSync(await readFile(kdFile)).toString('utf8'))
   const strokes = parseKanjivg(gunzipSync(await readFile(kvFile)).toString('utf8'))
-  const words = relatedWords(gunzipSync(await readFile(jmFile)).toString('utf8'))
+  const words = relatedWords(gunzipSync(await readFile(jmFile)).toString('utf8'), JSON.parse(await readFile(jlptFile, 'utf8')))
   const shards = Array.from({ length: KANJI_SHARDS }, () => ({}))
   let withStrokes = 0
   for (const ch of new Set([...Object.keys(kanji), ...Object.keys(strokes)])) {

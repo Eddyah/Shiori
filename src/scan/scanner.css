@@ -97,18 +97,10 @@
 #sheet-note { margin: 4px 0 0; }
 #sheet-text .line { white-space: pre-line; font: 700 20px/2.1 var(--jp); margin: 0; }
 #sheet-text .words { list-style: none; margin: 0 0 8px; padding: 0 0 0 4px; font: 14px/1.45 var(--ui); word-break: normal; }
-#sheet-text .words li { padding: 3px 0; color: var(--ink2); }
+#sheet-text .words li { position: relative; padding: 5px 22px 5px 0; color: var(--ink2); border-radius: 8px; cursor: pointer; }
+#sheet-text .words li:active { background: var(--card); }
+#sheet-text .words .more { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); color: var(--mute); font-size: 18px; }
 #sheet-text .words .w { font: 700 16px var(--jp); color: var(--ink); }
 #sheet-text .words .rd { color: var(--mute); }
 
 /* Card for a word tapped on the page. */
-#word-card {
-  position: fixed; z-index: 30; width: min(300px, calc(100vw - 24px)); padding: 14px 16px; border-radius: 16px;
-  background: var(--bg); color: var(--ink); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); border: 1px solid var(--line);
-}
-#word-card .wc-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-#word-card .w { font: 800 28px var(--jp); }
-#word-card .rd { font: 700 16px var(--jp); color: var(--shu); letter-spacing: 0.08em; }
-#word-card .wc-senses { margin: 6px 0 10px; padding-left: 20px; font-size: 15px; line-height: 1.4; color: var(--ink2); }
-#word-card .wc-senses:empty { display: none; }
-#word-card .wc-bubble { min-height: 40px; font-size: 14px; }

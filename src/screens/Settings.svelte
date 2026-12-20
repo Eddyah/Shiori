@@ -3,6 +3,7 @@
   import Icon from '../lib/Icon.svelte'
   import { settings, type Settings, type Theme } from '../lib/settings'
   import { scanner } from '../scan/bridge'
+  import { kanjiDate } from '../kanji'
 
   let { onclose }: { onclose: () => void } = $props()
 
@@ -16,6 +17,7 @@
   let rows = $state<[string, string][]>([])
   let lastText = $state('')
   let jmdict = $state('')
+  let kanjidic = $state('')
   let copied = $state('Copier les mesures')
   const version = __APP_VERSION__
   // During the tests, v1 is published at /v1/ next to the prototype.
@@ -30,6 +32,7 @@
   onMount(() => {
     void refresh()
     void scanner.then((api) => api.jmdictDate()).then((d) => (jmdict = d))
+    void kanjiDate().then((d) => (kanjidic = d))
   })
 
   async function copy() {
@@ -155,7 +158,11 @@
       Sens des mots : <a href="https://www.edrdg.org/jmdict/j_jmdict.html">JMdict</a>, propriété de l’<a href="https://www.edrdg.org/">Electronic Dictionary Research and Development Group</a>,
       utilisé selon sa <a href="https://www.edrdg.org/edrdg/licence.html">licence</a> (CC BY-SA 4.0).{jmdict ? ` Version du ${jmdict}.` : ''}
     </p>
-    <p>Lecture : PaddleOCR (Apache 2.0), ppu-paddle-ocr (MIT), ONNX Runtime (MIT). Mots : kuromoji.js (Apache 2.0), dictionnaire IPADIC. Listes de kanji du JLPT de Jonathan Waller (CC BY, tanos.co.uk).</p>
+    <p>
+      Kanji : <a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project">KANJIDIC2</a> (même groupe, CC BY-SA 4.0){kanjidic ? `, version du ${kanjidic}` : ''} ;
+      ordre des traits : <a href="https://kanjivg.tagaini.net/">KanjiVG</a> d’Ulrich Apel (CC BY-SA 3.0).
+    </p>
+    <p>Lecture : PaddleOCR (Apache 2.0), ppu-paddle-ocr (MIT), ONNX Runtime (MIT). Mots : kuromoji.js (Apache 2.0), dictionnaire IPADIC. Listes du JLPT (kanji et vocabulaire) de Jonathan Waller (CC BY, tanos.co.uk), vocabulaire tenu à jour par Open Anki JLPT Decks (MIT).</p>
     <p>Shiori © 2026 Eddyah, tous droits réservés. Licences complètes : <a href="THIRD_PARTY_NOTICES.txt">THIRD_PARTY_NOTICES.txt</a>.</p>
     {#if prototype}
       <p><a href={prototype}>Ouvrir le prototype</a> (l'ancienne version, toujours en ligne pendant les essais).</p>

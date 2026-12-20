@@ -1,0 +1,13 @@
+// Word and kanji sheets, shown over any screen (the scanned page stays
+// underneath). A stack: word → one of its kanji → a word with that kanji…
+import { writable } from 'svelte/store'
+
+export type WordRef = { word: string; reading: string; senses: string[] }
+export type SheetEntry = { kind: 'word'; w: WordRef } | { kind: 'kanji'; ch: string; from?: string }
+
+export const sheets = writable<SheetEntry[]>([])
+
+export const openWordSheet = (w: WordRef) => sheets.set([{ kind: 'word', w }])
+export const pushSheet = (e: SheetEntry) => sheets.update((s) => [...s, e])
+export const popSheet = () => sheets.update((s) => s.slice(0, -1))
+export const closeSheets = () => sheets.set([])

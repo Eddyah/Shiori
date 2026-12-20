@@ -50,4 +50,10 @@ vertical(1920, 1440, 'a4vert.jpg', 6, size=24, step=40)
 Image.open(f'{out}/v1.jpg').rotate(-5, fillcolor=(40, 40, 40)).save(f'{out}/v1_cw5.jpg', quality=90)
 Image.open(f'{out}/h1.jpg').rotate(4, fillcolor=(40, 40, 40)).save(f'{out}/h1_ccw4.jpg', quality=90)
 manga(1440, 1920, 'manga1.jpg', 7); manga(1440, 1920, 'manga2.jpg', 8)
+# Two short, widely spaced columns: furigana fit on the page, so a kanji can
+# be tapped to open the word sheet (scripts/test/sheets.cjs).
+img = Image.new('RGB', (1080, 1440), 'white'); d = ImageDraw.Draw(img); f48 = ImageFont.truetype(FONT, 48)
+for x, col in ((800, '今日は学校へ行く'), (500, '駅前で友達に会った')):
+    for k, ch in enumerate(col): d.text((x, 300 + k * 56), ch, font=f48, fill='black')
+img.save(f'{out}/sparse.jpg', quality=92)
 print('pages written to', out)

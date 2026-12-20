@@ -50,6 +50,13 @@ This file guides Claude when working in this repo.
   plain TypeScript, imported once its markup is in the page; it talks to the
   rest through `src/scan/bridge.ts`). Leaving the Scanner tab stops the
   camera; a frozen image or a photo is full screen without the tab bar.
+- Word and kanji sheets (milestone 2): `src/lib/sheets/` (`Sheets.svelte`
+  shows the top of a stack kept in `src/lib/sheets.ts`: word → kanji → word…),
+  data from `src/kanji.ts`, `src/jlptWords.ts` and `lookupEntry` in
+  `src/dict.ts`, sound from `src/lib/speak.ts` (iPhone Japanese voice, reads
+  the kana). The scanner opens them with `openWordSheet`; the prototype's
+  small word card is gone (its « Texte de la bulle » is now the panel opened
+  underneath).
 - Defaults stated in the plan: Japanese text in the iPhone's Hiragino fonts
   (only the Latin letters of Shippori Mincho and Zen Kaku Gothic New are
   served, OFL-1.1); history keeps a reduced image (about 200 KB) and the
@@ -466,8 +473,12 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
    buttons, reported by the user on 2026-12-20). Every control of the
    prototype is still there and labelled (`scripts/test/controls.cjs`, which
    lists them): v1 had also hidden « Tourner » behind an unlabelled icon.
-10. **Word card**: tapping a kanji with furigana opens reading and English
-    meaning (JMdict); homographs separated by the reading.
+10. **Word and kanji sheets**: tapping a kanji with furigana opens the word
+    sheet (reading, English meanings from JMdict, JLPT, Écouter, its kanji)
+    and the bubble's text in the panel underneath; homographs separated by
+    the reading; a line of the panel opens the same sheet; a kanji tile
+    opens the kanji sheet (meanings, readings, stroke order, « Animer »,
+    words with it, previous/next kanji of the word, back, close).
 11. **Expected lines on the user's photos** (asked 2026-12-20: stability
     alone had missed "sentences" 13 and 14 coming from nowhere, and the top
     of an exercise page never read): for each photo sent by the user, a list

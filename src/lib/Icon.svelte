@@ -12,6 +12,8 @@
     photo: 'M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
     rotate: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
     pause: 'M8.5 5v14M15.5 5v14',
+    speaker: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11',
+    play: 'M7 5l12 7-12 7z',
   }
   let { name, size = 22 }: { name: string; size?: number } = $props()
 </script>

@@ -8,6 +8,7 @@
   import Review from './screens/Review.svelte'
   import History from './screens/History.svelte'
   import Settings from './screens/Settings.svelte'
+  import Sheets from './lib/sheets/Sheets.svelte'
 
   let tab = $state<Tab>('scan')
   let settingsOpen = $state(false)
@@ -46,3 +47,5 @@
 {#if !immersive && !settingsOpen}
   <TabBar bind:tab />
 {/if}
+
+<Sheets />
