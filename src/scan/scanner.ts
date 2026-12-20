@@ -1693,7 +1693,8 @@ function updateShift() {
   const b = sheet.hidden || peeking() ? null : focusedBubble()
   if (b && !trackingLost) {
     const r = toScreen(b.r)
-    const sheetTop = overlay.clientHeight - sheet.offsetHeight
+    // The panel may sit above the bottom bar: measure where its top really is.
+    const sheetTop = sheet.getBoundingClientRect().top - stageEl.getBoundingClientRect().top
     const top = 56 // keep the top of the bubble below the status bar
     want = Math.max(0, Math.min(r.y + r.h + 16 - sheetTop, r.y - top))
   }
