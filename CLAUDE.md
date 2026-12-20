@@ -73,6 +73,10 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   de la place (listes de Jonathan Waller dans `src/jlpt.ts`). Le panneau
   vaut aussi pour le texte horizontal dense (choix du 2026-12-19, capture
   Instagram) ; il garde les retours à la ligne des blocs horizontaux.
+  Ordre des bulles serrées : manga par bandes de haut en bas, de droite à
+  gauche ; texte horizontal par découpes (`readingOrder`) : une gouttière
+  verticale sépare des colonnes lues l'une après l'autre, même quand leurs
+  paragraphes tombent à la même hauteur (2026-12-20).
 - Placement : le worker OCR mesure l'encre de chaque ligne dans l'image
   (`src/ink.ts`) ; les furigana se calent sur cette boîte, plus juste que
   le cadre de l'OCR (qui déborde, pas toujours également). Un caractère

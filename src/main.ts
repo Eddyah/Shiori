@@ -624,13 +624,64 @@ function planBubbles(sc: Scene) {
       if (g) glyphs.set(q.p, g)
     }
   }
-  // Numéros des bulles serrées, dans l'ordre de lecture d'un manga : par bandes
-  // de haut en bas, et de droite à gauche dans chaque bande.
+  // Numéros des bulles serrées, dans l'ordre de lecture : manga (vertical) de
+  // droite à gauche, texte horizontal de gauche à droite, toujours de haut en bas.
+  const tight = bubbles.filter((b) => b.tight)
+  const rtl = tight.filter((b) => b.vertical).length * 2 >= tight.length
+  // Manga : par bandes de haut en bas, de droite à gauche dans chaque bande
+  // (ordre déjà validé). Texte horizontal : découpes successives (colonnes).
   const band = Math.max(80, overlay.clientHeight / 8)
-  tightBubbles = bubbles
-    .filter((b) => b.tight)
-    .sort((a, b) => Math.floor(a.r.y / band) - Math.floor(b.r.y / band) || b.r.x + b.r.w - (a.r.x + a.r.w))
+  tightBubbles = rtl
+    ? tight.sort((a, b) => Math.floor(a.r.y / band) - Math.floor(b.r.y / band) || b.r.x + b.r.w - (a.r.x + a.r.w))
+    : readingOrder(tight, false)
   tightBubbles.forEach((b, i) => (b.num = i + 1))
+}
+
+// Ordre de lecture des blocs de texte horizontal par découpes successives
+// (« XY-cut ») : on coupe d'abord à une gouttière verticale qui traverse tout
+// le morceau (colonne de gauche, puis de droite), sinon au plus grand espace
+// entre deux paragraphes (haut puis bas), et on recommence dans chaque morceau. Deux colonnes de texte sont ainsi lues l'une après
+// l'autre, et non ligne par ligne en sautant de l'une à l'autre.
+function readingOrder(bs: Bubble[], rtl: boolean): Bubble[] {
+  if (bs.length < 2) return bs
+  const line = Math.min(...bs.map((b) => b.r.h / Math.max(1, b.members.length)))
+  // Plus grande gouttière verticale qui traverse tout le groupe.
+  const gutter = (group: Bubble[]) => {
+    const sorted = [...group].sort((a, b) => a.r.x - b.r.x)
+    let best = { gap: 0, at: -1 }
+    let end = sorted[0].r.x + sorted[0].r.w
+    for (let i = 1; i < sorted.length; i++) {
+      const gap = sorted[i].r.x - end
+      if (gap > best.gap) best = { gap, at: i }
+      end = Math.max(end, sorted[i].r.x + sorted[i].r.w)
+    }
+    return best.gap >= line ? { at: best.at, sorted } : null
+  }
+  const g = gutter(bs)
+  if (g) {
+    const left = readingOrder(g.sorted.slice(0, g.at), rtl)
+    const right = readingOrder(g.sorted.slice(g.at), rtl)
+    return rtl ? [...right, ...left] : [...left, ...right]
+  }
+  // Bandes horizontales séparées par un espace vide sur toute la largeur…
+  const byY = [...bs].sort((a, b) => a.r.y - b.r.y)
+  const strips: Bubble[][] = [[byY[0]]]
+  let end = byY[0].r.y + byY[0].r.h
+  for (const b of byY.slice(1)) {
+    if (b.r.y > end) strips.push([b])
+    else strips[strips.length - 1].push(b)
+    end = Math.max(end, b.r.y + b.r.h)
+  }
+  if (strips.length === 1) return byY.sort((a, b) => a.r.y - b.r.y || (rtl ? b.r.x - a.r.x : a.r.x - b.r.x))
+  // … regroupées quand elles se suivent dans les mêmes colonnes : deux colonnes
+  // dont les paragraphes tombent à la même hauteur restent deux colonnes.
+  const groups: Bubble[][] = []
+  for (const strip of strips) {
+    const last = groups[groups.length - 1]
+    if (last && gutter([...last, ...strip])) last.push(...strip)
+    else groups.push([...strip])
+  }
+  return groups.flatMap((grp) => readingOrder(grp, rtl))
 }
 
 // Place libre à droite d'une colonne (ou au-dessus d'une ligne) avant la zone voisine.
