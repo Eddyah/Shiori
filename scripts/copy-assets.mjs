@@ -1,9 +1,9 @@
-// Copie dans public/ les fichiers que l'app sert elle-même :
-// - le dictionnaire de kuromoji (découpage en mots),
-// - les fichiers WebAssembly d'ONNX Runtime,
-// - les modèles PaddleOCR, téléchargés depuis Hugging Face si le réseau le permet,
-// - le dictionnaire des mots (JMdict anglais, voir build-jmdict.mjs).
-// Si un modèle ne peut pas être téléchargé, l'app le chargera depuis Hugging Face.
+// Copies into public/ the files the app serves itself:
+// - the kuromoji dictionary (word segmentation),
+// - the ONNX Runtime WebAssembly files,
+// - the PaddleOCR models, downloaded from Hugging Face if the network allows,
+// - the word dictionary (English JMdict, see build-jmdict.mjs).
+// If a model cannot be downloaded, the app will load it from Hugging Face.
 import { cp, mkdir, writeFile, readFile, access, rename, rm, stat } from 'node:fs/promises'
 import { createWriteStream } from 'node:fs'
 import { Readable } from 'node:stream'
@@ -11,14 +11,14 @@ import { pipeline } from 'node:stream/promises'
 import path from 'node:path'
 import { buildJmdict } from './build-jmdict.mjs'
 
-// Hugging Face répond 429 quand on télécharge trop vite : on réessaie en
-// attendant de plus en plus (10 s, 20 s, 40 s, 80 s).
+// Hugging Face answers 429 when downloading too fast: we retry,
+// waiting longer each time (10 s, 20 s, 40 s, 80 s).
 async function fetchRetry(url, ms) {
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(url, { signal: AbortSignal.timeout(ms) })
     if ((res.status !== 429 && res.status < 500) || attempt >= 4) return res
     const wait = Number(res.headers.get('retry-after')) * 1000 || 10000 * 2 ** attempt
-    console.warn(`HTTP ${res.status} sur ${url}, nouvel essai dans ${Math.round(wait / 1000)} s`)
+    console.warn(`HTTP ${res.status} on ${url}, retrying in ${Math.round(wait / 1000)} s`)
     await new Promise((r) => setTimeout(r, Math.min(wait, 90000)))
   }
 }
@@ -48,14 +48,14 @@ const files = [
   'recognition/PP-OCRv5_mobile_rec_infer.onnx',
   'recognition/ppocrv5_dict.txt',
 ]
-// Les fichiers .ort ci-dessus sont optimisés pour le processeur et ne marchent pas
-// avec WebGPU. On cherche dans la liste du repo de modèles leurs versions .onnx.
+// The .ort files above are CPU-optimised and do not work
+// with WebGPU. We look for their .onnx versions in the model repo's file list.
 const onnx = {}
 try {
   const res = await fetchRetry('https://huggingface.co/api/models/snowfluke/ppu-paddle-ocr-models/tree/main?recursive=true', 30000)
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const tree = (await res.json()).map((e) => e.path)
-  console.log('Modèles de détection et de reconnaissance disponibles :')
+  console.log('Available detection and recognition models:')
   for (const p of tree.filter((p) => /^(detection|recognition)\//.test(p))) console.log('  ' + p)
   for (const size of ['tiny', 'small']) {
     const find = (kind) =>
@@ -68,8 +68,8 @@ try {
     }
   }
 } catch (e) {
-  console.warn(`Liste des modèles indisponible : ${e.message}`)
-  // Liste de la fois précédente (gardée avec les modèles en cache dans la CI).
+  console.warn(`Model list unavailable: ${e.message}`)
+  // List from the previous time (kept with the cached models in the CI).
   try {
     const prev = JSON.parse(await readFile(path.join(pub, 'models', 'manifest.json'), 'utf8'))
     for (const [k, v] of Object.entries(prev.onnx ?? {})) {
@@ -77,7 +77,7 @@ try {
       files.push(v.detection, v.recognition)
     }
   } catch {
-    // pas de liste précédente
+    // no previous list
   }
 }
 console.log('Versions .onnx retenues pour WebGPU :', JSON.stringify(onnx))
@@ -88,15 +88,15 @@ const missing = []
 for (const f of files) {
   const dest = path.join(pub, 'models', f)
   if (await exists(dest) && (await stat(dest)).size > 0) { ok.push(f); continue }
-  // Téléchargement dans un fichier temporaire, renommé seulement s'il est complet :
-  // un fichier coupé en plein téléchargement n'est jamais pris pour un bon modèle.
+  // Download to a temporary file, renamed only when complete:
+  // a file cut mid-download is never taken for a good model.
   const tmp = dest + '.part'
   try {
     const res = await fetchRetry(HF + f, 300000)
     if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
     await mkdir(path.dirname(dest), { recursive: true })
     await pipeline(Readable.fromWeb(res.body), createWriteStream(tmp))
-    // Taille annoncée (seulement si le serveur n'a pas compressé la réponse).
+    // Announced size (only if the server did not compress the response).
     const expected = res.headers.get('content-encoding') ? 0 : Number(res.headers.get('content-length'))
     if (expected && (await stat(tmp)).size !== expected) throw new Error('fichier incomplet')
     await rename(tmp, dest)
@@ -104,20 +104,20 @@ for (const f of files) {
   } catch (e) {
     await rm(tmp, { force: true })
     missing.push(f)
-    console.warn(`Modèle non téléchargé (${f}) : ${e.message}. L'app le chargera depuis Hugging Face.`)
+    console.warn(`Model not downloaded (${f}): ${e.message}. The app will load it from Hugging Face.`)
   }
 }
 await mkdir(path.join(pub, 'models'), { recursive: true })
 await writeFile(path.join(pub, 'models', 'manifest.json'), JSON.stringify({ files: ok, onnx }, null, 2))
-console.log(`Fichiers copiés. Modèles servis localement : ${ok.length}/${files.length}`)
-// Dans la CI, une version sans tous ses modèles (ou sans les .onnx pour WebGPU)
-// serait plus lente sans le dire : on arrête le build.
+console.log(`Files copied. Models served locally: ${ok.length}/${files.length}`)
+// In the CI, a version without all its models (or without the .onnx for WebGPU)
+// would be slower without saying so: we stop the build.
 const jmdict = await buildJmdict(root)
 if (process.env.CI && !jmdict) {
-  console.error('Build arrêté : dictionnaire JMdict manquant.')
+  console.error('Build stopped: JMdict dictionary missing.')
   process.exit(1)
 }
 if (process.env.CI && (missing.length || Object.keys(onnx).length === 0)) {
-  console.error(`Build arrêté : modèles manquants (${missing.join(', ') || 'versions .onnx introuvables'}).`)
+  console.error(`Build stopped: missing models (${missing.join(', ') || '.onnx versions not found'}).`)
   process.exit(1)
 }

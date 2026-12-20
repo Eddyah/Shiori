@@ -1,6 +1,6 @@
-# Pages japonaises générées pour les tests de non-régression (jamais de photos
-# de l'utilisatrice dans le repo). Usage : python3 gen-pages.py <dossier>
-# Police : IPAGothic (paquet fonts-ipafont-gothic) ou chemin dans $JP_FONT.
+# Japanese pages generated for the regression tests (never the user's photos
+# in the repo). Usage: python3 gen-pages.py <folder>
+# Font: IPAGothic (package fonts-ipafont-gothic) or a path in $JP_FONT.
 import os, sys, random
 from PIL import Image, ImageDraw, ImageFont
 out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/synth'
@@ -27,7 +27,7 @@ def horizontal(w, h, name, seed, size=40, lead=70):
         d.text((80, y), t[i:i + per], font=font, fill=(20, 20, 20)); i += per; y += lead
     img.save(f'{out}/{name}', quality=90); return img
 def manga(w, h, name, seed):
-    # Cases et bulles ovales avec 2 ou 3 colonnes verticales chacune.
+    # Panels and oval bubbles with 2 or 3 vertical columns each.
     random.seed(seed); font = ImageFont.truetype(FONT, 34)
     img = Image.new('RGB', (w, h), (240, 238, 232)); d = ImageDraw.Draw(img)
     for (x0, y0, x1, y1) in [(60, 60, w // 2 - 20, h // 2 - 20), (w // 2 + 20, 60, w - 60, h // 2 - 20), (60, h // 2 + 20, w - 60, h - 60)]:
@@ -43,11 +43,11 @@ def manga(w, h, name, seed):
     img.save(f'{out}/{name}', quality=90)
 vertical(1440, 1920, 'v1.jpg', 1); vertical(1440, 1920, 'v2.jpg', 2)
 horizontal(1080, 1920, 'h1.jpg', 3); horizontal(1920, 1440, 'h2.jpg', 4)
-# Page A4 dense (le cas qui faisait planter) : petits caractères, longues lignes.
+# Dense A4 page (the case that crashed): small characters, long lines.
 horizontal(1440, 1920, 'a4dense.jpg', 5, size=22, lead=34)
 vertical(1920, 1440, 'a4vert.jpg', 6, size=24, step=40)
-# Pages penchées : uniformément (à redresser) de 4 et 5 degrés.
+# Tilted pages: uniformly (to straighten) by 4 and 5 degrees.
 Image.open(f'{out}/v1.jpg').rotate(-5, fillcolor=(40, 40, 40)).save(f'{out}/v1_cw5.jpg', quality=90)
 Image.open(f'{out}/h1.jpg').rotate(4, fillcolor=(40, 40, 40)).save(f'{out}/h1_ccw4.jpg', quality=90)
 manga(1440, 1920, 'manga1.jpg', 7); manga(1440, 1920, 'manga2.jpg', 8)
-print('pages écrites dans', out)
+print('pages written to', out)

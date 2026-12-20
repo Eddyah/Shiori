@@ -1,4 +1,4 @@
-// Worker de découpage en mots et de lectures, avec kuromoji.js (dictionnaire IPADIC).
+// Word segmentation and readings worker, with kuromoji.js (IPADIC dictionary).
 import { TokenizerBuilder } from '@patdx/kuromoji'
 import { appBase } from './base'
 import { kataToHira } from './kana'
@@ -7,8 +7,8 @@ import type { LangRequest, LangResponse, Token } from './protocol'
 const post = (msg: LangResponse) => self.postMessage(msg)
 const dictBase = new URL('dict/', appBase).href
 
-// Les fichiers du dictionnaire sont compressés en gzip. Selon le serveur, ils arrivent
-// déjà décompressés ou non : on regarde les deux premiers octets.
+// The dictionary files are gzip-compressed. Depending on the server, they arrive
+// already decompressed or not: we look at the first two bytes.
 async function loadArrayBuffer(name: string): Promise<ArrayBuffer> {
   const res = await fetch(dictBase + name)
   if (!res.ok) throw new Error(`Dictionnaire introuvable : ${name} (${res.status})`)
@@ -35,7 +35,7 @@ self.onmessage = async (event: MessageEvent<LangRequest>) => {
       let pos = 0
       return tokenizer.tokenize(text).map((tk) => {
         const start = pos
-        // En caractères (points de code) : un kanji comme 𠮟 compte pour un.
+        // In characters (code points): a kanji like 𠮟 counts as one.
         pos += [...tk.surface_form].length
         const reading = tk.reading && tk.reading !== '*' ? kataToHira(tk.reading) : ''
         const base = tk.basic_form && tk.basic_form !== '*' ? tk.basic_form : tk.surface_form

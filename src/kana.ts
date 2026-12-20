@@ -1,7 +1,7 @@
-// Outils sur les kana et les kanji, et répartition des furigana.
+// Helpers for kana and kanji, and splitting of furigana.
 
-// Kanji du plan de base et des extensions (𠮟, 𩸽…), plus 々 〆 〇 ヵ ヶ.
-// Les positions sont comptées en caractères (points de code), pas en unités UTF-16.
+// Kanji of the basic plane and the extensions (𠮟, 𩸽…), plus 々 〆 〇 ヵ ヶ.
+// Positions are counted in characters (code points), not UTF-16 units.
 const KANJI = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u{20000}-\u{323af}々〆〇ヵヶ]/u
 
 export const hasKanji = (s: string) => KANJI.test(s)
@@ -14,9 +14,9 @@ export type Segment = { text: string; start: number; ruby: string | null }
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
- * Répartit la lecture d'un mot entre ses groupes de kanji.
- * 食べる + たべる donne 食(た) べる ; 取り扱い + とりあつかい donne 取(と) り 扱(あつか) い.
- * Si la lecture ne colle pas aux kana du mot, toute la lecture va sur le mot entier.
+ * Splits a word's reading between its kanji groups.
+ * 食べる + たべる gives 食(た) べる; 取り扱い + とりあつかい gives 取(と) り 扱(あつか) い.
+ * If the reading does not match the word's kana, the whole reading goes on the whole word.
  */
 export function splitFurigana(surface: string, reading: string): Segment[] {
   if (!reading || !hasKanji(surface)) return [{ text: surface, start: 0, ruby: null }]

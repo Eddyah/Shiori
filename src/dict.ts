@@ -1,21 +1,21 @@
-// Sens des mots : JMdict (EDRDG, CC BY-SA 4.0), gloses anglaises seulement.
-// Le dictionnaire est découpé en morceaux (public/jmdict/NN.json, selon le
-// premier caractère du mot) : on ne charge que ceux dont on a besoin, et le
-// service worker les garde pour marcher sans réseau.
+// Word meanings: JMdict (EDRDG, CC BY-SA 4.0), English glosses only.
+// The dictionary is split into shards (public/jmdict/NN.json, by the
+// first character of the word): only the needed ones are loaded, and the
+// service worker keeps them so it works offline.
 import { hasKanji, kataToHira } from './kana'
 import type { Token } from './protocol'
 
-// lectures (séparées par 、), 1 si mot courant, puis les sens.
+// readings (separated by 、), 1 if common word, then the senses.
 type Raw = [string, number, ...string[]]
 type Shard = Record<string, Raw[]>
 
 const SHARDS = 128
-// Chargé par la page (pas un worker) : relatif à l'adresse de la page.
+// Loaded by the page (not a worker): relative to the page URL.
 const base = new URL('jmdict/', location.href).href
 const shards = new Map<number, Promise<Shard>>()
 
-// Version du dictionnaire (date de JMdict) : elle entre dans l'adresse des
-// morceaux, pour que le service worker reprenne les nouveaux après une mise à jour.
+// Dictionary version (JMdict date): it goes into the shard URLs, so
+// the service worker picks up new ones after an update.
 let meta: Promise<{ created: string }> | null = null
 function getMeta() {
   meta ??= fetch(`${base}meta.json`).then((r) => {
@@ -40,12 +40,12 @@ function shard(key: string): Promise<Shard> {
   return p
 }
 
-/** Mot trouvé dans le texte : position en caractères, longueur, forme du dictionnaire, lecture et sens. */
+/** Word found in the text: position in characters, length, dictionary form, reading and senses. */
 export type Word = { start: number; len: number; surface: string; lemma: string; reading: string; senses: string[] }
 
-// Plusieurs mots s'écrivent pareil (今日 : きょう, こんにち) : on garde celui dont la
-// lecture est celle du texte, sinon un mot courant.
-// strict : la lecture doit correspondre (mots composés : 4時に n'est pas 時に « by the way »).
+// Several words are written the same (今日: きょう, こんにち): keep the one whose
+// reading is the text's, otherwise a common word.
+// strict: the reading must match (compound words: 4時に is not 時に "by the way").
 function pick(list: Raw[], reading: string, exact: boolean, strict = false) {
   let best: { raw: Raw; reading: string; score: number } | null = null
   for (const raw of list) {
@@ -60,9 +60,9 @@ function pick(list: Raw[], reading: string, exact: boolean, strict = false) {
 }
 
 /**
- * Mots en kanji d'une ligne de texte découpée par kuromoji. On essaie d'abord
- * les mots composés de plusieurs morceaux (同い + 年 → 同い年), puis la forme
- * du dictionnaire (行っ → 行く), puis le morceau tel qu'il est écrit.
+ * Kanji words of a text line segmented by kuromoji. Compound words of
+ * several pieces are tried first (同い + 年 → 同い年), then the dictionary
+ * form (行っ → 行く), then the piece as written.
  */
 export async function lookupWords(tokens: Token[]): Promise<Word[]> {
   const MAX = 3
@@ -91,7 +91,7 @@ export async function lookupWords(tokens: Token[]): Promise<Word[]> {
       continue
     }
     let found: Word | null = null
-    // Le plus long mot composé d'abord (deux morceaux au moins).
+    // Longest compound word first (at least two pieces).
     for (let k = Math.min(tokens.length, i + MAX); k > i + 1 && !found; k--) {
       const part = tokens.slice(i, k)
       const s = part.map((t) => t.surface).join('')
@@ -125,7 +125,7 @@ export async function lookupWords(tokens: Token[]): Promise<Word[]> {
   return words
 }
 
-/** Version du dictionnaire (date de JMdict), pour l'écran des licences. */
+/** Dictionary version (JMdict date), for the licences screen. */
 export async function dictDate(): Promise<string> {
   try {
     return (await getMeta()).created

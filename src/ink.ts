@@ -1,22 +1,22 @@
-// Où est vraiment l'encre dans le cadre d'une ligne lue par l'OCR.
+// Where the ink really is inside the box of a line read by the OCR.
 //
-// Les cadres de l'OCR débordent du texte (marges ajoutées pour bien lire les
-// bords), et pas toujours de façon égale des deux côtés. Pour poser chaque
-// furigana en face du bon kanji et mesurer la place libre entre deux colonnes,
-// on cherche dans l'image la bande d'encre de la ligne : son épaisseur en
-// travers, et où le texte commence et finit le long de la ligne.
+// OCR boxes overflow the text (margins added to read the edges well),
+// and not always evenly on both sides. To put each furigana next to the
+// right kanji and measure the free space between two columns, we look in
+// the image for the line's ink band: its thickness across the line, and
+// where the text starts and ends along the line.
 
 export type InkRect = { x: number; y: number; w: number; h: number }
 
 /**
- * `rgba` : pixels du cadre (largeur `w`, hauteur `h`). `vertical` : colonne,
- * ligne, ou null si on ne sait pas (un seul caractère). Rend la boîte de
- * l'encre, relative au cadre, ou null si rien ne se détache du fond.
+ * `rgba`: pixels of the box (width `w`, height `h`). `vertical`: column,
+ * row, or null if unknown (a single character). Returns the ink box,
+ * relative to the box, or null if nothing stands out from the background.
  */
 export function inkBox(rgba: Uint8ClampedArray, w: number, h: number, vertical: boolean | null): InkRect | null {
   if (w < 3 || h < 3) return null
-  // Fond = luminosité la plus fréquente ; l'encre s'en écarte nettement
-  // (texte noir sur blanc comme texte blanc sur fond sombre).
+  // Background = most frequent brightness; ink clearly differs from it
+  // (black text on white as well as white text on a dark background).
   const lum = new Uint8Array(w * h)
   const hist = new Uint32Array(256)
   for (let i = 0; i < w * h; i++) {
@@ -36,21 +36,21 @@ export function inkBox(rgba: Uint8ClampedArray, w: number, h: number, vertical: 
   }
   if (!any) return null
 
-  // Bande d'encre en travers de la ligne, autour du milieu du cadre (les
-  // marges de l'OCR attrapent parfois le bord de la colonne voisine).
+  // Ink band across the line, around the middle of the box (the OCR
+  // margins sometimes catch the edge of the neighbouring column).
   const across = (vert: boolean) => {
     const len = vert ? w : h
     const prof = new Uint32Array(len)
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (ink[y * w + x]) prof[vert ? x : y]++
     const mid = Math.floor(len / 2)
-    // Point d'encre le plus proche du milieu.
+    // Ink point closest to the middle.
     let seed = -1
     for (let d = 0; d <= mid && seed < 0; d++) {
       if (mid - d >= 0 && prof[mid - d]) seed = mid - d
       else if (mid + d < len && prof[mid + d]) seed = mid + d
     }
     if (seed < 0) return null
-    const tol = Math.max(1, Math.round(len * 0.06)) // petits trous dans un trait
+    const tol = Math.max(1, Math.round(len * 0.06)) // small gaps in a stroke
     let a = seed
     let b = seed
     for (let i = seed, gap = 0; i >= 0 && gap <= tol; i--) {
@@ -67,7 +67,7 @@ export function inkBox(rgba: Uint8ClampedArray, w: number, h: number, vertical: 
     }
     return [a, b + 1] as const
   }
-  // Étendue le long de la ligne, dans la bande trouvée.
+  // Extent along the line, within the band found.
   const along = (vert: boolean, a: number, b: number) => {
     const len = vert ? h : w
     let first = -1
@@ -84,7 +84,7 @@ export function inkBox(rgba: Uint8ClampedArray, w: number, h: number, vertical: 
   }
 
   if (vertical === null) {
-    // Un seul caractère : boîte de l'encre autour du milieu dans les deux sens.
+    // A single character: ink box around the middle in both directions.
     const cx = across(true)
     const cy = across(false)
     if (!cx || !cy) return null
@@ -100,14 +100,14 @@ export function inkBox(rgba: Uint8ClampedArray, w: number, h: number, vertical: 
 }
 
 /**
- * Y a-t-il un trait (bord de bulle, bord de case, pli entre deux pages) entre
- * deux lignes voisines ? `rgba` : pixels de la bande qui les sépare (largeur
- * `w`, hauteur `h`), prise sur leur longueur commune. `vertical` : deux
- * colonnes côte à côte (bande haute et étroite) ; sinon deux lignes l'une
- * au-dessus de l'autre. Il y a un trait si presque toutes les rangées de la
- * bande (dans le sens des lignes) contiennent de l'encre : un trait la
- * traverse de bout en bout, même en biais ou en courbe, alors que l'espace
- * entre deux colonnes d'une même bulle est presque vide.
+ * Is there a stroke (bubble edge, panel edge, fold between two pages) between
+ * two neighbouring lines? `rgba`: pixels of the band separating them (width
+ * `w`, height `h`), taken over their common length. `vertical`: two
+ * columns side by side (tall narrow band); otherwise two rows one above
+ * the other. There is a stroke if almost every row of the band (along the
+ * lines) contains ink: a stroke crosses it from end to end, even slanted or
+ * curved, whereas the space between two columns of the same bubble is
+ * almost empty.
  */
 export function wallBetween(rgba: Uint8ClampedArray, w: number, h: number, vertical: boolean, bg: number): boolean {
   if (w < 1 || h < 4) return false
@@ -128,7 +128,7 @@ export function wallBetween(rgba: Uint8ClampedArray, w: number, h: number, verti
   return hit >= len * 0.85
 }
 
-/** Luminosité la plus fréquente : le fond (papier de la bulle). */
+/** Most frequent brightness: the background (bubble paper). */
 export function background(rgba: Uint8ClampedArray): number {
   const hist = new Uint32Array(256)
   for (let p = 0; p < rgba.length; p += 4) hist[(rgba[p] * 77 + rgba[p + 1] * 150 + rgba[p + 2] * 29) >> 8]++

@@ -1,5 +1,5 @@
-// Worker de lecture du texte (OCR) avec PaddleOCR.
-// Il tourne à part pour que l'image de la caméra reste fluide.
+// Text reading (OCR) worker with PaddleOCR.
+// It runs separately so the camera image stays smooth.
 import { ort } from './ort-setup'
 import { appBase } from './base'
 import {
@@ -20,7 +20,7 @@ const PRESETS: Record<ModelId, { detection: string; recognition: string; charact
   'v5-mobile': V5_MOBILE_MODEL,
 }
 
-// Mesure de la mémoire GPU (développement seulement) : tampons vivants et pipelines.
+// GPU memory measurement (development only): live buffers and pipelines.
 const gpuStat = { bytes: 0, peak: 0, buffers: 0, pipelines: 0 }
 if (import.meta.env.DEV) (globalThis as { __recShapes?: Set<string> }).__recShapes = new Set()
 if (import.meta.env.DEV && typeof GPUDevice !== 'undefined') {
@@ -53,8 +53,8 @@ if (import.meta.env.DEV && typeof GPUDevice !== 'undefined') {
   }
 }
 
-// Appareil WebGPU créé par ONNX Runtime : gardé pour le détruire avant que
-// le worker soit remplacé (sinon iOS peut garder sa mémoire un moment).
+// WebGPU device created by ONNX Runtime: kept to destroy it before the
+// worker is replaced (otherwise iOS may keep its memory for a while).
 const devices: GPUDevice[] = []
 if (typeof GPUAdapter !== 'undefined') {
   const request = GPUAdapter.prototype.requestDevice
@@ -70,22 +70,22 @@ let canvas: OffscreenCanvas | null = null
 
 const post = (msg: OcrResponse) => self.postMessage(msg)
 
-// Utilise les modèles servis par l'app quand ils existent, sinon ceux de Hugging Face.
-// Avec WebGPU, on prend la version .onnx du modèle quand l'app la sert :
-// les fichiers .ort sont optimisés pour le processeur et WebGPU les refuse.
+// Uses the models served by the app when they exist, otherwise Hugging Face's.
+// With WebGPU, take the .onnx version of the model when the app serves it:
+// .ort files are CPU-optimised and WebGPU rejects them.
 type Manifest = { files?: string[]; onnx?: Partial<Record<ModelId, { detection: string; recognition: string }>> }
 
 async function modelUrls(model: ModelId, webgpu: boolean) {
   const base = new URL('models/', appBase).href
   let manifest: Manifest = {}
-  // Deux essais : sans liste, l'app retéléchargerait 30 Mo depuis Hugging Face
-  // et passerait en WebAssembly.
+  // Two attempts: without the list, the app would download 30 MB again from Hugging Face
+  // and fall back to WebAssembly.
   for (let attempt = 0; attempt < 2 && !manifest.files; attempt++) {
     try {
       const res = await fetch(base + 'manifest.json', { cache: 'no-store' })
       if (res.ok) manifest = await res.json()
     } catch {
-      // nouvel essai, puis Hugging Face
+      // retry, then Hugging Face
     }
   }
   const local = manifest.files ?? []
@@ -116,11 +116,11 @@ async function init(model: ModelId, backend: 'auto' | 'wasm') {
   let fallback: string | null = null
   service = new PaddleOcrService({
     model: urls,
-    // Par défaut, la détection réduit l'image à 960 px : les petits caractères d'une
-    // page entière disparaissent. On garde la taille envoyée (le réglage « Résolution »).
+    // By default, detection downscales the image to 960 px: the small characters of a
+    // whole page disappear. We keep the size sent (the "Résolution" setting).
     detection: { maxSideLength: 1920 },
-    // Lots de 4 lignes au plus (et LOT_WIDTH, vite.config.ts) : moins de mémoire au pic.
-    recognition: { recBatchSize: 4, charactersDictionary: [] }, // dictionnaire rempli au chargement
+    // Batches of at most 4 lines (and LOT_WIDTH, vite.config.ts): less memory at peak.
+    recognition: { recBatchSize: 4, charactersDictionary: [] }, // dictionary filled at load
     session: {
       executionProviders: providers,
       graphOptimizationLevel: 'all',
@@ -143,23 +143,23 @@ async function init(model: ModelId, backend: 'auto' | 'wasm') {
   void ort
 }
 
-// Repérage du texte des grandes images (photo, image figée) : au plus
-// 1 million de pixels, comme une lecture de la caméra en 1280 × 720. Passer
-// une photo de 1920 px d'un bloc dans le modèle de détection demandait au GPU
-// environ trois fois plus de mémoire et iOS fermait la page. La lecture des
-// caractères, elle, se fait toujours sur l'image entière : les petits signes
-// restent nets. (Essayé aussi : détecter par morceaux. Moins bon, le modèle
-// voit les lignes plus épaisses et colle les colonnes voisines.)
+// Text detection on large images (photo, frozen image): at most
+// 1 megapixel, like a camera read at 1280 × 720. Passing
+// a 1920 px photo of a block through the detection model asked the GPU for
+// about three times more memory and iOS closed the page. Character
+// recognition, however, always runs on the full image: small marks
+// stay sharp. (Also tried: detecting in tiles. Worse, the model
+// sees thicker lines and glues neighbouring columns.)
 let DETECT_MAX_PIXELS = 1_000_000
-let DETECT_THRESH = 50 // sur 255 (probabilité ≈ 0,2)
+let DETECT_THRESH = 50 // out of 255 (probability ≈ 0.2)
 let lastDetect = ''
-// Carte de repérage (seuil appliqué) de la dernière détection, à l'échelle du
-// modèle : scale ramène ses pixels à ceux de l'image lue.
+// Detection map (threshold applied) of the last detection, at the
+// model's scale: scale maps its pixels to those of the image read.
 let lastMap: { mask: Uint8Array; w: number; h: number; scale: number } | null = null
 
-// Seuil de la carte de probabilité du modèle de détection. ppu-paddle-ocr
-// garde tout pixel au-dessus de 0, ce qui gonfle chaque ligne et colle les
-// colonnes voisines.
+// Threshold of the detection model's probability map. ppu-paddle-ocr
+// keeps every pixel above 0, which swells each line and glues the
+// neighbouring columns.
 function patchDetectionThreshold() {
   type Det = { postprocessWithCanvasNative: (canvas: OffscreenCanvas, ...rest: unknown[]) => unknown }
   const det = (service as unknown as { detector: Det | null }).detector
@@ -190,7 +190,7 @@ function setDetectionSize(w: number, h: number) {
   lastDetect = `${Math.round(w * s)}×${Math.round(h * s)}`
 }
 
-// Boîte de l'encre d'une ligne, en pixels de l'image lue (mêmes repères que box).
+// Ink box of a line, in pixels of the image read (same frame as box).
 function findInk(ctx: OffscreenCanvasRenderingContext2D, text: string, box: Box): Box | undefined {
   const x = Math.max(0, Math.floor(box.x))
   const y = Math.max(0, Math.floor(box.y))
@@ -207,9 +207,9 @@ function findInk(ctx: OffscreenCanvasRenderingContext2D, text: string, box: Box)
   }
 }
 
-// Pour chaque paire de lignes voisines et de même sens, cherche un trait qui
-// les sépare (bord de bulle, de case, ou pli d'une page voisine) : deux
-// colonnes ainsi séparées ne sont pas dans la même bulle.
+// For each pair of neighbouring lines in the same direction, look for a stroke that
+// separates them (bubble edge, panel edge, or fold of a facing page): two
+// columns separated this way are not in the same bubble.
 function findWalls(ctx: OffscreenCanvasRenderingContext2D, items: OcrItem[]) {
   const rect = (it: OcrItem) => it.ink ?? it.box
   const orient = (it: OcrItem) => {
@@ -241,7 +241,7 @@ function findWalls(ctx: OffscreenCanvasRenderingContext2D, items: OcrItem[]) {
         x = Math.max(A.x, B.x)
         w = Math.min(A.x + A.width, B.x + B.width) - x
       }
-      // Seulement les voisines assez proches pour être regroupées, avec une bande entre elles.
+      // Only neighbours close enough to be grouped, with a band between them.
       const gap = vertical ? w : h
       if (gap < 2 || gap > thick * 2 || (vertical ? h : w) < 4) continue
       try {
@@ -252,20 +252,20 @@ function findWalls(ctx: OffscreenCanvasRenderingContext2D, items: OcrItem[]) {
           ;(items[j].walls ??= []).push(i)
         }
       } catch {
-        // zone hors de l'image : pas de trait
+        // zone outside the image: no stroke
       }
     }
   }
 }
 
-// Zones penchées (2026-12-20). Sur une page prise en perspective ou bombée,
-// les colonnes d'un coin penchent de plusieurs degrés : le modèle de repérage
-// colle alors des colonnes voisines en un seul gros cadre (quatre colonnes
-// lues comme une seule, en charabia), et le cadre droit d'une colonne penchée
-// attrape des bouts de ses voisines. Un cadre bien plus épais qu'un caractère
-// signale ce cas : on découpe sa zone, on mesure l'angle de ses colonnes, on la
-// tourne pour les remettre droites, et on la relit. La relecture remplace
-// l'ancienne si elle lit plus de texte, et plus sûrement.
+// Tilted zones (2026-12-20). On a page shot in perspective or curved,
+// the columns of a corner lean by several degrees: the detection model
+// then glues neighbouring columns into one big box (four columns
+// read as one, as gibberish), and the upright box of a slanted column
+// catches pieces of its neighbours. A box much thicker than a character
+// signals this case: we crop its zone, measure the angle of its columns,
+// rotate it to straighten them, and read it again. The reread replaces
+// the old one if it reads more text, more confidently.
 const JP = /[\u3040-\u30ff\u3400-\u9fff]/g
 const MAX_TILTED_ZONES = 4
 async function rereadTilted(ctx: OffscreenCanvasRenderingContext2D, items: OcrItem[]) {
@@ -278,7 +278,7 @@ async function rereadTilted(ctx: OffscreenCanvasRenderingContext2D, items: OcrIt
   const ch = pitches[pitches.length >> 1]
   const fat = items.filter((it) => it.angle === undefined && nOf(it) >= 6 && thick(it.box) > ch * 1.6)
   if (!fat.length) return
-  // Zones : cadres épais qui se touchent (à un caractère près), regroupés.
+  // Zones: fat boxes touching each other (within one character), grouped.
   type Zone = { x0: number; y0: number; x1: number; y1: number; cols: boolean }
   let zones: Zone[] = fat.map((it) => ({ x0: it.box.x - ch, y0: it.box.y - ch, x1: it.box.x + it.box.width + ch, y1: it.box.y + it.box.height + ch, cols: it.box.height > it.box.width }))
   for (let merged = true; merged; ) {
@@ -296,9 +296,9 @@ async function rereadTilted(ctx: OffscreenCanvasRenderingContext2D, items: OcrIt
   }
   const W = ctx.canvas.width
   const H = ctx.canvas.height
-  // Une zone penchée va sur toute la hauteur du texte (toute la largeur pour
-  // des lignes) : le repérage perd parfois le reste des colonnes collées, et il
-  // n'y a alors aucun cadre pour signaler leur place.
+  // A tilted zone spans the full height of the text (full width for
+  // rows): detection sometimes loses the rest of the glued columns, and
+  // then no box marks where they are.
   const top = Math.min(...items.map((it) => it.box.y))
   const bottom = Math.max(...items.map((it) => it.box.y + it.box.height))
   const left = Math.min(...items.map((it) => it.box.x))
@@ -331,8 +331,8 @@ async function rereadTilted(ctx: OffscreenCanvasRenderingContext2D, items: OcrIt
     cctx.drawImage(ctx.canvas, z.x0, z.y0, w, h, 0, 0, w, h)
     const deg = localSkew(crop, w, h, z.cols)
     if (Math.abs(deg) < 1.5) continue
-    // Une fois tournées, les colonnes débordent sur les côtés de la zone : on
-    // l'élargit (dans le sens étroit) de ce que l'angle leur fait parcourir.
+    // Once rotated, the columns overflow the sides of the zone: we
+    // widen it (in the narrow direction) by how far the angle moves them.
     const extra = Math.ceil((Math.max(w, h) / 2) * Math.sin((Math.abs(deg) * Math.PI) / 180) + ch)
     if (z.cols) {
       z.x0 = Math.max(0, z.x0 - extra)
@@ -346,7 +346,7 @@ async function rereadTilted(ctx: OffscreenCanvasRenderingContext2D, items: OcrIt
     crop.width = w
     crop.height = h
     cctx.drawImage(ctx.canvas, z.x0, z.y0, w, h, 0, 0, w, h)
-    // Zone tournée (même taille) ; le fond découvert prend la couleur du papier.
+    // Rotated zone (same size); the uncovered background takes the paper colour.
     const turned = new OffscreenCanvas(w, h)
     const tctx = turned.getContext('2d', { willReadFrequently: true })!
     const bg = background(cctx.getImageData(0, 0, w, h).data)
@@ -366,14 +366,14 @@ async function rereadTilted(ctx: OffscreenCanvasRenderingContext2D, items: OcrIt
     } finally {
       if (det && keep !== undefined) det.options.maxSideLength = keep
     }
-    // Retour aux repères de l'image : centre du cadre tourné en sens inverse.
+    // Back to image coordinates: centre of the box rotated back.
     const t = (-deg * Math.PI) / 180
     const core = new Map<string, Box>()
     const fresh: (OcrItem & { key: string })[] = again.results
       .filter((r) => r.text.trim().length > 0)
       .map((r) => {
-        // Les quatre coins, tournés en sens inverse : le cadre droit qui les
-        // contient couvre la colonne penchée telle qu'elle est sur l'image.
+        // The four corners, rotated back: the upright box that contains them
+        // covers the slanted column as it is in the image.
         const xs: number[] = []
         const ys: number[] = []
         for (const [px, py] of [[r.box.x, r.box.y], [r.box.x + r.box.width, r.box.y], [r.box.x, r.box.y + r.box.height], [r.box.x + r.box.width, r.box.y + r.box.height]]) {
@@ -385,15 +385,15 @@ async function rereadTilted(ctx: OffscreenCanvasRenderingContext2D, items: OcrIt
         const x0 = Math.max(0, Math.min(...xs))
         const y0 = Math.max(0, Math.min(...ys))
         const box = { x: x0, y: y0, width: Math.min(W, Math.max(...xs)) - x0, height: Math.min(H, Math.max(...ys)) - y0 }
-        // Cadre étroit (taille d'avant, autour du même centre) : pour reconnaître
-        // une ligne déjà lue, sans attraper les voisines que le grand cadre touche.
+        // Narrow box (previous size, around the same centre): to recognise
+        // a line already read, without catching the neighbours the large box touches.
         const mx = (Math.min(...xs) + Math.max(...xs)) / 2
         const my = (Math.min(...ys) + Math.max(...ys)) / 2
         core.set(r.text + mx + my, { x: mx - r.box.width / 2, y: my - r.box.height / 2, width: r.box.width, height: r.box.height })
         return { text: r.text + '', box, confidence: r.confidence, ink: findInk(ctx, r.text, box), key: r.text + mx + my }
       })
-    // Les lignes fines de la zone (pas collées à une voisine) étaient déjà bien
-    // lues droites : on les garde, et on écarte leur relecture.
+    // The thin lines of the zone (not glued to a neighbour) were already read
+    // well upright: we keep them, and drop their reread.
     const thin = items.filter((it) => inside(it.box, z) && !fat.includes(it))
     const hits = (a: Box, b: Box) => {
       const cx = a.x + a.width / 2
@@ -405,7 +405,7 @@ async function rereadTilted(ctx: OffscreenCanvasRenderingContext2D, items: OcrIt
       return !thin.some((it) => hits(c, it.box) || hits(it.box, c))
     })
     const old = items.filter((it) => inside(it.box, z) && fat.includes(it))
-    if (import.meta.env.DEV) console.log(`penché zone ${JSON.stringify(z)} ${deg}° vieux ${old.map((it) => it.text).join('|')} neuf ${fresh.map((it) => it.text).join('|')}`)
+    if (import.meta.env.DEV) console.log(`tilted zone ${JSON.stringify(z)} ${deg}° old ${old.map((it) => it.text).join('|')} new ${fresh.map((it) => it.text).join('|')}`)
     fresh.length = 0
     fresh.push(...fresh2)
     if (!fresh.length || worth(fresh) <= worth(old)) continue
@@ -416,30 +416,30 @@ async function rereadTilted(ctx: OffscreenCanvasRenderingContext2D, items: OcrIt
 }
 let tilted: string[] = []
 
-// Lignes penchées (2026-12-20, page d'exercices photographiée de biais). Le
-// repérage trouve bien chaque ligne, même penchée de quelques degrés, mais
-// ppu-paddle-ocr la découpe dans un cadre droit : une ligne de 1 000 px penchée
-// de 5° fait un cadre de 90 px de haut de plus, qui attrape aussi la ligne
-// d'au-dessus, celle d'en dessous et leurs furigana. La lecture est du
-// charabia, souvent jetée (confiance < 0,5) : tout le haut de la page manquait.
-// Ici, on reprend la carte de repérage : chaque ligne (tache allongée) a son
-// angle (axe principal de ses pixels). Celles qui penchent assez pour que leur
-// cadre droit soit bien plus épais qu'elles sont découpées dans un cadre tourné
-// à leur angle, remises droites, puis relues. La relecture remplace les
-// lectures de la même zone si elle lit plus de texte sûr.
-// Une ligne repérée, dans son repère : axe principal U (sens de lecture),
-// normale V, centre (mx, my), position le long de l'axe de u0 à u1, et ligne
-// médiane courbe v = p0 + p1·u + p2·u² (page bombée). Tout en pixels de l'image lue.
+// Slanted lines (2026-12-20, exercise page photographed at an angle).
+// Detection finds each line, even slanted by a few degrees, but
+// ppu-paddle-ocr crops it in an upright box: a 1,000 px line slanted
+// by 5° gets a box 90 px taller, which also catches the line
+// above, the one below and their furigana. The reading is
+// gibberish, often dropped (confidence < 0.5): the whole top of the page was missing.
+// Here, we take the detection map again: each line (elongated blob) has its
+// angle (principal axis of its pixels). Those that lean enough for their
+// upright box to be much thicker than them are cropped in a box rotated
+// to their angle, straightened, then read again. The reread replaces the
+// reads of the same zone if it reads more confident text.
+// A detected line, in its own frame: principal axis U (reading direction),
+// normal V, centre (mx, my), position along the axis from u0 to u1, and curved
+// centre line v = p0 + p1·u + p2·u² (curved page). All in pixels of the image read.
 type Slant = { mx: number; my: number; theta: number; u0: number; u1: number; p0: number; p1: number; p2: number; thick: number; vertical: boolean }
 const slantV = (l: Slant, u: number) => l.p0 + l.p1 * u + l.p2 * u * u
-// Point de la ligne médiane, et direction de la ligne en ce point (radians).
+// Point of the centre line, and direction of the line at that point (radians).
 function slantAt(l: Slant, u: number) {
   const ux = Math.cos(l.theta)
   const uy = Math.sin(l.theta)
   const v = slantV(l, u)
   return { x: l.mx + u * ux - v * uy, y: l.my + u * uy + v * ux, dir: l.theta + Math.atan(l.p1 + 2 * l.p2 * u) }
 }
-// Position d'un point de l'image dans le repère de la ligne.
+// Position of an image point in the line's frame.
 function slantUV(l: Slant, x: number, y: number) {
   const dx = x - l.mx
   const dy = y - l.my
@@ -488,8 +488,8 @@ function slantedLines(map: NonNullable<typeof lastMap>): Slant[] {
         }
     }
   }
-  // Axe principal de chaque tache (lignes : de gauche à droite, colonnes : de
-  // haut en bas), puis courbe médiane du second degré par moindres carrés.
+  // Principal axis of each blob (rows: left to right, columns: top to
+  // bottom), then second-degree centre curve by least squares.
   type Fit = { mx: number; my: number; theta: number; ux: number; uy: number; u0: number; u1: number; s: number[]; r0: number; r1: number; p: number[] }
   const fits: (Fit | null)[] = accs.map((a) => {
     if (a.n < 20) return null
@@ -532,7 +532,7 @@ function slantedLines(map: NonNullable<typeof lastMap>): Slant[] {
       for (const f of fits) {
         if (!f) continue
         const [s1, s2, s3, s4, sv, suv, su2v, n] = f.s
-        // Équations normales 3 × 3 (règle de Cramer).
+        // 3 × 3 normal equations (Cramer's rule).
         const m = [[n, s1, s2], [s1, s2, s3], [s2, s3, s4]]
         const det = (a: number[][]) => a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0])
         const d = det(m)
@@ -551,33 +551,33 @@ function slantedLines(map: NonNullable<typeof lastMap>): Slant[] {
     const vertical = Math.abs(f.theta) > Math.PI / 4
     const tilt = vertical ? f.theta - Math.PI / 2 : f.theta
     if (Math.abs(tilt) > (25 * Math.PI) / 180) return
-    // Le cadre droit n'est guère plus épais que la ligne : déjà bien lue.
+    // The upright box is hardly thicker than the line: already read well.
     const across = vertical ? a.x1 - a.x0 + 1 : a.y1 - a.y0 + 1
     if (across < 1.5 * thick) return
-    // Courbe trop forte pour une ligne de texte : autre chose.
+    // Curve too strong for a text line: something else.
     const sag = Math.abs(f.p[2]) * (len / 2) ** 2
     if (sag > 3 * thick) return
     const k = scale
-    // Ligne médiane recentrée au milieu de la bande des résidus.
+    // Centre line recentred in the middle of the residual band.
     const mid = (f.r0 + f.r1) / 2
     lines.push({ mx: f.mx * k, my: f.my * k, theta: f.theta, u0: f.u0 * k, u1: f.u1 * k, p0: (f.p[0] + mid) * k, p1: f.p[1], p2: f.p[2] / k, thick: thick * k, vertical })
   })
-  // Taches bien plus épaisses que les autres lignes : plusieurs lignes collées
-  // (zones penchées, voir rereadTilted), pas une ligne. Bien plus fines :
-  // furigana imprimés, laissés tels quels (keepText les écarte).
+  // Blobs much thicker than the other lines: several glued lines
+  // (tilted zones, see rereadTilted), not one line. Much thinner:
+  // printed furigana, left as they are (keepText drops them).
   const th = lines.map((l) => l.thick).sort((a, b) => a - b)
   const med = th[th.length >> 1] ?? 0
   return lines.filter((l) => l.thick >= 0.7 * med && l.thick <= 2.2 * med)
 }
 
-const MAX_SLANT_STRIP = 2_000_000 // pixels d'une bande de lignes relues d'un coup
+const MAX_SLANT_STRIP = 2_000_000 // pixels of a strip of lines reread in one go
 async function rereadSlanted(ctx: OffscreenCanvasRenderingContext2D, items: OcrItem[], map: typeof lastMap) {
   if (!service || !map) return
   const lines = slantedLines(map)
   if (!lines.length) return
   const W = ctx.canvas.width
   const H = ctx.canvas.height
-  // Marges de ppu-paddle-ocr : 0,6 épaisseur aux deux bouts, 0,4 en travers.
+  // ppu-paddle-ocr margins: 0.6 thickness at both ends, 0.4 across.
   const padA = (l: Slant) => 0.6 * l.thick
   const halfB = (l: Slant) => 0.9 * l.thick
   const crops = lines.map((l) => {
@@ -587,7 +587,7 @@ async function rereadSlanted(ctx: OffscreenCanvasRenderingContext2D, items: OcrI
   })
   const read: { l: Slant; text: string; confidence: number }[] = []
   for (let i = 0; i < crops.length; ) {
-    // Lignes empilées dans une bande, lues d'un seul appel.
+    // Lines stacked in a strip, read in a single call.
     let n = 0
     let bw = 0
     let bh = 0
@@ -603,8 +603,8 @@ async function rereadSlanted(ctx: OffscreenCanvasRenderingContext2D, items: OcrI
     const boxes: Box[] = []
     let oy = 0
     for (const c of crops.slice(i, i + n)) {
-      // Ligne remise droite tranche par tranche, chacune tournée selon la
-      // pente de la ligne médiane à cet endroit.
+      // Line straightened slice by slice, each rotated by the
+      // slope of the centre line at that point.
       const l = c.l
       const step = Math.max(3, Math.round(l.thick / 2))
       const along = l.vertical ? c.ch : c.cw
@@ -631,7 +631,7 @@ async function rereadSlanted(ctx: OffscreenCanvasRenderingContext2D, items: OcrI
     strip.width = strip.height = 0
     i += n
   }
-  // Point dans la bande de la ligne (élargie de grow en travers) ?
+  // Point inside the line's band (widened by grow across)?
   const within = (l: Slant, x: number, y: number, grow: number) => {
     const { u, v } = slantUV(l, x, y)
     return u >= l.u0 - padA(l) && u <= l.u1 + padA(l) && Math.abs(v - slantV(l, u)) <= halfB(l) + grow
@@ -643,13 +643,13 @@ async function rereadSlanted(ctx: OffscreenCanvasRenderingContext2D, items: OcrI
   for (const r of read) {
     if (!r.text || r.confidence < 0.5) continue
     const l = r.l
-    // Anciennes lectures de la même ligne : leur centre est dans la bande de
-    // la ligne. Les furigana imprimés (plus petits, au-dessus) n'y sont pas.
+    // Old reads of the same line: their centre is inside the line's
+    // band. Printed furigana (smaller, above) are not.
     const old = items.filter((it) => !gone.has(it) && within(l, ...center(it.box), 0))
     if (worth([r]) <= worth(old)) continue
     old.forEach((it) => gone.add(it))
-    // Ligne médiane (un point par épaisseur de ligne) et cadre droit de même
-    // longueur, centré au milieu de la ligne : voir src/bend.ts.
+    // Centre line (one point per line thickness) and upright box of the same
+    // length, centred on the middle of the line: see src/bend.ts.
     const path: number[] = []
     const a0 = l.u0 - padA(l)
     const a1 = l.u1 + padA(l)
@@ -661,7 +661,7 @@ async function rereadSlanted(ctx: OffscreenCanvasRenderingContext2D, items: OcrI
     for (let u = a0; ; u = Math.min(u + l.thick, a1)) {
       const pt = slantAt(l, u)
       if (prev) arc += Math.hypot(pt.x - prev.x, pt.y - prev.y)
-      // Longueur jusqu'au milieu : jusqu'au dernier point avant lui, plus le reste.
+      // Length up to the middle: up to the last point before it, plus the rest.
       if (u <= um) toMid = arc + Math.hypot(mid.x - pt.x, mid.y - pt.y)
       path.push(Math.round(pt.x * 10) / 10, Math.round(pt.y * 10) / 10)
       prev = pt
@@ -673,8 +673,8 @@ async function rereadSlanted(ctx: OffscreenCanvasRenderingContext2D, items: OcrI
     fresh.push({ text: r.text, box, confidence: r.confidence, angle: (tilt * 180) / Math.PI, path })
   }
   if (!fresh.length) return
-  // Un ancien cadre épais qui couvre plusieurs lignes relues (lignes collées
-  // par le cadre droit) : du charabia, écarté aussi.
+  // An old fat box covering several reread lines (lines glued
+  // by the upright box): gibberish, dropped too.
   for (const it of items) {
     if (gone.has(it)) continue
     const inside = fresh.filter((f) => {
@@ -711,14 +711,14 @@ async function run(id: number, bitmap: ImageBitmap) {
   slanted = ''
   await rereadSlanted(ctx, items, map)
   await rereadTilted(ctx, items)
-  if (import.meta.env.DEV && tilted.length) console.log('zones penchées relues : ' + tilted.join(', '))
+  if (import.meta.env.DEV && tilted.length) console.log('tilted zones reread: ' + tilted.join(', '))
   findWalls(ctx, items)
   if (import.meta.env.DEV) {
     const mb = (n: number) => Math.round(n / 1048576)
     const kept = mb((globalThis as { __ortFree?: number }).__ortFree ?? 0)
     const shapes = (globalThis as { __recShapes?: Set<string> }).__recShapes
-    console.log(`OCR formes de lecture (lots × largeur) depuis le début : ${shapes?.size ?? '?'}`)
-    console.log(`GPU ${bitmapSize} vivants ${mb(gpuStat.bytes)} Mo (${gpuStat.buffers} tampons), réserve ${kept} Mo, pic ${mb(gpuStat.peak)} Mo, pipelines ${gpuStat.pipelines}`)
+    console.log(`OCR recognition shapes (batches × width) since start: ${shapes?.size ?? '?'}`)
+    console.log(`GPU ${bitmapSize} live ${mb(gpuStat.bytes)} MB (${gpuStat.buffers} buffers), pool ${kept} MB, peak ${mb(gpuStat.peak)} MB, pipelines ${gpuStat.pipelines}`)
     gpuStat.peak = gpuStat.bytes
   }
   post({ type: 'result', id, ms, items, detect: lastDetect + (slanted ? ` · ${slanted}` : '') + (tilted.length ? ` · relu penché ${tilted.join(', ')}` : ''), gpuCache: (globalThis as { __ortFree?: number }).__ortFree ?? 0 })
@@ -734,11 +734,11 @@ self.onmessage = async (event: MessageEvent<OcrRequest>) => {
     }
     else if (msg.type === 'run') await run(msg.id, msg.bitmap)
     else if (msg.type === 'dispose') {
-      // Remplacement du worker (toutes les N lectures) : on rend tout tout de suite.
+      // Worker replacement (every N reads): release everything right away.
       try {
         await service?.destroy()
       } catch {
-        // déjà libéré
+        // already released
       }
       service = null
       canvas = null

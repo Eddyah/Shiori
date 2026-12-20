@@ -1,11 +1,11 @@
-// Suivi du mouvement de la caméra entre deux images, pour que les furigana
-// restent collés au texte quand la main bouge ou s'approche, sans attendre la
-// lecture suivante. On compare des vignettes en niveaux de gris et on cherche
-// le décalage et le changement d'échelle (zoom quand on s'approche) qui les
-// font le mieux coïncider, du grossier au fin.
+// Tracking camera motion between two frames, so that furigana stay
+// stuck to the text when the hand moves or comes closer, without waiting
+// for the next read. We compare greyscale thumbnails and look for the
+// shift and scale change (zoom when coming closer) that make them
+// match best, from coarse to fine.
 //
-// Transformation estimée, en pixels de vignette, centre c de la vignette :
-//   point actuel = s × (point de référence − c) + c + (dx, dy)
+// Estimated transform, in thumbnail pixels, thumbnail centre c:
+//   current point = s × (reference point − c) + c + (dx, dy)
 
 export type Thumb = { w: number; h: number; px: Float32Array }
 export type Pyramid = { l0: Thumb; l1: Thumb; l2: Thumb }
@@ -33,7 +33,7 @@ export function grabThumb(el: CanvasImageSource, srcW: number, srcH: number): Th
     px[i] = v
     sum += v
   }
-  // On retire la luminosité moyenne : l'exposition automatique change d'une image à l'autre.
+  // Remove the mean brightness: auto exposure changes from one frame to the next.
   const mean = sum / px.length
   for (let i = 0; i < px.length; i++) px[i] -= mean
   return { w, h, px }
@@ -58,8 +58,8 @@ export function pyramid(t: Thumb): Pyramid {
 
 let rxs = new Int32Array(0)
 
-// Écart moyen entre cur(x, y) et ref au point correspondant (plus proche voisin),
-// sur la zone commune.
+// Mean difference between cur(x, y) and ref at the matching point (nearest neighbour),
+// over the common area.
 function cost(ref: Thumb, cur: Thumb, s: number, dx: number, dy: number, margin: number, step = 1) {
   const cx = (cur.w - 1) / 2
   const cy = (cur.h - 1) / 2
@@ -87,17 +87,17 @@ function cost(ref: Thumb, cur: Thumb, s: number, dx: number, dy: number, margin:
       n++
     }
   }
-  // Moins d'un tiers de recouvrement : comparaison sans valeur.
+  // Less than a third of overlap: comparison is meaningless.
   return n * 3 * step > (x1 - x0) * (cur.h - 2 * margin) ? sum / n : Infinity
 }
 
-// Sommet de la parabole passant par trois coûts voisins (précision sous le pas).
+// Vertex of the parabola through three neighbouring costs (sub-step precision).
 function vertex(a: number, b: number, c: number) {
   const d = a - 2 * b + c
   return d > 0 && Number.isFinite(d) ? Math.max(-0.5, Math.min(0.5, (a - c) / (2 * d))) : 0
 }
 
-// Écart type des niveaux de gris sous 2 (sur 255) : image unie.
+// Grey-level standard deviation under 2 (out of 255): plain image.
 function flat(t: Thumb) {
   let v = 0
   for (let i = 0; i < t.px.length; i++) v += t.px[i] * t.px[i]
@@ -107,24 +107,24 @@ function flat(t: Thumb) {
 const COARSE_RANGE = 12
 const SCALE_STEP = 0.015
 
-// Mouvement de `ref` vers `cur`. `prior` : mouvement trouvé à l'image d'avant
-// par rapport à la même référence (il change peu d'une image à l'autre), ce
-// qui permet de chercher autour plutôt que partout.
-// `lost` vaut vrai si le mouvement est trop grand pour être suivi.
+// Motion from `ref` to `cur`. `prior`: motion found at the previous frame
+// against the same reference (it changes little from frame to frame), which
+// lets us search around it rather than everywhere.
+// `lost` is true if the motion is too large to track.
 export function estimateMotion(ref: Pyramid, cur: Pyramid, prior: { s: number; dx: number; dy: number } = { s: 1, dx: 0, dy: 0 }): Motion {
   if (ref.l0.w !== cur.l0.w || ref.l0.h !== cur.l0.h) return { s: 1, dx: 0, dy: 0, lost: true }
-  // Image unie (page blanche, mur) : rien à suivre. Deux images unies : on
-  // les dit immobiles ; une seule : la vue a changé.
+  // Plain image (blank page, wall): nothing to track. Two plain images: we
+  // call them still; only one: the view changed.
   const fa = flat(ref.l2)
   const fb = flat(cur.l2)
   if (fa || fb) return { s: 1, dx: 0, dy: 0, lost: fa !== fb }
-  // Échelle de départ arrondie à la grille : sinon l'estimation oscille d'une
-  // image à l'autre autour de la vraie valeur (faux mouvements, image immobile).
+  // Starting scale rounded to the grid: otherwise the estimate oscillates from
+  // frame to frame around the true value (fake motion, still image).
   const sP = 1 + Math.round((prior.s - 1) / SCALE_STEP) * SCALE_STEP
   const R = COARSE_RANGE
 
-  // 1. Décalage grossier, sur la vignette réduite 4 fois : d'abord autour du
-  // mouvement précédent, puis partout si la réponse touche le bord de la fenêtre.
+  // 1. Coarse shift, on the thumbnail reduced 4 times: first around the
+  // previous motion, then everywhere if the answer touches the window edge.
   const search = (cx: number, cy: number, r: number) => {
     let b = { dx: cx, dy: cy, c: Infinity }
     for (let dy = Math.max(-R, cy - r); dy <= Math.min(R, cy + r); dy++)
@@ -140,14 +140,14 @@ export function estimateMotion(ref: Pyramid, cur: Pyramid, prior: { s: number; d
   if (Math.abs(best.dx - px) >= 4 || Math.abs(best.dy - py) >= 4) best = search(0, 0, R)
   const lost = !Number.isFinite(best.c) || Math.abs(best.dx) >= R || Math.abs(best.dy) >= R
 
-  // 2. Niveau intermédiaire : décalage affiné, puis échelle, puis décalage à cette échelle.
+  // 2. Intermediate level: shift refined, then scale, then shift at that scale.
   let mid = { dx: best.dx * 2, dy: best.dy * 2, c: Infinity }
   for (let dy = best.dy * 2 - 1; dy <= best.dy * 2 + 1; dy++)
     for (let dx = best.dx * 2 - 1; dx <= best.dx * 2 + 1; dx++) {
       const c = cost(ref.l1, cur.l1, sP, dx, dy, 3)
       if (c < mid.c) mid = { dx, dy, c }
     }
-  // Échelle et décalage cherchés ensemble : un petit zoom déplace aussi le meilleur décalage.
+  // Scale and shift searched together: a small zoom also moves the best shift.
   const byScale: number[] = []
   let mid2 = { k: 0, dx: mid.dx, dy: mid.dy, c: mid.c }
   for (let k = -1; k <= 1; k++) {
@@ -160,11 +160,11 @@ export function estimateMotion(ref: Pyramid, cur: Pyramid, prior: { s: number; d
       }
     byScale.push(m)
   }
-  // Sommet de la parabole si le meilleur est au milieu ; sinon un pas entier.
+  // Vertex of the parabola if the best is in the middle; otherwise a whole step.
   const subS = mid2.k === 0 ? vertex(byScale[0], byScale[1], byScale[2]) : 0
   const s = sP * (1 + (mid2.k + subS) * SCALE_STEP)
 
-  // 3. Pleine vignette (une ligne sur deux) : décalage fin, précision sous le pixel.
+  // 3. Full thumbnail (every other row): fine shift, sub-pixel precision.
   let fine = { dx: mid2.dx * 2, dy: mid2.dy * 2, c: Infinity }
   for (let dy = mid2.dy * 2 - 1; dy <= mid2.dy * 2 + 1; dy++)
     for (let dx = mid2.dx * 2 - 1; dx <= mid2.dx * 2 + 1; dx++) {

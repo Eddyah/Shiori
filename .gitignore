@@ -8,8 +8,8 @@ public/jmdict/
 *.log
 .DS_Store
 
-# Photos et captures de test : jamais dans le repo (repo public, droits d'auteur).
-# Seules les icônes de l'app (public/icon-*.png) sont suivies.
+# Test photos and screenshots: never in the repo (public repo, copyright).
+# Only the app icons (public/icon-*.png) are tracked.
 *.png
 *.jpg
 *.jpeg

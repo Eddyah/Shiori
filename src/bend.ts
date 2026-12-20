@@ -1,17 +1,17 @@
-// Lignes penchées ou courbées (2026-12-20, page photographiée de biais) : le
-// worker les relit remises droites (rereadSlanted) et rend pour chacune un
-// cadre droit, comme si la ligne était droite et centrée au même endroit,
-// plus sa ligne médiane réelle dans l'image (path). Tout le reste de l'app
-// (bulles, furigana, panneau) travaille sur le cadre droit ; seuls le dessin
-// des furigana et le toucher passent par ici pour suivre la vraie ligne.
+// Slanted or curved lines (2026-12-20, page photographed at an angle): the
+// worker rereads them straightened (rereadSlanted) and returns for each an
+// upright box, as if the line were straight and centred at the same place,
+// plus its real centre line in the image (path). The rest of the app
+// (bubbles, furigana, panel) works on the upright box; only drawing the
+// furigana and taps go through here to follow the real line.
 
-/** Ligne médiane en points (x, y), du début à la fin de la ligne, et longueur cumulée. */
+/** Centre line in points (x, y), from the start to the end of the line, and cumulative length. */
 export type Bend = { xs: number[]; ys: number[]; cum: number[]; vertical: boolean; s0: number; c0: number }
 
 /**
- * path : ligne médiane (x0, y0, x1, y1…) déjà ramenée à l'écran. box : cadre
- * droit à l'écran (le début de la ligne est son bord gauche, ou son haut pour
- * une colonne ; la ligne médiane passe par son milieu).
+ * path: centre line (x0, y0, x1, y1…) already mapped to the screen. box: upright
+ * box on screen (the start of the line is its left edge, or its top for
+ * a column; the centre line goes through its middle).
  */
 export function makeBend(path: number[], vertical: boolean, box: { x: number; y: number; w: number; h: number }): Bend | undefined {
   if (path.length < 4) return undefined
@@ -28,36 +28,36 @@ export function makeBend(path: number[], vertical: boolean, box: { x: number; y:
   return { xs, ys, cum, vertical, s0: vertical ? box.y : box.x, c0: vertical ? box.x + box.w / 2 : box.y + box.h / 2 }
 }
 
-// Point de la ligne médiane à la distance s du début, et sa direction.
+// Point of the centre line at distance s from the start, and its direction.
 function at(b: Bend, s: number) {
   const n = b.cum.length
   let i = 0
   while (i < n - 2 && b.cum[i + 1] < s) i++
   const seg = b.cum[i + 1] - b.cum[i] || 1
-  const t = (s - b.cum[i]) / seg // hors des bouts : prolongée en ligne droite
+  const t = (s - b.cum[i]) / seg // beyond the ends: extended as a straight line
   const dx = b.xs[i + 1] - b.xs[i]
   const dy = b.ys[i + 1] - b.ys[i]
   return { x: b.xs[i] + t * dx, y: b.ys[i] + t * dy, dir: Math.atan2(dy, dx) }
 }
 
 /**
- * Un point du cadre droit (x, y) ramené sur la vraie ligne : position et
- * rotation à appliquer à ce qui est dessiné là (par rapport au cadre droit).
+ * A point of the upright box (x, y) mapped onto the real line: position and
+ * rotation to apply to what is drawn there (relative to the upright box).
  */
 export function bendPoint(b: Bend, x: number, y: number) {
   const s = (b.vertical ? y : x) - b.s0
   const t = (b.vertical ? x : y) - b.c0
   const p = at(b, s)
   const rot = p.dir - (b.vertical ? Math.PI / 2 : 0)
-  // Décalage en travers dans le cadre droit, tourné comme la ligne à cet endroit.
+  // Offset across the line in the upright box, rotated like the line at that point.
   const ox = b.vertical ? t : 0
   const oy = b.vertical ? 0 : t
   return { x: p.x + ox * Math.cos(rot) - oy * Math.sin(rot), y: p.y + ox * Math.sin(rot) + oy * Math.cos(rot), rot }
 }
 
-/** L'inverse : un point touché sur l'image, ramené dans le cadre droit. */
+/** The inverse: a point tapped on the image, mapped back into the upright box. */
 export function unbendPoint(b: Bend, x: number, y: number) {
-  // Segment de la ligne médiane le plus proche.
+  // Nearest segment of the centre line.
   let best = { d: Infinity, s: 0, t: 0 }
   for (let i = 0; i + 1 < b.xs.length; i++) {
     const dx = b.xs[i + 1] - b.xs[i]
@@ -71,8 +71,8 @@ export function unbendPoint(b: Bend, x: number, y: number) {
     const d = Math.abs(v) + off
     if (d < best.d) best = { d, s: b.cum[i] + u, t: v }
   }
-  // v est compté vers la droite de la direction de la ligne : en bas pour une
-  // ligne, à gauche pour une colonne.
+  // v is counted to the right of the line's direction: downwards for a
+  // row, to the left for a column.
   const s = b.s0 + best.s
   return b.vertical ? { x: b.c0 - best.t, y: s } : { x: s, y: b.c0 + best.t }
 }

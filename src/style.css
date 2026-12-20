@@ -10,7 +10,7 @@
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
-/* Pas de zoom de la page au double toucher (un double appui sur Figer zoomait tout l'écran). */
+/* No page zoom on double tap (a double tap on Figer zoomed the whole screen). */
 html, body, button, label, select { touch-action: manipulation; }
 button, select, input { font: inherit; color: inherit; }
 
@@ -18,7 +18,7 @@ button, select, input { font: inherit; color: inherit; }
 #video, #still, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform 0.25s ease; }
 #video { object-fit: cover; background: #000; transition: transform 0.25s ease, opacity 0.25s ease; }
 #overlay { pointer-events: none; }
-/* Pincer et glisser sur l'image : gérés par l'app (zoom caméra ou photo), jamais par la page. */
+/* Pinch and drag on the image: handled by the app (camera or photo zoom), never by the page. */
 #video, #still, #stage { touch-action: none; }
 
 #intro {

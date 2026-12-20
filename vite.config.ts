@@ -1,29 +1,30 @@
 import { execSync } from 'node:child_process'
 import { defineConfig, type Plugin } from 'vite'
+import { thirdPartyNotices } from './scripts/third-party-notices.ts'
 
-// Version de l'app : commit et date du build, affichée dans le panneau.
+// App version: commit and build date, shown in the panel.
 const sha = (process.env.GITHUB_SHA ?? execSync('git rev-parse HEAD').toString()).trim().slice(0, 7)
 const date = new Date().toISOString().slice(0, 16).replace('T', ' ')
 const version = `${sha} (${date} UTC)`
 
-// ONNX Runtime (WebGPU) garde les tampons libérés pour les réutiliser, jusqu'à
-// 22 tampons de 32 Mo et 6 de 160 Mo : plus d'un Go peut rester pris entre deux
-// lectures, et iOS ferme la page quand une photo en demande encore. On garde
-// au plus 2 tampons de chaque taille à partir de 16 Mo.
+// ONNX Runtime (WebGPU) keeps freed buffers to reuse them, up to
+// 22 buffers of 32 MB and 6 of 160 MB: over a GB can stay taken between two
+// reads, and iOS closes the page when a photo asks for more. We keep
+// at most 2 buffers of each size from 16 MB.
 //
-// Ce plafond par taille ne suffisait pas (plantage du 2026-12-20 après une
-// dizaine de photos et d'images figées) : chaque taille d'image remplit
-// d'autres cases, jusqu'à 1,5 Go gardés au total. On plafonne donc aussi le
-// TOTAL gardé (GPU_CACHE_BUDGET) : au-delà, un tampon libéré est détruit.
-// Compteur : globalThis.__ortFree (octets gardés), lu par le worker OCR.
+// That per-size cap was not enough (crash of 2026-12-20 after about
+// ten photos and frozen images): each image size fills
+// other slots, up to 1.5 GB kept in total. So we also cap the
+// TOTAL kept (GPU_CACHE_BUDGET): beyond it, a freed buffer is destroyed.
+// Counter: globalThis.__ortFree (bytes kept), read by the OCR worker.
 const BIG_BUFFER = 16 * 1024 * 1024
 const GPU_CACHE_BUDGET = 128 * 1024 * 1024
 function capGpuBufferCache(): Plugin {
   const table = /new Map\(\[\[64,\s*250\][^)]*\]\)/
   const F = 'globalThis.__ortFree'
-  // Tampon libéré : gardé seulement s'il reste de la place dans le budget.
+  // Freed buffer: kept only if there is room left in the budget.
   const keep = /(\w+)===void 0\|\|(\w+)\.length>=\1\?(\w+)\.destroy\(\):\2\.push\(\3\)/g
-  // Tampon repris dans la réserve (deux écritures selon la version minifiée).
+  // Buffer taken back from the pool (two spellings depending on the minified version).
   const reuseA = /(\w+)\.length>0\?(\w+)=\1\.pop\(\):/g
   const reuseB = /(\w+)&&\1\.length>0\?\1\.pop\(\):/g
   const dispose = /dispose\(\)\{this\.freeBuffers\.forEach/g
@@ -36,8 +37,8 @@ function capGpuBufferCache(): Plugin {
       )
       const count = (re: RegExp) => (out.match(re) ?? []).length
       const n = { keep: count(keep), reuse: count(reuseA) + count(reuseB), dispose: count(dispose) }
-      // Version d'ONNX Runtime différente : on refuse de construire plutôt que de laisser fuir la mémoire.
-      if (n.keep !== 2 || n.reuse < 1 || n.dispose !== 1) throw new Error(`cap-gpu-buffer-cache : motifs introuvables dans ${id} (${JSON.stringify(n)})`)
+      // Different ONNX Runtime version: refuse to build rather than let memory leak.
+      if (n.keep !== 2 || n.reuse < 1 || n.dispose !== 1) throw new Error(`cap-gpu-buffer-cache: patterns not found in ${id} (${JSON.stringify(n)})`)
       out = out
         .replace(keep, `$1===void 0||$2.length>=$1||(${F}||0)+$3.size>${GPU_CACHE_BUDGET}?$3.destroy():($2.push($3),${F}=(${F}||0)+$3.size)`)
         .replace(reuseA, `$1.length>0?($2=$1.pop(),${F}-=$2.size,$2):`)
@@ -48,18 +49,18 @@ function capGpuBufferCache(): Plugin {
   }
 }
 
-// Lecture des lignes (ppu-paddle-ocr) : les lignes sont lues par lots de 6,
-// à la largeur de la plus longue du lot (une ligne de page A4 ramenée à 48 px
-// de haut fait plus de 2 000 px de large). Sur une page dense (61 lignes),
-// la mémoire de calcul d'un tel lot faisait fermer la page sur l'iPhone
-// (2026-12-20). Deux changements :
-// - un lot ne dépasse pas LOT_WIDTH pixels de large en tout (lignes × largeur) :
-//   les lignes longues sont lues seules, les courtes par 4 au plus ;
-// - la largeur du lot est arrondie à une taille fixe (+12,5 % au plus) : ONNX
-//   Runtime WebGPU garde des shaders et des tampons par forme ; avec des
-//   largeurs quelconques, chaque lecture en ajoutait.
-// La marge ajoutée recopie le bord de la ligne (comme la bibliothèque le fait
-// déjà dans un lot) et le décodage l'ignore.
+// Line recognition (ppu-paddle-ocr): lines are read in batches of 6,
+// at the width of the longest in the batch (an A4 page line scaled to 48 px
+// high is over 2,000 px wide). On a dense page (61 lines),
+// the compute memory of such a batch made the iPhone close the page
+// (2026-12-20). Two changes:
+// - a batch is at most LOT_WIDTH pixels wide in total (lines × width):
+//   long lines are read alone, short ones by 4 at most;
+// - the batch width is rounded to a fixed size (+12.5 % at most): ONNX
+//   Runtime WebGPU keeps shaders and buffers per shape; with arbitrary
+//   widths, each read added more.
+// The added margin repeats the edge of the line (as the library already does
+// within a batch) and decoding ignores it.
 const LOT_WIDTH = 2560
 function boundRecognitionBatches(): Plugin {
   const loop = 'for(let start=0;start<order.length;start+=batchSize){let chunk=order.slice(start,start+batchSize);'
@@ -68,9 +69,9 @@ function boundRecognitionBatches(): Plugin {
     name: 'bound-recognition-batches',
     transform(code, id) {
       if (!id.includes('ppu-paddle-ocr')) return null
-      // Build : fichier batched.js ; développement : bibliothèque regroupée par Vite.
+      // Build: batched.js file; development: library bundled by Vite.
       if (!code.includes(loop) || !code.includes(width)) {
-        if (id.includes('batched')) throw new Error(`bound-recognition-batches : motifs introuvables dans ${id}`)
+        if (id.includes('batched')) throw new Error(`bound-recognition-batches: patterns not found in ${id}`)
         return null
       }
       const bucket = 'const __bucket=(w)=>{let b=64;while(b<w)b+=Math.max(16,2**Math.floor(Math.log2(b))/8);return b};'
@@ -86,18 +87,21 @@ function boundRecognitionBatches(): Plugin {
   }
 }
 
-// Chemins relatifs : le site marche quelle que soit l'adresse (GitHub Pages ou local).
+const notices = thirdPartyNotices()
+
+// Relative paths: the site works whatever the URL (GitHub Pages or local).
 export default defineConfig({
   base: './',
   define: { __APP_VERSION__: JSON.stringify(version) },
-  worker: { format: 'es', plugins: () => [capGpuBufferCache(), boundRecognitionBatches()] },
+  worker: { format: 'es', plugins: () => [capGpuBufferCache(), boundRecognitionBatches(), notices.worker()] },
   build: { target: 'es2022' },
   optimizeDeps: { exclude: ['onnxruntime-web'] },
   plugins: [
     capGpuBufferCache(),
     boundRecognitionBatches(),
+    notices.main,
     {
-      // version.json permet à l'app de voir qu'une nouvelle version est en ligne.
+      // version.json lets the app see that a new version is live.
       name: 'version-file',
       generateBundle() {
         this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version }) })

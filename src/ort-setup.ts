@@ -1,5 +1,5 @@
-// Doit être importé avant ppu-paddle-ocr : les fichiers WebAssembly d'ONNX Runtime
-// sont servis par l'app elle-même (dossier public/ort), pas par un CDN.
+// Must be imported before ppu-paddle-ocr: the ONNX Runtime WebAssembly files
+// are served by the app itself (public/ort folder), not by a CDN.
 import * as ort from 'onnxruntime-web'
 import { appBase } from './base'
 

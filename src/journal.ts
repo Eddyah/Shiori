@@ -1,7 +1,7 @@
-// Journal local des étapes, pour comprendre un plantage. Rien n'est envoyé :
-// tout reste dans le stockage du téléphone. Si l'iPhone ferme la page d'un
-// coup (mémoire), la marque « en cours » n'a pas été retirée : au lancement
-// suivant, on montre la dernière étape et un rapport à copier.
+// Local journal of steps, to understand a crash. Nothing is sent:
+// everything stays in the phone's storage. If the iPhone kills the page
+// (memory), the "in progress" mark was not removed: at the next launch,
+// we show the last step and a report to copy.
 const LOG_KEY = 'shiori-journal'
 const RUN_KEY = 'shiori-running'
 const CRASH_KEY = 'shiori-crash'
@@ -24,13 +24,13 @@ function write(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value))
   } catch {
-    // stockage plein ou indisponible
+    // storage full or unavailable
   }
 }
 
 export type Crash = { at: number; step: string; report: string }
 
-// Au lancement : rapport du plantage précédent (null si la page s'est fermée normalement).
+// At launch: report of the previous crash (null if the page closed normally).
 export function startJournal(): Crash | null {
   const running = read<{ step: string; at: number; version: string } | null>(RUN_KEY, null)
   const old = read<Entry[]>(LOG_KEY, [])
@@ -54,11 +54,11 @@ export function startJournal(): Crash | null {
     }
     write(CRASH_KEY, crash)
   } else {
-    // Rapport montré au lancement d'avant : on ne le joint plus aux mesures.
+    // Report shown at the previous launch: no longer attached to the measurements.
     try {
       localStorage.removeItem(CRASH_KEY)
     } catch {
-      // rien
+      // nothing
     }
   }
   entries = []
@@ -71,7 +71,7 @@ export function startJournal(): Crash | null {
       try {
         localStorage.removeItem(RUN_KEY)
       } catch {
-        // rien
+        // nothing
       }
     }
   })
@@ -79,7 +79,7 @@ export function startJournal(): Crash | null {
     try {
       localStorage.removeItem(RUN_KEY)
     } catch {
-      // rien
+      // nothing
     }
   })
   return crash

@@ -1,8 +1,8 @@
-// Test d'endurance : N lectures de photos enchaînées (mode photo, WebAssembly).
-// Usage : URL=http://localhost:5200/ N=100 FILES=a.jpg,b.jpg node scripts/test/endurance.cjs
-// (après npm run build et npx vite preview --port 5200). Vérifier : aucun
-// « timeout », pas de PAGEERROR, le même nombre de zones à chaque passage d'un
-// même fichier (ligne ZONES), mémoire du renderer en dents de scie sans hausse.
+// Endurance test: N photo reads in a row (photo mode, WebAssembly).
+// Usage: URL=http://localhost:5200/ N=100 FILES=a.jpg,b.jpg node scripts/test/endurance.cjs
+// (after npm run build and npx vite preview --port 5200). Check: no
+// "timeout", no PAGEERROR, the same number of zones on every pass of the
+// same file (ZONES line), renderer memory in a sawtooth with no upward trend.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 const rss = () => { const out = execSync("ps -eo rss,args | grep -E 'chrom' | grep -v grep || true").toString().trim().split('\n'); let tot = 0, ren = 0, gpu = 0; for (const l of out) { const kb = +l.trim().split(/\s+/)[0]; if (!kb) continue; tot += kb; if (/--type=renderer/.test(l)) ren += kb; if (/--type=gpu-process/.test(l)) gpu += kb } return `total ${Math.round(tot/1024)} Mo, renderer ${Math.round(ren/1024)} Mo, gpu ${Math.round(gpu/1024)} Mo` };

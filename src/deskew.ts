@@ -1,13 +1,13 @@
-// Redressement d'une page photographiée de biais (2026-12-20). Un livre
-// penché donne des colonnes en biais : le cadre droit de l'OCR autour d'une
-// colonne attrape un bout de la colonne voisine et de ses furigana, et la
-// lecture mélange les deux (« 問間 » au lieu de « 化粧 »). On mesure l'angle
-// des lignes de texte sur une petite image, puis on tourne l'image avant de
-// la lire, et c'est l'image redressée qui est affichée.
+// Straightening a page photographed at an angle (2026-12-20). A tilted
+// book gives slanted columns: the OCR's upright box around a column
+// catches a piece of the neighbouring column and its furigana, and the
+// reading mixes both (「問間」 instead of 「化粧」). We measure the angle
+// of the text lines on a small image, then rotate the image before
+// reading it, and the straightened image is the one displayed.
 
-// Angle (en degrés, sens horaire) dont il faut tourner l'image pour que ses
-// lignes ou colonnes de texte soient droites ; 0 si l'image est déjà droite ou
-// si rien ne se dégage nettement (dessin, photo sans texte).
+// Angle (in degrees, clockwise) by which to rotate the image so that its
+// text lines or columns are straight; 0 if the image is already straight or
+// if nothing clear stands out (drawing, photo without text).
 export function measureSkew(source: CanvasImageSource, w: number, h: number): number {
   const side = 480
   const s = Math.min(1, side / Math.max(w, h))
@@ -17,8 +17,8 @@ export function measureSkew(source: CanvasImageSource, w: number, h: number): nu
   const ctx = c.getContext('2d', { willReadFrequently: true })!
   ctx.drawImage(source, 0, 0, tw, th)
   const px = ctx.getImageData(0, 0, tw, th).data
-  // Luminance et fond local (moyenne sur 15 px, image intégrale) : un point est
-  // de l'encre s'il est nettement plus sombre que ce qui l'entoure.
+  // Luminance and local background (mean over 15 px, integral image): a point is
+  // ink if it is clearly darker than its surroundings.
   const lum = new Float32Array(tw * th)
   for (let i = 0; i < lum.length; i++) lum[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]
   const W = tw + 1
@@ -50,15 +50,15 @@ export function measureSkew(source: CanvasImageSource, w: number, h: number): nu
   if (xs.length < 300) return 0
   const diag = Math.ceil(Math.hypot(tw, th))
   const bins = new Float64Array(diag + 2)
-  // Netteté de la projection des points d'encre (ceux de idx) sur un axe tourné
-  // de deg degrés : grande quand des lignes de texte tombent dans les mêmes cases.
+  // Sharpness of the projection of the ink points (those in idx) on an axis rotated
+  // by deg degrees: high when text lines fall into the same bins.
   const score = (idx: number[], deg: number, cols: boolean) => {
     const t = (deg * Math.PI) / 180
     const cos = Math.cos(t)
     const sin = Math.sin(t)
     bins.fill(0)
     for (const i of idx) {
-      // Coordonnée après rotation de l'image de deg (sens horaire).
+      // Coordinate after rotating the image by deg (clockwise).
       const v = cols ? xs[i] * cos - ys[i] * sin : xs[i] * sin + ys[i] * cos
       bins[Math.round(v + diag / 2)]++
     }
@@ -75,13 +75,13 @@ export function measureSkew(source: CanvasImageSource, w: number, h: number): nu
     return best
   }
   const all = xs.map((_, i) => i)
-  // Colonnes (texte vertical) ou lignes (horizontal). Une page photographiée de
-  // biais ou bombée n'a pas le même angle partout : les colonnes s'écartent en
-  // éventail de gauche à droite, les lignes de haut en bas. On mesure l'angle
-  // sur chaque tiers de la page (dans le sens de l'éventail) ; s'ils ne
-  // s'accordent pas, tourner toute l'image en arrangerait une partie et
-  // abîmerait le reste : on n'y touche pas. Le profil des lignes d'un texte
-  // vertical (ou l'inverse) donne aussi des angles faux qui ne s'accordent pas.
+  // Columns (vertical text) or rows (horizontal). A page photographed at an
+  // angle or curved does not have the same angle everywhere: columns fan
+  // out from left to right, rows from top to bottom. We measure the angle
+  // on each third of the page (in the direction of the fan); if they do not
+  // agree, rotating the whole image would fix one part and damage the
+  // rest: we leave it alone. The row profile of vertical text (or the
+  // reverse) also gives wrong angles that do not agree.
   let pick = { deg: 0, gain: 0, cols: true }
   for (const cols of [true, false]) {
     const whole = bestAngle(all, cols)
@@ -101,13 +101,13 @@ export function measureSkew(source: CanvasImageSource, w: number, h: number): nu
     if (agree && regions >= 2 && gain > pick.gain) pick = { deg: whole.deg, gain, cols }
   }
   if (!pick.gain) return 0
-  // Affinage au dixième de degré autour de l'angle retenu.
+  // Refinement to a tenth of a degree around the chosen angle.
   const fine = bestAngle(all, pick.cols, pick.deg - 0.5, pick.deg + 0.5, 0.1)
   return Math.abs(fine.deg) < 1 ? 0 : fine.deg
 }
 
-// Image tournée de deg degrés autour de son centre, même taille ; les coins
-// découverts sont remplis de la couleur du fond de l'écran.
+// Image rotated by deg degrees around its centre, same size; the uncovered
+// corners are filled with the screen background colour.
 export async function rotateBitmap(source: CanvasImageSource, w: number, h: number, deg: number): Promise<ImageBitmap> {
   const c = new OffscreenCanvas(w, h)
   const ctx = c.getContext('2d')!
@@ -123,9 +123,9 @@ export async function rotateBitmap(source: CanvasImageSource, w: number, h: numb
   return b
 }
 
-// Angle d'un morceau de page (quelques colonnes, ou quelques lignes si cols est
-// faux) : même mesure que measureSkew, sans exiger l'accord de toute la page.
-// 0 si rien ne se dégage. Sert à relire droit une zone penchée (2026-12-20).
+// Angle of a piece of page (a few columns, or a few rows if cols is
+// false): same measure as measureSkew, without requiring the whole page to agree.
+// 0 if nothing stands out. Used to reread a slanted zone straight (2026-12-20).
 export function localSkew(source: CanvasImageSource, w: number, h: number, cols: boolean): number {
   const side = 360
   const s = Math.min(1, side / Math.max(w, h))

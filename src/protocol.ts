@@ -1,14 +1,14 @@
-// Messages échangés entre la page et les deux workers.
+// Messages exchanged between the page and the two workers.
 
 export type ModelId = 'v6-tiny' | 'v6-small' | 'v5-mobile'
 export type Backend = 'auto' | 'wasm'
 
 export type Box = { x: number; y: number; width: number; height: number }
-// ink : où est vraiment l'encre de la ligne (le cadre de l'OCR déborde), voir src/ink.ts.
-// walls : lignes dont un trait (bord de bulle, de case, pli de page) sépare celle-ci.
-// Ligne penchée ou courbée relue remise droite (rereadSlanted) : box est le
-// cadre de la ligne comme si elle était droite, path sa vraie ligne médiane
-// (x0, y0, x1, y1…), angle sa pente moyenne en degrés. Voir src/bend.ts.
+// ink: where the line's ink really is (the OCR box overflows), see src/ink.ts.
+// walls: lines separated from this one by a stroke (bubble edge, panel edge, page fold).
+// Slanted or curved line reread straightened (rereadSlanted): box is the
+// line's box as if it were straight, path its real centre line
+// (x0, y0, x1, y1…), angle its mean slope in degrees. See src/bend.ts.
 export type OcrItem = { text: string; box: Box; confidence: number; ink?: Box; walls?: number[]; angle?: number; path?: number[] }
 
 export type OcrRequest =
@@ -32,9 +32,9 @@ export type OcrResponse =
 
 export type Token = {
   surface: string
-  reading: string // en hiragana, vide si inconnue
-  base: string // forme du dictionnaire (行っ → 行く)
-  start: number // position du premier caractère dans le texte de la ligne
+  reading: string // in hiragana, empty if unknown
+  base: string // dictionary form (行っ → 行く)
+  start: number // position of the first character in the line's text
 }
 
 export type LangRequest = { type: 'tokenize'; id: number; texts: string[] }

@@ -1,6 +1,6 @@
-// Kanji de chaque niveau du JLPT (listes de Jonathan Waller, CC BY,
-// https://www.tanos.co.uk/jlpt/). Repris de la page « Kanji du JLPT, N5 à N1 ».
-// Sert à masquer les furigana des kanji que l'on connaît déjà.
+// Kanji of each JLPT level (Jonathan Waller's lists, CC BY,
+// https://www.tanos.co.uk/jlpt/). Taken from the page "Kanji du JLPT, N5 à N1".
+// Used to hide furigana for kanji the user already knows.
 export const JLPT_KANJI: Record<1 | 2 | 3 | 4 | 5, string> = {
   5:
     '日一国人年大十二本中長出三時行見月後前生五間上東四今金九入学高円子外八六下来気小七山話女北午百書先名川千水半男西電校語土' +
@@ -50,8 +50,8 @@ export const JLPT_KANJI: Record<1 | 2 | 3 | 4 | 5, string> = {
 }
 
 /**
- * Kanji connus quand on maîtrise le niveau `level` et les niveaux plus faciles
- * (5 = N5 seul, 4 = N5 et N4…). 0 : aucun.
+ * Kanji known when one masters level `level` and the easier levels
+ * (5 = N5 only, 4 = N5 and N4…). 0: none.
  */
 export function knownKanji(level: number): Set<string> {
   const set = new Set<string>()

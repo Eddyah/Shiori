@@ -1,10 +1,10 @@
-// Service worker de Shiori : permet d'ouvrir l'app sans réseau.
-// - Page, version.json et liste des modèles : réseau d'abord (pour les mises à
-//   jour), copie en cache en secours.
-// - Le reste (code, modèles, dictionnaire, ONNX Runtime) : cache d'abord. Ces
-//   fichiers ne changent pas sans changer de nom, sauf les modèles, qui sont
-//   remplacés quand leur liste change.
-// Rien ne part vers un serveur : seuls les fichiers de l'app sont mis en cache.
+// Shiori's service worker: lets the app open without a network.
+// - Page, version.json and model list: network first (for updates),
+//   cached copy as a fallback.
+// - The rest (code, models, dictionary, ONNX Runtime): cache first. These
+//   files do not change without changing name, except the models, which are
+//   replaced when their list changes.
+// Nothing goes to a server: only the app's files are cached.
 const CACHE = 'shiori-v1'
 
 self.addEventListener('install', () => self.skipWaiting())
@@ -40,7 +40,7 @@ self.addEventListener('fetch', (event) => {
   const scope = new URL(self.registration.scope)
   if (!url.pathname.startsWith(scope.pathname)) return
   if (request.mode === 'navigate') {
-    // ?v=… sert seulement à contourner le cache HTTP : une seule copie de la page.
+    // ?v=… only bypasses the HTTP cache: a single copy of the page.
     event.respondWith(networkFirst(request, scope.href))
     return
   }

@@ -1,13 +1,13 @@
-// Dictionnaire des mots (JMdict, EDRDG, CC BY-SA 4.0), sens en anglais seulement.
-// Source : le fichier officiel JMdict_e.gz de l'EDRDG, téléchargé au build et
-// gardé dans .cache/ (la CI le renouvelle chaque mois). Les gloses françaises
-// de JMdict ne sont pas sous licence libre : JMdict_e n'en contient pas.
+// Word dictionary (JMdict, EDRDG, CC BY-SA 4.0), English senses only.
+// Source: the official JMdict_e.gz file from the EDRDG, downloaded at build time and
+// kept in .cache/ (the CI renews it monthly). JMdict's French glosses
+// are not under a free licence: JMdict_e does not contain them.
 //
-// Sortie : public/jmdict/NN.json, découpé selon le premier caractère du mot
-// (l'app ne charge que les morceaux dont elle a besoin, gardés hors ligne par
-// le service worker) et public/jmdict/meta.json (date de la version).
-// Chaque morceau : { "明日": [["あした、あす", 1, "tomorrow", "near future"], …] }
-//   lectures (séparées par 、), 1 si mot courant, puis jusqu'à 3 sens (3 gloses au plus chacun).
+// Output: public/jmdict/NN.json, split by the first character of the word
+// (the app only loads the shards it needs, kept offline by the
+// service worker) and public/jmdict/meta.json (version date).
+// Each shard: { "明日": [["あした、あす", 1, "tomorrow", "near future"], …] }
+//   readings (separated by 、), 1 if common word, then up to 3 senses (at most 3 glosses each).
 import { createWriteStream } from 'node:fs'
 import { access, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -38,7 +38,7 @@ export async function buildJmdict(root) {
       await rename(tmp, src)
     } catch (e) {
       await rm(tmp, { force: true })
-      console.warn(`JMdict non téléchargé : ${e.message}`)
+      console.warn(`JMdict not downloaded: ${e.message}`)
       return false
     }
   }
@@ -86,7 +86,7 @@ export async function buildJmdict(root) {
       words++
     }
   }
-  if (entries < 100000) throw new Error(`JMdict incomplet (${entries} entrées)`)
+  if (entries < 100000) throw new Error(`JMdict incomplete (${entries} entries)`)
   await rm(out, { recursive: true, force: true })
   await mkdir(out, { recursive: true })
   let bytes = 0
@@ -96,6 +96,6 @@ export async function buildJmdict(root) {
     await writeFile(path.join(out, `${i}.json`), json)
   }
   await writeFile(metaPath, JSON.stringify({ created, shards: SHARDS, entries, words, srcTime }))
-  console.log(`JMdict ${created} : ${entries} entrées, ${words} mots en kanji, ${Math.round(bytes / 1e6)} Mo en ${SHARDS} morceaux`)
+  console.log(`JMdict ${created}: ${entries} entries, ${words} kanji words, ${Math.round(bytes / 1e6)} MB in ${SHARDS} shards`)
   return true
 }

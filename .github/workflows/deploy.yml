@@ -1,15 +1,15 @@
-name: Déployer sur GitHub Pages
+name: Deploy to GitHub Pages
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
-# Droits minimaux : seul le job de déploiement peut publier sur Pages.
+# Minimal permissions: only the deploy job can publish to Pages.
 permissions:
   contents: read
 
-# Un déploiement en cours n'est jamais coupé par le suivant.
+# A running deployment is never cancelled by the next one.
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -24,15 +24,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # Modèles gardés d'un build à l'autre : Hugging Face limite les
-      # téléchargements (erreur 429) et ils ne changent pas.
+      # Models kept from one build to the next: Hugging Face rate-limits
+      # downloads (error 429) and they do not change.
       - uses: actions/cache@v4
         with:
           path: public/models
           key: models-${{ hashFiles('scripts/copy-assets.mjs') }}
           restore-keys: models-
-      # Dictionnaire JMdict (EDRDG) : renouvelé chaque mois, comme le demande
-      # sa licence (données à jour).
+      # JMdict dictionary (EDRDG): renewed monthly, as its licence asks
+      # (up-to-date data).
       - id: month
         run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4

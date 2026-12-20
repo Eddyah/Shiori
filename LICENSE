@@ -1,0 +1,24 @@
+Copyright (c) 2026 Eddyah. All rights reserved.
+
+The source code, design and other original material in this repository are
+the property of the copyright holder. No licence is granted to use, copy,
+modify, distribute or sublicense them, in whole or in part, without the
+prior written permission of the copyright holder. The repository being
+public on GitHub only allows viewing it and forking it on GitHub, as set out
+in GitHub's Terms of Service.
+
+Third-party data, models and libraries used by this project are not covered
+by this notice and remain under their own licences, in particular:
+
+- JMdict and KANJIDIC2: Electronic Dictionary Research and Development Group
+  (EDRDG), Creative Commons Attribution-ShareAlike 4.0. Data derived from
+  them (for example public/jmdict/) stays under that licence.
+- KanjiVG: Ulrich Apel, Creative Commons Attribution-ShareAlike 3.0.
+- JLPT kanji lists: Jonathan Waller, Creative Commons Attribution.
+- PaddleOCR and its models: Apache License 2.0.
+- ppu-paddle-ocr: MIT. ONNX Runtime: MIT.
+- kuromoji.js: Apache License 2.0, with the IPADIC dictionary under its own
+  licence.
+
+The full list of third-party components shipped with the app, with their
+licence texts, is in THIRD_PARTY_NOTICES.txt.
