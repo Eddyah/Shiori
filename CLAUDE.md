@@ -20,6 +20,42 @@ This file guides Claude when working in this repo.
   that are already merged into `main` (asked by the user on 2026-12-20).
   **Never delete `main`** (a GitHub ruleset also protects it).
 
+### Version 1 (started 2026-12-20)
+
+- v1 is built on branch `v1`. The Pages workflow builds `main` at the root
+  (https://eddyah.github.io/Shiori/, the prototype until v1 is validated) and
+  `v1` at https://eddyah.github.io/Shiori/v1/, for tests on the iPhone. A
+  push to either branch rebuilds both. The `github-pages` environment allows
+  deployments from `main` and `v1` (rule added by the user on 2026-12-20).
+- Work for v1 goes to `v1` (or a `claude/…` branch merged into it), after
+  the regression tests when it touches reading. The user tests on /v1/.
+- When the user validates v1: copy the prototype to a branch `prototype`
+  (built at /Shiori/prototype/: add it to the workflow), merge `v1` into
+  `main`, suggest she protects `prototype` in her ruleset. The cloud proxy
+  refuses tag pushes and branch deletions: she does those on GitHub (the last prototype is
+  commit e641edd; she may tag it `prototype`).
+- The prototype and v1 share the site's origin: v1 keeps its own storage
+  keys (`shiori1.…`, settings in `shiori1.settings`, read once from the
+  prototype's `toumei-proto`) and its own offline cache (`shiori-app`); the
+  prototype's service worker leaves /v1/ and /prototype/ alone.
+- Plan validated on 2026-12-20 (doc https://claude.ai/artifact/JJGbno7qEHGm34hxErLn6y):
+  1 shell (Svelte, theme, tabs, settings, logo, scanner moved in),
+  2 word and kanji sheets (KANJIDIC2, KanjiVG, JLPT, related words), 3 Mes
+  mots and SRS review (IndexedDB, ts-fsrs), 4 history with export and
+  import, 5 onboarding, haptics, licences screen, security points, release.
+- Code layout: `src/App.svelte` (tabs, theme, settings screen), `src/screens/`,
+  `src/lib/` (settings store, icons, tab bar), `src/scan/Scanner.svelte`
+  (scan screen markup) and `src/scan/scanner.ts` (the prototype's engine:
+  camera, auto freeze, reading, bubbles, text mode, furigana, bottom panel;
+  plain TypeScript, imported once its markup is in the page; it talks to the
+  rest through `src/scan/bridge.ts`). Leaving the Scanner tab stops the
+  camera; a frozen image or a photo is full screen without the tab bar.
+- Defaults stated in the plan: Japanese text in the iPhone's Hiragino fonts
+  (only the Latin letters of Shippori Mincho and Zen Kaku Gothic New are
+  served, OFL-1.1); history keeps a reduced image (about 200 KB) and the
+  reading, 200 scans at most; tapping a kanji with furigana on the page
+  opens the word sheet.
+
 ## The project
 
 The app is called **Shiori** (栞, "bookmark"), and so is the repo
@@ -337,6 +373,23 @@ home screen again. The `toumei-proto` localStorage key keeps its old name
   does not allow custom HTTP headers (COOP/COEP).
 - **Test phone**: iPhone 16 Pro Max, iOS 27.3 (WebGPU available).
 - **Push**: Claude may push directly to `main` in this repo.
+- **UI framework** (2026-12-20): Svelte 5 + TypeScript, still a PWA. The
+  camera and the furigana drawing stay in plain TypeScript.
+- **Visual design** (2026-12-20): direction "Washi × Sumi", dark by default
+  (sumi #1C1C1C, cards #2A2927, kinari text #EDE6D6, seal #B83A2A, light
+  vermilion #E5715F for readings and links), light theme = original Washi
+  colours (cream #F4EEE1, ink #1E1B18), setting « Suivre l'iPhone / Clair /
+  Sombre ». The scanned page and the bubbles are never darkened. Screens:
+  mobile mockup https://claude.ai/artifact/NM6Q41deH5QkuZwkZAjpg2 (tab
+  « Écrans de l'app », validated). Logo: asanoha shiori in a book, plain
+  pages (`public/logo.svg`, 栞 drawn as a path from Shippori Mincho).
+- **Adding words** (2026-12-20): no long press and no « + » button. Bottom
+  panel (bubble or sentence with furigana, then « mot (lecture) : sens »
+  lines, a small vermilion bookmark when the word is saved) → tap a line:
+  word sheet over the page (reading, meaning, JLPT, Écouter, « Ajouter à mes
+  mots », its kanji as tiles with « Ajouter ») → tap a kanji: full kanji
+  sheet (stroke order, related words). Mes mots has two tabs, Mots and
+  Kanji, both reviewed. A photo opens exactly like a frozen image.
 
 ### Recommendations, to validate before coding
 
@@ -357,12 +410,7 @@ https://claude.ai/artifact/Jmm863hcitvJDkAHX8nrVM
 
 Do not invent or assume it: ask before deciding.
 
-- UI framework (Svelte, Preact or none). The language will be TypeScript in
-  any case.
-- Visual design. Mockups: https://claude.ai/artifact/TtuFhTEYnVHQsEDDqkYdVR
-  Candidates: Washi, Aizome, Ruban, and the "Washi × Ruban" mix asked by the
-  user. Rejected: "Surligneur" and "Verre", do not propose them again. The
-  design must handle vertical manga text.
+- Nothing pending at the moment.
 
 Update this section when a decision is made.
 
