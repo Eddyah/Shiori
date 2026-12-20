@@ -5,3 +5,24 @@ public/ort/
 public/models/
 *.log
 .DS_Store
+
+# Photos et captures de test : jamais dans le repo (repo public, droits d'auteur).
+# Seules les icônes de l'app (public/icon-*.png) sont suivies.
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.heic
+*.heif
+*.gif
+*.bmp
+*.tif
+*.tiff
+*.mjpeg
+*.y4m
+*.mp4
+*.mov
+!public/icon-*.png
+captures/
+test-images/
+fixtures/

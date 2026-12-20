@@ -208,6 +208,16 @@ Ne l'invente pas et ne le suppose pas : demande avant de trancher.
 
 Mets à jour cette section quand une décision est prise.
 
+### Photos et captures : jamais dans le repo
+
+Le repo est public. Les photos, captures d'écran et scans de manga, de
+livres ou de tout autre texte, envoyés par l'utilisatrice ou utilisés pour
+tester, ne doivent **jamais** être commités, même comme images de test ou
+fixtures. Les garder hors du repo (`/tmp`, dossier du projet). Le
+`.gitignore` exclut les images hors de `public/` et les dossiers de test ;
+avant chaque commit, vérifier `git status` pour qu'aucune image n'entre.
+Seules les icônes de l'app (`public/icon-*.png`) sont dans le repo.
+
 ### Cadre juridique
 
 Rapport (pas un avis d'avocat) : https://claude.ai/artifact/9afvQ6yEbvYuwtCM3jMify
