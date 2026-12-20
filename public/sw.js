@@ -44,7 +44,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(networkFirst(request, scope.href))
     return
   }
-  if (url.pathname.endsWith('/version.json') || url.pathname.endsWith('/models/manifest.json')) {
+  if (url.pathname.endsWith('/version.json') || url.pathname.endsWith('/models/manifest.json') || url.pathname.endsWith('/jmdict/meta.json')) {
     event.respondWith(networkFirst(request, url.origin + url.pathname))
     return
   }

@@ -1,13 +1,15 @@
 // Copie dans public/ les fichiers que l'app sert elle-même :
 // - le dictionnaire de kuromoji (découpage en mots),
 // - les fichiers WebAssembly d'ONNX Runtime,
-// - les modèles PaddleOCR, téléchargés depuis Hugging Face si le réseau le permet.
+// - les modèles PaddleOCR, téléchargés depuis Hugging Face si le réseau le permet,
+// - le dictionnaire des mots (JMdict anglais, voir build-jmdict.mjs).
 // Si un modèle ne peut pas être téléchargé, l'app le chargera depuis Hugging Face.
 import { cp, mkdir, writeFile, readFile, access, rename, rm, stat } from 'node:fs/promises'
 import { createWriteStream } from 'node:fs'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import path from 'node:path'
+import { buildJmdict } from './build-jmdict.mjs'
 
 // Hugging Face répond 429 quand on télécharge trop vite : on réessaie en
 // attendant de plus en plus (10 s, 20 s, 40 s, 80 s).
@@ -105,43 +107,16 @@ for (const f of files) {
     console.warn(`Modèle non téléchargé (${f}) : ${e.message}. L'app le chargera depuis Hugging Face.`)
   }
 }
-// Modèle de traduction japonais → anglais (opus-mt-ja-en, Apache 2.0, version
-// ONNX de Xenova), chargé par l'app seulement quand on demande une traduction.
-// S'il manque, l'app le prend directement sur Hugging Face.
-const TR = 'Xenova/opus-mt-ja-en'
-const trFiles = [
-  'config.json',
-  'generation_config.json',
-  'tokenizer.json',
-  'tokenizer_config.json',
-  'onnx/encoder_model_quantized.onnx',
-  'onnx/decoder_model_merged_quantized.onnx',
-]
-let translate = true
-for (const f of trFiles) {
-  const dest = path.join(pub, 'models', TR, f)
-  if (await exists(dest) && (await stat(dest)).size > 0) continue
-  const tmp = dest + '.part'
-  try {
-    const res = await fetchRetry(`https://huggingface.co/${TR}/resolve/main/${f}`, 300000)
-    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
-    await mkdir(path.dirname(dest), { recursive: true })
-    await pipeline(Readable.fromWeb(res.body), createWriteStream(tmp))
-    const expected = res.headers.get('content-encoding') ? 0 : Number(res.headers.get('content-length'))
-    if (expected && (await stat(tmp)).size !== expected) throw new Error('fichier incomplet')
-    await rename(tmp, dest)
-  } catch (e) {
-    await rm(tmp, { force: true })
-    translate = false
-    console.warn(`Traduction : ${f} non téléchargé (${e.message}). L'app le chargera depuis Hugging Face.`)
-  }
-}
-
 await mkdir(path.join(pub, 'models'), { recursive: true })
-await writeFile(path.join(pub, 'models', 'manifest.json'), JSON.stringify({ files: ok, onnx, translate }, null, 2))
+await writeFile(path.join(pub, 'models', 'manifest.json'), JSON.stringify({ files: ok, onnx }, null, 2))
 console.log(`Fichiers copiés. Modèles servis localement : ${ok.length}/${files.length}`)
 // Dans la CI, une version sans tous ses modèles (ou sans les .onnx pour WebGPU)
 // serait plus lente sans le dire : on arrête le build.
+const jmdict = await buildJmdict(root)
+if (process.env.CI && !jmdict) {
+  console.error('Build arrêté : dictionnaire JMdict manquant.')
+  process.exit(1)
+}
 if (process.env.CI && (missing.length || Object.keys(onnx).length === 0)) {
   console.error(`Build arrêté : modèles manquants (${missing.join(', ') || 'versions .onnx introuvables'}).`)
   process.exit(1)

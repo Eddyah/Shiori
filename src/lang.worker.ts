@@ -38,7 +38,8 @@ self.onmessage = async (event: MessageEvent<LangRequest>) => {
         // En caractères (points de code) : un kanji comme 𠮟 compte pour un.
         pos += [...tk.surface_form].length
         const reading = tk.reading && tk.reading !== '*' ? kataToHira(tk.reading) : ''
-        return { surface: tk.surface_form, reading, start }
+        const base = tk.basic_form && tk.basic_form !== '*' ? tk.basic_form : tk.surface_form
+        return { surface: tk.surface_form, reading, base, start }
       })
     })
     post({ type: 'result', id: msg.id, ms: Math.round(performance.now() - t), tokens })

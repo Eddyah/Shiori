@@ -3,6 +3,8 @@ dist/
 public/dict/
 public/ort/
 public/models/
+public/jmdict/
+.cache/
 *.log
 .DS_Store
 

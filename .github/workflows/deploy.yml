@@ -31,6 +31,14 @@ jobs:
           path: public/models
           key: models-${{ hashFiles('scripts/copy-assets.mjs') }}
           restore-keys: models-
+      # Dictionnaire JMdict (EDRDG) : renouvelé chaque mois, comme le demande
+      # sa licence (données à jour).
+      - id: month
+        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: .cache
+          key: jmdict-${{ steps.month.outputs.month }}
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

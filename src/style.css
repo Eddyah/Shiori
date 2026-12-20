@@ -80,7 +80,7 @@ button, select, input { font: inherit; color: inherit; }
 #sheet h2 { font-size: 15px; margin: 0; color: var(--mute); }
 #sheet-close { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.3); background: transparent; }
 #sheet-text { overflow: auto; overscroll-behavior: contain; flex: 1 1 auto; }
-#sheet-text .entry { white-space: pre-line; font-size: 21px; line-height: 2.1; margin: 4px 0 0; word-break: break-all; padding: 0 6px; border-radius: 10px; border-left: 3px solid transparent; }
+#sheet-text .entry { margin: 4px 0 0; word-break: break-all; padding: 0 6px; border-radius: 10px; border-left: 3px solid transparent; }
 #sheet-text .entry.focus { border-left-color: var(--accent); background: rgba(232, 84, 58, 0.12); }
 #sheet-text .num {
   display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-right: 10px;
@@ -90,10 +90,21 @@ button, select, input { font: inherit; color: inherit; }
 #sheet.peek #sheet-text { display: none; }
 #sheet.peek { cursor: pointer; }
 #sheet.peek h2 { color: var(--ink); }
-#sheet-translate { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.3); background: transparent; margin-left: auto; }
-#sheet-translate[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); }
 #sheet-note { margin: 4px 0 0; }
-#sheet-text .tr { display: block; font: 16px/1.4 -apple-system, system-ui, sans-serif; color: #d9d3c7; margin: 0 0 6px; white-space: normal; }
-#sheet-text .tr.wait { color: var(--mute); font-style: italic; }
-#sheet-text .all-title { display: block; font: 600 13px/1.4 -apple-system, system-ui, sans-serif; color: var(--mute); margin-top: 4px; }
 .plain { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.3); background: transparent; justify-self: start; }
+#sheet-text .line { white-space: pre-line; font-size: 21px; line-height: 2.1; margin: 0; }
+#sheet-text .words { list-style: none; margin: 0 0 8px; padding: 0; font: 15px/1.45 -apple-system, system-ui, sans-serif; word-break: normal; }
+#sheet-text .words li { padding: 2px 0; color: #d9d3c7; }
+#sheet-text .words .w { font-size: 16px; color: var(--ink); margin-right: 6px; }
+#sheet-text .words .rd { color: #fff6c8; margin-right: 8px; }
+#word-card {
+  position: fixed; z-index: 30; width: min(300px, calc(100vw - 24px)); padding: 12px 14px; border-radius: 14px;
+  background: var(--panel); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); border: 1px solid rgba(255, 255, 255, 0.15);
+}
+#word-card .wc-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+#word-card .w { font-size: 26px; }
+#word-card .rd { font-size: 17px; color: #fff6c8; }
+#word-card .wc-senses { margin: 6px 0 8px; padding-left: 20px; font-size: 15px; line-height: 1.4; }
+#word-card .wc-senses:empty { display: none; }
+#word-card .wc-bubble { min-height: 36px; }
+#jmdict-credit a { color: inherit; }

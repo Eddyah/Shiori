@@ -23,7 +23,8 @@ Google Lens. Construite à partir de zéro.
 - Fiche de chaque kanji du mot : sens, on'yomi, kun'yomi, ordre des traits.
   Base : la page existante « Kanji du JLPT, N5 à N1 »
   (KANJIDIC2, KanjiVG, listes JLPT de Jonathan Waller).
-- Traduction du texte entier, en contexte (pas mot à mot).
+- Sens des mots à furigana (JMdict, anglais). La traduction du texte
+  entier, en contexte, est repoussée après la première version.
 - Dictionnaire perso, révisions en répétition espacée façon Anki.
 - Historique des scans sur le téléphone, avec export et import.
 
@@ -150,35 +151,33 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   (`touch-action: none` sur l'image) et le zoom de la caméra en direct ne
   change pas. En direct, le
   panneau des bulles serrées reste replié (une ligne) ; le toucher l'ouvre.
-- Traduction (prototype, 2026-12-19) : bouton « Traduire » du panneau, la
-  traduction anglaise s'affiche sous le texte de chaque bulle. Manga :
-  chaque bulle est traduite seule. Texte horizontal : traduit d'un bloc
-  (lignes pleines recollées, découpé aux 。！？), affiché à la fin
-  (« Traduction du texte horizontal »). Pas de bouton par bulle. Boucles
-  bornées (2026-12-20) : au plus 12 + 4 jetons par signe, pas de
-  répétition de 3 mots, et une sortie qui répète un mot 4 fois devient
-  « (traduction incertaine) ». opus-mt-ja-en
-  quantifié (q8, environ 93 Mo) avec transformers.js dans un worker en
-  WebAssembly, même onnxruntime-web que l'OCR (`overrides` dans
-  package.json). Le build copie le modèle depuis Hugging Face (sans faire
-  échouer le build) et le sert depuis le site ; le service worker le garde
-  hors ligne. Bouton « Supprimer le modèle de traduction » dans Mesures.
-  Mémoire (plantage sur iPhone au chargement, 2026-12-20) : le worker de
-  traduction prend la version WebAssembly simple d'ONNX Runtime (plugin
-  `plainOrtForTransformers` dans `vite.config.ts`, 15 Mo au lieu de 29),
-  sans optimisation du graphe ni arène mémoire. Mesuré sous Chromium :
-  environ +500 Mo, contre +700. Ça plantait encore parfois : la lecture
-  (worker OCR) et la traduction ne sont plus jamais en mémoire ensemble. Le
-  worker OCR est arrêté avant de charger la traduction, la traduction est
-  arrêtée dès qu'elle a fini, et l'OCR repart à la lecture suivante (en
-  direct, il attend la fin de la traduction ; une nouvelle photo l'arrête).
+- Sens des mots (2026-12-20, à la place de la traduction) : pour chaque mot
+  qui a des furigana, sa forme du dictionnaire (kuromoji `basic_form`) est
+  cherchée dans JMdict (anglais seulement, `src/dict.ts`). On essaie d'abord
+  les mots composés de 2 ou 3 morceaux (同い + 年, 仲 + 良く → 仲良い), et
+  la lecture du texte départage les homographes (今日 : きょう). Panneau du
+  bas : sous chaque bulle, « mot · lecture · premier sens ». Toucher un
+  kanji à furigana (ou ses furigana) sur la page ouvre une petite fiche
+  (lecture, jusqu'à 3 sens, bouton « Texte de la bulle ») ; ailleurs dans
+  une bulle, le toucher ouvre le panneau comme avant.
+  Données : `scripts/build-jmdict.mjs` télécharge `JMdict_e.gz` de l'EDRDG
+  (ftp.edrdg.org, gardé dans `.cache/`, renouvelé chaque mois par la CI) et
+  écrit `public/jmdict/NN.json` (128 morceaux selon le premier caractère du
+  mot) et `meta.json` (date). L'app ne charge que les morceaux utiles,
+  adresse `?v=<date>` pour que le service worker reprenne les nouveaux.
+  Le build CI échoue si JMdict manque. Crédit EDRDG dans « Mesures ».
+- Traduction de tout le texte : retirée le 2026-12-20 (décision de
+  l'utilisatrice). opus-mt-ja-en traduisait mal, et son chargement (environ
+  +700 Mo au pic, mesuré sous Chromium, pour un modèle de 108 Mo) faisait
+  fermer la page sur l'iPhone dès la deuxième traduction, même avec la
+  lecture et la traduction jamais en mémoire ensemble. Le modèle déjà gardé
+  sur le téléphone est effacé au lancement.
 - Rapport de plantage (`src/journal.ts`) : chaque étape est notée dans le
   stockage local, avec une marque « en cours » retirée quand la page passe
   en arrière-plan. Si la marque est restée, la page a été fermée d'un coup :
   l'écran d'accueil le dit, avec la dernière étape et un bouton « Copier le
   rapport » (le rapport complet est aussi dans « Copier les mesures »).
-  Plantage pendant la traduction : elle est coupée (sinon elle
-  se relancerait toute seule). Rien n'est envoyé.
+  Rien n'est envoyé.
 - Zoom : ×1,5 par défaut (Safari compte le zoom depuis l'objectif principal :
   ×2 trop serré, ×1 caractères trop petits, des bulles n'étaient plus
   lues) ; pincer l'image en direct change le
@@ -209,8 +208,9 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   CC BY-SA 4.0). Les gloses françaises de JMdict ne sont pas sous licence
   libre : ne pas les embarquer sans l'accord de leurs auteurs.
 - **Entrée** : caméra en direct, plus un mode photo.
-- **Traduction** : vers l'anglais, modèle opus-mt-ja-en (Apache 2.0) avec
-  transformers.js, téléchargé à la demande.
+- **Traduction** : pas de traduction du texte entier dans la première
+  version (2026-12-20) ; à la place, le sens anglais (JMdict) des mots à
+  furigana. opus-mt-ja-en a été essayé et retiré (qualité, mémoire).
 - **Kanji couverts** : tous ceux de KANJIDIC2, pas seulement ceux du JLPT.
 - **Premier jalon** : un prototype de mesure (caméra, OCR, furigana) pour
   mesurer la vitesse sur l'iPhone de test, avant de construire le reste.

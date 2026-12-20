@@ -4,7 +4,8 @@ import { knownKanji } from './jlpt'
 import { journalText, lastCrash, log, startJournal } from './journal'
 import { MIN_RUBY, fitRuby, layoutRuby, maxRubySize, type Glyph, type Seg } from './ruby'
 import { grabThumb, estimateMotion, pyramid, THUMB_W, type Pyramid } from './track'
-import type { Backend, LangResponse, ModelId, OcrItem, OcrResponse, Token, TranslateResponse } from './protocol'
+import type { Backend, LangResponse, ModelId, OcrItem, OcrResponse, Token } from './protocol'
+import { dictDate, lookupWords, type Word } from './dict'
 
 // Avant tout : rapport du plantage précédent, s'il y en a eu un.
 const crash = startJournal()
@@ -35,9 +36,8 @@ const sel = {
 
 // ---------- Réglages, gardés sur le téléphone ----------
 // known : kanji connus, dont on masque les furigana (5 = N5, 4 = N5 et N4… ; 0 = aucun).
-// translate : traduction affichée dans le panneau du bas.
-type Settings = { model: ModelId; res: number; interval: number; backend: Backend; boxes: boolean; known: number; translate: boolean }
-const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false, known: 0, translate: false }
+type Settings = { model: ModelId; res: number; interval: number; backend: Backend; boxes: boolean; known: number }
+const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false, known: 0 }
 let settings: Settings = { ...DEFAULTS }
 try {
   settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('toumei-proto') ?? '{}') }
@@ -934,170 +934,25 @@ function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean) {
   ctx.restore()
 }
 
-// ---------- Traduction (anglais, sur le téléphone) ----------
-// Worker lancé seulement pour traduire, arrêté dès que c'est fini pour rendre
-// sa mémoire (le modèle pèse environ 100 Mo, plusieurs centaines une fois chargé).
-let translateOn = settings.translate
-let trWorker: Worker | null = null
-let trReady: Promise<void> | null = null
-let trIdle = 0
-let trSeq = 0
-const trCache = new Map<string, string>()
-const trPending = new Map<number, { onPart: (i: number, t: string) => void; done: (ok: boolean) => void }>()
 const sheetNote = $('sheet-note')
-const trButton = $<HTMLButtonElement>('sheet-translate')
-
 function note2(text: string) {
   sheetNote.hidden = !text
   sheetNote.textContent = text
 }
 
-// La lecture du texte (OCR, avec le GPU) et la traduction ne sont jamais en
-// mémoire en même temps : sur l'iPhone, les deux ensemble font fermer la page
-// (2026-12-20). On arrête le worker OCR avant de charger la traduction, et on
-// le relance à la lecture suivante.
-let ocrParked = false
-const translating = () => trWorker !== null
-async function parkOcr() {
-  if (ocrParked) return
-  while (busy) await new Promise((r) => setTimeout(r, 50))
-  ocrWorker.terminate()
-  abortPendingOcr()
-  ocrParked = true
-  log('OCR arrêté pendant la traduction')
-}
-function resumeOcr() {
-  if (!ocrParked) return
-  ocrParked = false
-  log('OCR relancé')
-  startOcrWorker()
-}
+void dictDate().then((d) => {
+  if (d) $('jmdict-date').textContent = `Version du ${d}.`
+})
 
-function stopTranslator() {
-  trWorker?.terminate()
-  trWorker = null
-  trReady = null
-  trPending.forEach((p) => p.done(false))
-  trPending.clear()
-}
-
-function startTranslator(): Promise<void> {
-  if (trReady) return trReady
-  const worker = new Worker(new URL('./translate.worker.ts', import.meta.url), { type: 'module' })
-  trWorker = worker
-  const files = new Map<string, { loaded: number; total: number }>()
-  trReady = new Promise<void>((resolve, reject) => {
-    worker.onmessage = (e: MessageEvent<TranslateResponse>) => {
-      const m = e.data
-      if (m.type === 'progress') {
-        files.set(m.file, { loaded: m.loaded, total: m.total })
-        let loaded = 0
-        let total = 0
-        files.forEach((f) => ((loaded += f.loaded), (total += f.total)))
-        if (m.loaded === m.total && !files.get(m.file + '#done')) {
-          files.set(m.file + '#done', { loaded: 0, total: 0 })
-          log(`traduction : ${m.file.split('/').pop()} téléchargé`)
-        }
-        if (total > 5e6) note2(`Téléchargement du modèle de traduction : ${Math.round((loaded / total) * 100)} % (${Math.round(total / 1e6)} Mo, une seule fois)`)
-      } else if (m.type === 'ready') {
-        log(`traduction : modèle prêt (${m.ms} ms)`)
-        note2('')
-        resolve()
-      } else if (m.type === 'partial') {
-        log(`traduction : bulle ${m.index + 1} traduite`)
-        trPending.get(m.id)?.onPart(m.index, m.text)
-      }
-      else if (m.type === 'result') {
-        trPending.get(m.id)?.done(true)
-        trPending.delete(m.id)
-      } else if (m.type === 'error') {
-        if (m.id !== undefined) {
-          trPending.get(m.id)?.done(false)
-          trPending.delete(m.id)
-        } else reject(new Error(m.message))
-        lastError = `Traduction : ${m.message}`
-        log(lastError)
-        note2(`Traduction impossible : ${m.message}`)
-      }
-    }
-    worker.onerror = (e) => {
-      lastError = `Traduction : ${e.message || 'le worker a planté'}`
-      note2('Traduction impossible (mémoire ou connexion). Réessaie plus tard.')
-      stopTranslator()
-      reject(new Error(e.message))
-    }
-  })
-  note2('Chargement du modèle de traduction…')
-  log('traduction : chargement du modèle')
-  worker.postMessage({ type: 'load' })
-  trReady.catch(() => stopTranslator())
-  return trReady
-}
-
-// Traduit les textes qui ne le sont pas encore ; onPart est appelé à chaque texte prêt.
-async function translate(texts: string[], onPart: (text: string, tr: string) => void) {
-  clearTimeout(trIdle)
-  const todo = [...new Set(texts.filter((t) => !trCache.has(t)))]
-  for (const t of texts) if (trCache.has(t)) onPart(t, trCache.get(t)!)
-  if (todo.length) {
-    await parkOcr()
-    await startTranslator()
-    const id = ++trSeq
-    await new Promise<void>((resolve) => {
-      trPending.set(id, {
-        onPart: (i, tr) => {
-          trCache.set(todo[i], tr)
-          onPart(todo[i], tr)
-        },
-        done: () => resolve(),
-      })
-      log(`traduction : ${todo.length} bulle(s) à traduire`)
-      trWorker?.postMessage({ type: 'translate', id, texts: todo })
+// Ancien modèle de traduction (retiré le 2026-12-20) : on rend sa place sur le téléphone.
+if ('caches' in window) {
+  void caches
+    .open('shiori-v1')
+    .then(async (cache) => {
+      for (const req of await cache.keys()) if (req.url.includes('/models/Xenova/')) await cache.delete(req)
     })
-  }
-  // Arrêtée tout de suite : sa mémoire revient à la lecture du texte.
-  if (todo.length && trPending.size === 0) stopTranslator()
+    .catch(() => {})
 }
-
-trButton.addEventListener('click', (e) => {
-  e.stopPropagation()
-  translateOn = !translateOn
-  settings.translate = translateOn
-  saveSettings()
-  if (!translateOn) note2('')
-  sheetExpanded = true
-  sheetKey = ''
-  refreshSheet()
-  draw()
-})
-
-// Place prise par le modèle de traduction dans le cache de l'app (service worker).
-const TR_PATH = '/models/Xenova/opus-mt-ja-en/'
-async function translationCacheSize(): Promise<number> {
-  if (!('caches' in window)) return 0
-  const cache = await caches.open('shiori-v1')
-  let size = 0
-  for (const req of await cache.keys()) {
-    if (!req.url.includes(TR_PATH)) continue
-    const res = await cache.match(req)
-    size += Number(res?.headers.get('content-length')) || (await res?.clone().blob())?.size || 0
-  }
-  return size
-}
-async function renderTranslationInfo() {
-  const el = $('tr-size')
-  const size = await translationCacheSize().catch(() => 0)
-  el.textContent = size > 0 ? `Modèle gardé sur le téléphone : ${Math.round(size / 1e6)} Mo.` : 'Modèle pas encore téléchargé.'
-  $<HTMLButtonElement>('tr-delete').disabled = size === 0
-}
-$('tr-delete').addEventListener('click', async () => {
-  stopTranslator()
-  if ('caches' in window) {
-    const cache = await caches.open('shiori-v1')
-    for (const req of await cache.keys()) if (req.url.includes(TR_PATH)) await cache.delete(req)
-  }
-  await renderTranslationInfo()
-})
 
 // ---------- Panneau du bas : texte des bulles, à l'horizontale ----------
 // Deux façons de l'ouvrir :
@@ -1147,11 +1002,9 @@ function refreshSheet() {
   if (!sheetMode) return
   const list = sheetMode === 'auto' ? tightBubbles : [focusedBubble()].filter((b): b is Bubble => !!b)
   if (!list.length) return closeSheet(false)
-  const key = list.map((b) => `${b.num}:${b.text}`).join('|') + `#${settings.known}#${translateOn}`
+  const key = list.map((b) => `${b.num}:${b.text}`).join('|') + `#${settings.known}`
   sheet.hidden = false
   sheet.classList.toggle('peek', peeking())
-  trButton.setAttribute('aria-pressed', String(translateOn))
-  trButton.hidden = peeking()
   sheetTitle.textContent =
     sheetMode !== 'auto'
       ? 'Texte de la bulle'
@@ -1168,110 +1021,86 @@ function refreshSheet() {
 async function fillSheet(list: Bubble[]) {
   const mine = ++sheetSeq
   const texts = list.map((b) => b.text)
-  // Texte brut tout de suite, furigana dès que le découpage est prêt.
-  const render = (tokens?: Token[][]) => {
+  // Texte brut tout de suite, furigana dès que le découpage est prêt, puis les
+  // mots en kanji de chaque bulle avec leur sens (JMdict, en anglais).
+  const render = (tokens?: Token[][], words?: Word[][]) => {
     sheetText.textContent = ''
     list.forEach((b, i) => {
-      const entry = document.createElement('p')
+      const entry = document.createElement('div')
       entry.className = 'entry'
+      const line = document.createElement('p')
+      line.className = 'line'
       if (b.num && sheetMode === 'auto') {
         const badge = document.createElement('span')
         badge.className = 'num'
         badge.textContent = String(b.num)
-        entry.append(badge)
+        line.append(badge)
         entry.addEventListener('click', () => {
           focusText = b.text
           draw()
           markFocus()
         })
       }
-      if (!tokens) entry.append(texts[i])
-      else appendRuby(entry, tokens[i] ?? [])
-      // Manga : traduction sous chaque bulle. Texte horizontal : une seule
-      // traduction de l'ensemble, en bas (contexte gardé), choix du 2026-12-20.
-      if (translateOn && b.vertical) {
-        const tr = document.createElement('span')
-        tr.className = 'tr' + (trCache.has(texts[i]) ? '' : ' wait')
-        tr.lang = 'en'
-        tr.textContent = trCache.get(texts[i]) ?? 'traduction…'
-        trSpans.set(texts[i], tr)
-        entry.append(tr)
-      }
+      if (!tokens) line.append(texts[i])
+      else appendRuby(line, tokens[i] ?? [])
+      entry.append(line)
+      const ws = words?.[i] ?? []
+      if (ws.length) entry.append(wordList(ws))
       sheetText.append(entry)
     })
-    if (translateOn && pieces.length) {
-      const entry = document.createElement('p')
-      entry.className = 'entry all'
-      const title = document.createElement('span')
-      title.className = 'all-title'
-      title.textContent = 'Traduction du texte horizontal'
-      allSpan = document.createElement('span')
-      allSpan.className = 'tr'
-      allSpan.lang = 'en'
-      fillAll()
-      entry.append(title, allSpan)
-      sheetText.append(entry)
-    }
     markFocus()
   }
-  const trSpans = new Map<string, HTMLElement>()
-  // Texte horizontal : une ligne pleine qui ne finit pas par une ponctuation
-  // continue sur la suivante (paragraphe) ; une ligne courte reste seule
-  // (adresse, horaires, liste). Puis découpé en phrases pour le modèle.
-  const pieces = list
-    .filter((b) => !b.vertical)
-    .flatMap((b) => {
-      const lines = b.text.split('\n')
-      const longest = Math.max(...lines.map((l) => [...l].length))
-      const out: string[] = []
-      let cur = ''
-      for (const line of lines) {
-        cur += line
-        const full = [...line].length >= longest * 0.85 && !/[。！？!?」』）)]$/.test(line)
-        if (!full) {
-          out.push(cur)
-          cur = ''
-        }
-      }
-      if (cur) out.push(cur)
-      return out.flatMap((t) => t.split(/(?<=[。！？!?])/))
-    })
-    .map((x) => x.trim())
-    .filter(Boolean)
-  let allSpan: HTMLElement | null = null
-  const fillAll = () => {
-    if (!allSpan) return
-    const done = pieces.filter((x) => trCache.has(x)).map((x) => trCache.get(x))
-    allSpan.textContent = done.join(' ') + (done.length < pieces.length ? ' …' : '')
-    allSpan.classList.toggle('wait', done.length < pieces.length)
-  }
   render()
-  if (translateOn) {
-    const units = [...list.filter((b) => b.vertical).map((b) => b.text), ...pieces]
-    void translate(units, (text, tr) => {
-      if (mine !== sheetSeq) return
-      const span = trSpans.get(text)
-      if (span) {
-        span.textContent = tr
-        span.classList.remove('wait')
-      }
-      fillAll()
-    })
-      .catch(() => {})
-      .finally(() => {
-        // Échec (message dans la note) : on retire les « traduction… » restés en attente.
-        if (mine !== sheetSeq) return
-        trSpans.forEach((s) => s.classList.contains('wait') && s.remove())
-        if (allSpan?.classList.contains('wait')) allSpan.textContent = allSpan.textContent!.replace(/ …$/, '')
-      })
-  }
   // On redécoupe le texte entier de chaque bulle : un mot peut être coupé entre deux colonnes.
+  let tokens: Token[][]
   try {
-    const { tokens } = await runLang(texts)
-    if (mine === sheetSeq) render(tokens)
+    tokens = (await runLang(texts)).tokens
   } catch {
-    // dictionnaire indisponible : le texte brut reste affiché
+    return // dictionnaire indisponible : le texte brut reste affiché
   }
+  if (mine !== sheetSeq) return
+  render(tokens)
+  try {
+    const words = await Promise.all(tokens.map((t) => wordsWithRuby(t)))
+    if (mine === sheetSeq) render(tokens, words)
+    note2('')
+  } catch (e) {
+    if (mine === sheetSeq) note2(`Sens des mots indisponibles (${e instanceof Error ? e.message : e}).`)
+  }
+}
+
+// Mots qui ont reçu des furigana (au moins un kanji pas encore connu), une fois chacun.
+async function wordsWithRuby(tokens: Token[]): Promise<Word[]> {
+  const seen = new Set<string>()
+  return (await lookupWords(tokens)).filter((w) => {
+    if (isKnown(w.surface) || seen.has(w.lemma)) return false
+    seen.add(w.lemma)
+    return true
+  })
+}
+
+// Liste « mot · lecture · sens court » sous le texte d'une bulle.
+function wordList(ws: Word[]) {
+  const ul = document.createElement('ul')
+  ul.className = 'words'
+  for (const w of ws) {
+    const li = document.createElement('li')
+    const head = document.createElement('span')
+    head.className = 'w'
+    head.lang = 'ja'
+    head.textContent = w.lemma
+    const rd = document.createElement('span')
+    rd.className = 'rd'
+    rd.lang = 'ja'
+    rd.textContent = w.reading
+    const sense = document.createElement('span')
+    sense.className = 'sense'
+    sense.lang = 'en'
+    sense.textContent = w.senses[0] ?? ''
+    li.append(head, rd, sense)
+    ul.append(li)
+  }
+  return ul
 }
 
 function appendRuby(el: HTMLElement, tokens: Token[]) {
@@ -1466,13 +1295,6 @@ class Unavailable extends Error {}
 async function processOnce(maxSide: number) {
   const src = currentSource()
   if (!src || busy) return
-  // Lecture mise en pause pendant une traduction (mémoire) : en direct, on
-  // attend la fin ; pour une photo, on arrête la traduction et on relit.
-  if (ocrParked) {
-    if (translating() && mode === 'live') return
-    stopTranslator()
-    resumeOcr()
-  }
   busy = true
   let bitmap: ImageBitmap | null = null
   try {
@@ -1764,8 +1586,10 @@ let lastTap = 0
 let zoomFrame = 0
 function resetZoom() {
   still_ = { s: 1, x: 0, y: 0 }
+  hideCard()
 }
 function applyZoom(z: typeof still_) {
+  hideCard()
   const src = currentSource()
   if (!src) return
   const dw = overlay.clientWidth
@@ -2241,7 +2065,6 @@ $('toggle-panel').addEventListener('click', () => {
   panel.hidden = !panel.hidden
   if (!panel.hidden && !sheet.hidden) closeSheet()
   renderMetrics()
-  if (!panel.hidden) void renderTranslationInfo()
 })
 
 $('copy').addEventListener('click', async () => {
@@ -2258,19 +2081,11 @@ $('copy').addEventListener('click', async () => {
 // Plantage à la dernière ouverture : on le dit dès l'écran d'accueil, avec un
 // rapport à copier (le journal des dernières étapes, gardé sur le téléphone).
 if (crash) {
-  const duringTranslation = crash.step.startsWith('traduction')
-  if (duringTranslation && settings.translate) {
-    // Sinon la traduction se relancerait toute seule et replanterait.
-    translateOn = false
-    settings.translate = false
-    saveSettings()
-  }
   // Le message de photo plus ancien dirait la même chose, en moins précis.
   $('intro-error').hidden = true
   $('crash').hidden = false
   $('crash-text').textContent =
     `L\u2019app s\u2019est fermée d\u2019un coup la dernière fois, pendant : « ${crash.step} ». ` +
-    (duringTranslation ? 'La traduction est coupée ; touche « Traduire » pour réessayer. ' : '') +
     'Copie le rapport et envoie-le-moi pour que je regarde.'
   const btn = $<HTMLButtonElement>('crash-copy')
   btn.addEventListener('click', async () => {
@@ -2292,7 +2107,6 @@ function onSettingsChange() {
     backend: sel.backend.value as Backend,
     boxes: sel.boxes.checked,
     known: Number(sel.known.value),
-    translate: settings.translate,
   }
   saveSettings()
   if (prev.known !== settings.known) {
@@ -2310,7 +2124,97 @@ function onSettingsChange() {
 }
 Object.values(sel).forEach((el) => el.addEventListener('change', onSettingsChange))
 
-// Toucher une bulle ouvre son texte en bas ; toucher ailleurs le ferme.
+// ---------- Fiche d'un mot touché sur la page ----------
+// Toucher un kanji qui a des furigana (ou ses furigana) : lecture et sens du
+// mot (JMdict, anglais) dans une petite fiche près du doigt.
+const card = $('word-card')
+let cardSeq = 0
+let cardBubble: { b: Bubble; x: number; y: number } | null = null
+function hideCard() {
+  if (card.hidden) return
+  card.hidden = true
+  cardBubble = null
+  cardSeq++
+}
+card.querySelector('.wc-bubble')!.addEventListener('click', (e) => {
+  e.stopPropagation()
+  const cb = cardBubble
+  hideCard()
+  if (cb) openSheet(cb.b, cb.x, cb.y)
+})
+
+// Caractère touché : zone de texte et position du caractère dans sa ligne.
+function charAt(x: number, y: number): { p: Placed; b: Bubble; idx: number } | null {
+  for (const b of bubbles) {
+    for (const p of b.members) {
+      const vertical = b.vertical && p.orient !== 'h'
+      const r = p.r
+      // Les furigana sont à droite d'une colonne, au-dessus d'une ligne : les toucher compte aussi.
+      const x0 = r.x - 4
+      const x1 = r.x + r.w + (vertical ? r.w * 0.8 : 4)
+      const y0 = r.y - (vertical ? 4 : r.h * 0.8)
+      const y1 = r.y + r.h + 4
+      if (x < x0 || x > x1 || y < y0 || y > y1) continue
+      const n = Math.max(1, p.n)
+      const at = vertical ? (y - r.y) / (r.h / n) : (x - r.x) / (r.w / n)
+      return { p, b, idx: Math.min(n - 1, Math.max(0, Math.floor(at))) }
+    }
+  }
+  return null
+}
+
+function fillCard(word: string, reading: string, senses: string[]) {
+  card.querySelector('.w')!.textContent = word
+  card.querySelector('.rd')!.textContent = reading
+  const ol = card.querySelector('.wc-senses')!
+  ol.textContent = ''
+  for (const s of senses) {
+    const li = document.createElement('li')
+    li.textContent = s
+    ol.append(li)
+  }
+}
+
+function placeCard(cx: number, cy: number) {
+  const w = card.offsetWidth
+  const h = card.offsetHeight
+  const left = Math.min(innerWidth - w - 12, Math.max(12, cx - w / 2))
+  const below = cy + 24
+  const top = below + h < innerHeight - 90 ? below : Math.max(12, cy - h - 24)
+  card.style.left = `${left}px`
+  card.style.top = `${top}px`
+}
+
+// Rend true si le toucher tombe sur un mot à furigana (la fiche s'ouvre).
+function showWordAt(x: number, y: number, cx: number, cy: number): boolean {
+  if (!scene) return false
+  const hit = charAt(x, y)
+  if (!hit || hit.b.tight) return false // bulle serrée : ses mots sont dans le panneau
+  const tokens = scene.tokens[hit.p.i] ?? []
+  const tk = tokens.find((t) => hit.idx >= t.start && hit.idx < t.start + [...t.surface].length)
+  if (!tk || !hasKanji(tk.surface) || isKnown(tk.surface)) return false
+  const mine = ++cardSeq
+  cardBubble = { b: hit.b, x, y }
+  fillCard(tk.surface, tk.reading, [])
+  card.hidden = false
+  placeCard(cx, cy)
+  lookupWords(tokens)
+    .then((words) => {
+      if (mine !== cardSeq) return
+      const w = words.find((w) => hit.idx >= w.start && hit.idx < w.start + w.len)
+      if (w) fillCard(w.lemma, w.reading, w.senses)
+      else fillCard(tk.surface, tk.reading, ['(pas dans le dictionnaire)'])
+      placeCard(cx, cy)
+    })
+    .catch(() => {
+      if (mine !== cardSeq) return
+      fillCard(tk.surface, tk.reading, ['(dictionnaire indisponible)'])
+    })
+  return true
+}
+
+// Toucher un mot à furigana ouvre sa fiche ; toucher une bulle ouvre son
+// texte en bas ; toucher ailleurs ferme.
 $('stage').addEventListener('click', (e) => {
   if (suppressClick) return
   const t = e.target as HTMLElement
@@ -2319,10 +2223,15 @@ $('stage').addEventListener('click', (e) => {
     panel.hidden = true
     return
   }
+  if (!card.hidden) {
+    hideCard()
+    return
+  }
   const rect = overlay.getBoundingClientRect()
   const x = e.clientX - rect.left
   const y = e.clientY - rect.top
   const p = fromScreen({ x, y, w: 0, h: 0 })
+  if (!trackingLost && showWordAt(p.x, p.y, e.clientX, e.clientY)) return
   const b = trackingLost ? null : bubbleAt(p.x, p.y)
   if (b) openSheet(b, p.x, p.y)
   else if (!sheet.hidden) closeSheet()
