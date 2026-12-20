@@ -81,7 +81,21 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   (`src/ink.ts`) ; les furigana se calent sur cette boîte, plus juste que
   le cadre de l'OCR (qui déborde, pas toujours également). Un caractère
   isolé lu à moins de 0,7 de confiance est ignoré (motifs pris pour des
-  kanji).
+  kanji). Sont aussi écartés (`keepText`, 2026-12-20) : les lectures sans
+  kana ni kanji, les bouts de 1 ou 2 signes deux fois plus petits que le
+  texte, les furigana imprimés (kana seuls, 2 à 4 signes, plus serrés que
+  le texte), les bouts de 3 signes ou moins peu sûrs (< 0,65) ou collés au
+  bord de l'image. Une bulle n'est « serrée » qu'avec 2 signes japonais
+  au moins (la fausse bulle « あ器 »).
+- Repérage du texte (2026-12-20) : ppu-paddle-ocr garde tout pixel de la
+  carte de probabilité au-dessus de 0, ce qui gonfle les lignes et colle les
+  colonnes voisines. Le worker applique un seuil de 50/255 avant
+  (`patchDetectionThreshold`) : toutes les colonnes de la page de test sont
+  trouvées et les petites bulles se lisent mieux. Essayés et écartés : le
+  repérage sur 2 millions de pixels (colonnes collées sur d'autres images,
+  et mémoire), deux repérages fusionnés, les zones claires de l'image comme
+  intérieur des bulles (fuient dans le fond de la case). En test local,
+  `localStorage` `dev.detThresh` et `dev.detPixels` changent ces réglages.
 - Bulles : le regroupement des colonnes garde les cadres d'avant la mesure
   de l'encre (avec l'encre, des bulles voisines se collaient, 2026-12-19),
   et deux lignes séparées par un trait (bord de bulle, de case, pli de
@@ -89,6 +103,13 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   Deux colonnes ne sont de la même bulle que si elles se recouvrent sur au
   moins la moitié de la plus courte (lignes : 30 % de la plus courte) : deux
   bulles l'une sous l'autre ne se touchent que par un coin (2026-12-20).
+  L'écart entre deux colonnes d'une bulle ne dépasse pas 0,55 largeur de
+  colonne (`VGAP`). Une colonne coupée en deux morceaux l'un sous l'autre
+  reste une colonne (lue de haut en bas, `sortColumns`). Ordre des bulles
+  d'une page manga (`readingOrder`) : bandes séparées par un vide sur toute
+  la largeur, de haut en bas ; sinon une gouttière (partie droite d'abord) ;
+  sinon de droite à gauche. Le numéro d'une bulle reste à l'écran même si
+  la bulle déborde.
 - Les furigana suivent le texte quand la caméra bouge ou s'approche (suivi
   du décalage et du zoom entre deux lectures, `src/track.ts`). Un zoom de
   plus de 12 % relance une lecture une fois la caméra stable.
@@ -123,10 +144,20 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   démarrage (vue plus large qu'après « Reprendre »). L'identifiant de la
   caméra virtuelle est gardé (`shiori.camera`) pour l'ouvrir directement.
 - Écran de scan : `touch-action: manipulation` et `gesturestart` bloqué
-  (pas de zoom de la page au double appui ni au pincement). En direct, le
+  (pas de zoom de la page au double appui ni au pincement). Sur la photo ou
+  l'image figée, pincer zoome (jusqu'à ×6) et un doigt déplace l'image ;
+  double appui pour revenir. La page elle-même ne zoome pas
+  (`touch-action: none` sur l'image) et le zoom de la caméra en direct ne
+  change pas. En direct, le
   panneau des bulles serrées reste replié (une ligne) ; le toucher l'ouvre.
 - Traduction (prototype, 2026-12-19) : bouton « Traduire » du panneau, la
-  traduction anglaise s'affiche sous le texte de chaque bulle. opus-mt-ja-en
+  traduction anglaise s'affiche sous le texte de chaque bulle. Manga :
+  chaque bulle est traduite seule. Texte horizontal : traduit d'un bloc
+  (lignes pleines recollées, découpé aux 。！？), affiché à la fin
+  (« Traduction du texte horizontal »). Pas de bouton par bulle. Boucles
+  bornées (2026-12-20) : au plus 12 + 4 jetons par signe, pas de
+  répétition de 3 mots, et une sortie qui répète un mot 4 fois devient
+  « (traduction incertaine) ». opus-mt-ja-en
   quantifié (q8, environ 93 Mo) avec transformers.js dans un worker en
   WebAssembly, même onnxruntime-web que l'OCR (`overrides` dans
   package.json). Le build copie le modèle depuis Hugging Face (sans faire

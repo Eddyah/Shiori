@@ -82,6 +82,7 @@ async function init(model: ModelId, backend: 'auto' | 'wasm') {
     },
   })
   await service.initialize()
+  patchDetectionThreshold()
   post({
     type: 'ready',
     initMs: Math.round(performance.now() - t0),
@@ -101,8 +102,31 @@ async function init(model: ModelId, backend: 'auto' | 'wasm') {
 // caractères, elle, se fait toujours sur l'image entière : les petits signes
 // restent nets. (Essayé aussi : détecter par morceaux. Moins bon, le modèle
 // voit les lignes plus épaisses et colle les colonnes voisines.)
-const DETECT_MAX_PIXELS = 1_000_000
+let DETECT_MAX_PIXELS = 1_000_000
+let DETECT_THRESH = 50 // sur 255 (probabilité ≈ 0,2)
 let lastDetect = ''
+
+// Seuil de la carte de probabilité du modèle de détection. ppu-paddle-ocr
+// garde tout pixel au-dessus de 0, ce qui gonfle chaque ligne et colle les
+// colonnes voisines.
+function patchDetectionThreshold() {
+  type Det = { postprocessWithCanvasNative: (canvas: OffscreenCanvas, ...rest: unknown[]) => unknown }
+  const det = (service as unknown as { detector: Det | null }).detector
+  if (!det || DETECT_THRESH <= 0) return
+  const orig = det.postprocessWithCanvasNative
+  det.postprocessWithCanvasNative = function (canvas: OffscreenCanvas, ...rest: unknown[]) {
+    const ctx = canvas.getContext('2d')
+    if (ctx) {
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height)
+      const d = img.data
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i] <= DETECT_THRESH) d[i] = d[i + 1] = d[i + 2] = 0
+      }
+      ctx.putImageData(img, 0, 0)
+    }
+    return orig.call(this, canvas, ...rest)
+  }
+}
 
 function setDetectionSize(w: number, h: number) {
   const det = (service as unknown as { detector: { options: { maxSideLength: number } } | null }).detector
@@ -201,7 +225,11 @@ async function run(id: number, bitmap: ImageBitmap) {
 self.onmessage = async (event: MessageEvent<OcrRequest>) => {
   const msg = event.data
   try {
-    if (msg.type === 'init') await init(msg.model, msg.backend)
+    if (msg.type === 'init') {
+      if (Number.isFinite(msg.detThresh)) DETECT_THRESH = msg.detThresh!
+      if (Number.isFinite(msg.detPixels)) DETECT_MAX_PIXELS = msg.detPixels!
+      await init(msg.model, msg.backend)
+    }
     else if (msg.type === 'run') await run(msg.id, msg.bitmap)
   } catch (e) {
     post({ type: 'error', id: msg.type === 'run' ? msg.id : undefined, message: e instanceof Error ? e.message : String(e) })

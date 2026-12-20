@@ -295,7 +295,10 @@ function startOcrWorker() {
     ocrFailed = e instanceof Error ? e.message : String(e)
   })
   log(`OCR : chargement (${settings.model}, ${settings.backend})`)
-  ocrWorker.postMessage({ type: 'init', model: settings.model, backend: settings.backend })
+  const dev = import.meta.env.DEV
+    ? { detThresh: Number(localStorage.getItem('dev.detThresh') ?? NaN), detPixels: Number(localStorage.getItem('dev.detPixels') ?? NaN) }
+    : {}
+  ocrWorker.postMessage({ type: 'init', model: settings.model, backend: settings.backend, ...dev })
 }
 
 const langWorker = new Worker(new URL('./lang.worker.ts', import.meta.url), { type: 'module' })
@@ -385,12 +388,16 @@ function currentSource(): Source | null {
 }
 
 // Passe des coordonnées de l'image source aux coordonnées de l'écran.
+// Zoom au pincement sur une photo ou une image figée (pas en direct).
+let still_ = { s: 1, x: 0, y: 0 }
 function mapper(src: Source) {
   const dw = overlay.clientWidth
   const dh = overlay.clientHeight
-  const scale = src.fit === 'cover' ? Math.max(dw / src.w, dh / src.h) : Math.min(dw / src.w, dh / src.h)
-  const ox = (dw - src.w * scale) / 2
-  const oy = (dh - src.h * scale) / 2
+  const zoomed = mode === 'photo' || mode === 'frozen'
+  const z = zoomed ? still_ : { s: 1, x: 0, y: 0 }
+  const scale = (src.fit === 'cover' ? Math.max(dw / src.w, dh / src.h) : Math.min(dw / src.w, dh / src.h)) * z.s
+  const ox = (dw - src.w * scale) / 2 + z.x
+  const oy = (dh - src.h * scale) / 2 + z.y
   return { scale, x: (x: number) => ox + x * scale, y: (y: number) => oy + y * scale }
 }
 
@@ -481,7 +488,7 @@ let bubbles: Bubble[] = []
 let tightBubbles: Bubble[] = []
 const glyphs = new Map<Placed, Glyph[]>()
 let placed: Placed[] = []
-let layoutKey: { scene: Scene; w: number; h: number } | null = null
+let layoutKey: { scene: Scene; w: number; h: number; z: typeof still_ } | null = null
 let selectedPoint: { x: number; y: number } | null = null
 
 function placeItems(sc: Scene): Placed[] {
@@ -497,6 +504,41 @@ function placeItems(sc: Scene): Placed[] {
     const ink = item.ink ? screen(item.ink) : null
     const ok = ink && ink.w > 2 && ink.h > 2 && (orient === 'v' ? ink.h > ink.w * (n / 3) : orient === 'h' ? ink.w > ink.h * (n / 3) : true)
     return { i, r: ok ? ink! : tighten(r, n, orient), g: groupRect(r, n, orient), n, orient }
+  })
+}
+
+// Ce qui n'est pas du texte à lire (2026-12-20, page de manga) : lignes sans
+// kana ni kanji (« 000 », « 46V », numéro de page), caractère isolé peu sûr,
+// petits morceaux bien plus petits que le texte autour (trames, motifs lus
+// « 工 », « 王 »), et fragments coupés par le bord de l'image (« あ器 »).
+const JAPANESE = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uff66-\uff9f]/
+const KANA_ONLY = /^[\u3040-\u30ff…・ー。、！？!?]+$/
+function keepText(ps: Placed[], sc: Scene): Placed[] {
+  const charSize = (p: Placed) => (p.orient === 'v' ? p.r.w : p.orient === 'h' ? p.r.h : Math.min(p.r.w, p.r.h))
+  const sizes = ps.filter((p) => p.n >= 2).map(charSize).sort((a, b) => a - b)
+  const median = sizes.length ? sizes[sizes.length >> 1] : 0
+  // Pas des caractères le long de la ligne.
+  const pitch = (p: Placed) => (p.orient === 'h' ? p.r.w : p.r.h) / p.n
+  const pitches = ps.filter((p) => p.n >= 4 && p.orient !== '?').map(pitch).sort((a, b) => a - b)
+  const medianPitch = pitches.length ? pitches[pitches.length >> 1] : 0
+  const k = sc.ratio
+  const W = sc.src.w
+  const H = sc.src.h
+  const edge = Math.max(W, H) * 0.01
+  return ps.filter((p) => {
+    const it = sc.items[p.i]
+    if (p.n === 0 || !JAPANESE.test(it.text)) return false
+    if (p.n === 1 && it.confidence < 0.7) return false
+    if (p.n <= 2 && median > 0 && charSize(p) < median * 0.45) return false
+    // Furigana imprimés dans la page (ひんぱん à côté de 頻繁) : quelques kana
+    // deux fois plus petits que le texte.
+    if (p.n <= 4 && p.n >= 2 && KANA_ONLY.test(it.text) && medianPitch > 0 && pitch(p) < medianPitch * 0.7) return false
+    // Court et peu sûr : motif ou dessin pris pour du texte (fleurs → « 次衣。 »).
+    if (p.n <= 3 && it.confidence < 0.65) return false
+    const b = it.box
+    const cut = b.x * k <= edge || b.y * k <= edge || (b.x + b.width) * k >= W - edge || (b.y + b.height) * k >= H - edge
+    if (cut && p.n <= 3) return false
+    return true
   })
 }
 
@@ -544,6 +586,10 @@ function groupRect(r: Rect, n: number, orient: 'v' | 'h' | '?'): Rect {
 const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.min(a1, b1) - Math.max(a0, b0)
 
 // Deux zones vont dans la même bulle si elles sont voisines, de même sens et de taille proche.
+// Écart maximal entre deux colonnes d'une même bulle, en largeurs de colonne.
+// Dans une bulle, les colonnes se touchent presque (écart ≈ 0,1) ; entre deux
+// bulles voisines, l'écart était de 0,9 sur la page 91 testée (2026-12-20).
+let VGAP = 0.55
 function sameBubble(a: Placed, b: Placed, items: OcrItem[]) {
   if (items[a.i].walls?.includes(b.i)) return false
   if (a.orient !== '?' && b.orient !== '?' && a.orient !== b.orient) return false
@@ -555,15 +601,30 @@ function sameBubble(a: Placed, b: Placed, items: OcrItem[]) {
     const wa = Math.min(A.w, A.h)
     const wb = Math.min(B.w, B.h)
     if (Math.max(wa, wb) > 1.8 * Math.min(wa, wb)) return false
+    // Une même colonne coupée en deux par le repérage : morceaux l'un sous
+    // l'autre, presque collés (2026-12-20, « それでね » / « 今度一緒に »).
+    const vgap = Math.max(B.y - (A.y + A.h), A.y - (B.y + B.h))
+    if (overlap(A.x, A.x + A.w, B.x, B.x + B.w) >= 0.6 * Math.min(A.w, B.w) && vgap <= 0.6 * Math.max(wa, wb)) return true
     const gap = Math.max(B.x - (A.x + A.w), A.x - (B.x + B.w))
     // Les colonnes d'une bulle partent presque du même haut : la plus courte
     // est en bonne partie à côté de l'autre. Deux bulles l'une sous l'autre ne
     // se touchent que par un coin (2026-12-20, bulles collées en une).
-    return gap <= 0.9 * Math.max(wa, wb) && overlap(A.y, A.y + A.h, B.y, B.y + B.h) >= 0.5 * Math.min(A.h, B.h)
+    return gap <= VGAP * Math.max(wa, wb) && overlap(A.y, A.y + A.h, B.y, B.y + B.h) >= 0.5 * Math.min(A.h, B.h)
   }
   if (Math.max(A.h, B.h) > 1.8 * Math.min(A.h, B.h)) return false
   const gap = Math.max(B.y - (A.y + A.h), A.y - (B.y + B.h))
   return gap <= 0.9 * Math.max(A.h, B.h) && overlap(A.x, A.x + A.w, B.x, B.x + B.w) >= 0.3 * Math.min(A.w, B.w)
+}
+
+function sortColumns(members: Placed[]) {
+  members.sort((a, b) => b.g.x + b.g.w / 2 - (a.g.x + a.g.w / 2))
+  const cols: Placed[][] = []
+  for (const p of members) {
+    const c = cols.find((col) => col.some((q) => overlap(p.g.x, p.g.x + p.g.w, q.g.x, q.g.x + q.g.w) >= 0.6 * Math.min(p.g.w, q.g.w)))
+    if (c) c.push(p)
+    else cols.push([p])
+  }
+  members.splice(0, members.length, ...cols.flatMap((c) => c.sort((a, b) => a.g.y - b.g.y)))
 }
 
 function groupBubbles(ps: Placed[], items: OcrItem[]): Bubble[] {
@@ -578,7 +639,9 @@ function groupBubbles(ps: Placed[], items: OcrItem[]): Bubble[] {
     const h = members.filter((p) => p.orient === 'h').length
     const vertical = v > h || (v === h && members.every((p) => p.orient === '?'))
     // Ordre de lecture : colonnes de droite à gauche, lignes de haut en bas.
-    members.sort((a, b) => (vertical ? b.g.x + b.g.w / 2 - (a.g.x + a.g.w / 2) : a.g.y - b.g.y))
+    // Les morceaux d'une même colonne se lisent de haut en bas.
+    if (vertical) sortColumns(members)
+    else members.sort((a, b) => a.g.y - b.g.y)
     const x0 = Math.min(...members.map((p) => p.g.x))
     const y0 = Math.min(...members.map((p) => p.g.y))
     const x1 = Math.max(...members.map((p) => p.g.x + p.g.w))
@@ -615,14 +678,16 @@ function planBubbles(sc: Scene) {
       const max = maxRubySize(p.r, p.n, vertical, freeSpace(p, placed, vertical))
       return { p, vertical, segs, size: fitRuby(p.r, p.n, vertical, segs, max) }
     })
-    b.tight = parts.some((q) => q.size === null)
+    // Un caractère seul (onomatopée, « 何 ») ne mérite pas une entrée du panneau.
+    const chars = [...b.text].filter((c) => JAPANESE.test(c)).length
+    b.tight = chars >= 2 && parts.some((q) => q.size === null)
     if (b.tight) continue
-    b.size = Math.min(...parts.filter((q) => q.segs.length).map((q) => q.size!), 99)
+    b.size = Math.min(...parts.filter((q) => q.segs.length).map((q) => q.size ?? MIN_RUBY), 99)
     for (const q of parts) {
       if (!q.segs.length) continue
       const g =
         layoutRuby(q.p.r, q.p.n, q.vertical, q.segs, b.size) ??
-        layoutRuby(q.p.r, q.p.n, q.vertical, q.segs, q.size!) ??
+        (q.size ? layoutRuby(q.p.r, q.p.n, q.vertical, q.segs, q.size) : null) ??
         layoutRuby(q.p.r, q.p.n, q.vertical, q.segs, b.size, false)
       if (g) glyphs.set(q.p, g)
     }
@@ -631,23 +696,19 @@ function planBubbles(sc: Scene) {
   // droite à gauche, texte horizontal de gauche à droite, toujours de haut en bas.
   const tight = bubbles.filter((b) => b.tight)
   const rtl = tight.filter((b) => b.vertical).length * 2 >= tight.length
-  // Manga : par bandes de haut en bas, de droite à gauche dans chaque bande
-  // (ordre déjà validé). Texte horizontal : découpes successives (colonnes).
-  const band = Math.max(80, overlay.clientHeight / 8)
-  tightBubbles = rtl
-    ? tight.sort((a, b) => Math.floor(a.r.y / band) - Math.floor(b.r.y / band) || b.r.x + b.r.w - (a.r.x + a.r.w))
-    : readingOrder(tight, false)
+  tightBubbles = readingOrder(tight, rtl)
   tightBubbles.forEach((b, i) => (b.num = i + 1))
 }
 
-// Ordre de lecture des blocs de texte horizontal par découpes successives
+// Ordre de lecture des bulles serrées. Texte horizontal : découpes successives
 // (« XY-cut ») : on coupe d'abord à une gouttière verticale qui traverse tout
 // le morceau (colonne de gauche, puis de droite), sinon au plus grand espace
 // entre deux paragraphes (haut puis bas), et on recommence dans chaque morceau. Deux colonnes de texte sont ainsi lues l'une après
 // l'autre, et non ligne par ligne en sautant de l'une à l'autre.
 function readingOrder(bs: Bubble[], rtl: boolean): Bubble[] {
   if (bs.length < 2) return bs
-  const line = Math.min(...bs.map((b) => b.r.h / Math.max(1, b.members.length)))
+  // Épaisseur d'une ligne (ou largeur d'une colonne) : seuil des gouttières.
+  const line = Math.min(...bs.map((b) => (b.vertical ? b.r.w : b.r.h) / Math.max(1, b.members.length)))
   // Plus grande gouttière verticale qui traverse tout le groupe.
   const gutter = (group: Bubble[]) => {
     const sorted = [...group].sort((a, b) => a.r.x - b.r.x)
@@ -659,6 +720,22 @@ function readingOrder(bs: Bubble[], rtl: boolean): Bubble[] {
       end = Math.max(end, sorted[i].r.x + sorted[i].r.w)
     }
     return best.gap >= line ? { at: best.at, sorted } : null
+  }
+  // Manga : rangées de cases de haut en bas, puis de droite à gauche ; dans une
+  // rangée sans découpe nette, la bulle la plus à droite d'abord (2026-12-20).
+  if (rtl) {
+    const byY = [...bs].sort((a, b) => a.r.y - b.r.y)
+    const rows: Bubble[][] = [[byY[0]]]
+    let bottom = byY[0].r.y + byY[0].r.h
+    for (const b of byY.slice(1)) {
+      if (b.r.y > bottom) rows.push([b])
+      else rows[rows.length - 1].push(b)
+      bottom = Math.max(bottom, b.r.y + b.r.h)
+    }
+    if (rows.length > 1) return rows.flatMap((row) => readingOrder(row, rtl))
+    const g = gutter(bs)
+    if (g) return [...readingOrder(g.sorted.slice(g.at), rtl), ...readingOrder(g.sorted.slice(0, g.at), rtl)]
+    return [...bs].sort((a, b) => b.r.x + b.r.w - (a.r.x + a.r.w))
   }
   const g = gutter(bs)
   if (g) {
@@ -769,17 +846,17 @@ function draw() {
   }
   const sc = scene
   // La mise en page ne change qu'avec une nouvelle lecture ; ensuite on la décale.
-  if (!layoutKey || layoutKey.scene !== sc || layoutKey.w !== W || layoutKey.h !== H) {
+  if (!layoutKey || layoutKey.scene !== sc || layoutKey.w !== W || layoutKey.h !== H || layoutKey.z !== still_) {
     // Un caractère isolé lu sans assurance est presque toujours un motif de
     // l'image (gâteau, icône) pris pour un kanji : on l'ignore.
-    placed = placeItems(sc).filter((p) => p.n > 0 && !(p.n === 1 && sc.items[p.i].confidence < 0.7))
+    placed = keepText(placeItems(sc), sc)
     if (sc.prev) {
       stabilize(placed, sc, sc.prev)
       sc.prev = undefined
     }
     bubbles = groupBubbles(placed, sc.items)
     planBubbles(sc)
-    layoutKey = { scene: sc, w: W, h: H }
+    layoutKey = { scene: sc, w: W, h: H, z: still_ }
     afterLayout()
   }
   // Mouvement trop grand pour être suivi : on n'affiche rien jusqu'à la lecture suivante.
@@ -820,6 +897,12 @@ function draw() {
 // La bulle en cours de lecture dans le panneau est entourée d'un trait plein.
 function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean) {
   const pad = 5
+  // Bulle hors de l'écran (image zoomée) : ni cadre ni numéro.
+  const m = ctx.getTransform()
+  const d = devicePixelRatio || 1
+  const p0 = m.transformPoint({ x: b.r.x, y: b.r.y })
+  const p1 = m.transformPoint({ x: b.r.x + b.r.w, y: b.r.y + b.r.h })
+  if (p1.x / d < 0 || p1.y / d < 0 || p0.x / d > overlay.clientWidth || p0.y / d > overlay.clientHeight) return
   ctx.save()
   ctx.strokeStyle = '#e8543a'
   ctx.lineWidth = focused ? 2.5 : 1.5
@@ -829,8 +912,14 @@ function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean) {
   ctx.stroke()
   if (b.num) {
     const rad = 9
-    const cx = b.r.x + b.r.w + pad
-    const cy = b.r.y - pad
+    // Numéro toujours à l'écran : une bulle coupée par le haut ou le bord
+    // gardait son numéro hors champ (le « 10 » qui manquait, 2026-12-20).
+    const dpr = devicePixelRatio || 1
+    const at = ctx.getTransform().transformPoint({ x: b.r.x + b.r.w + pad, y: b.r.y - pad })
+    const top = Math.max(rad + 2, parseFloat(getComputedStyle(statusEl).top) + 22)
+    const cx = Math.min(overlay.clientWidth - rad - 2, Math.max(rad + 2, at.x / dpr))
+    const cy = Math.min(overlay.clientHeight - rad - 2, Math.max(top, at.y / dpr))
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.setLineDash([])
     ctx.fillStyle = '#e8543a'
     ctx.beginPath()
@@ -1098,7 +1187,9 @@ async function fillSheet(list: Bubble[]) {
       }
       if (!tokens) entry.append(texts[i])
       else appendRuby(entry, tokens[i] ?? [])
-      if (translateOn) {
+      // Manga : traduction sous chaque bulle. Texte horizontal : une seule
+      // traduction de l'ensemble, en bas (contexte gardé), choix du 2026-12-20.
+      if (translateOn && b.vertical) {
         const tr = document.createElement('span')
         tr.className = 'tr' + (trCache.has(texts[i]) ? '' : ' wait')
         tr.lang = 'en'
@@ -1108,23 +1199,70 @@ async function fillSheet(list: Bubble[]) {
       }
       sheetText.append(entry)
     })
+    if (translateOn && pieces.length) {
+      const entry = document.createElement('p')
+      entry.className = 'entry all'
+      const title = document.createElement('span')
+      title.className = 'all-title'
+      title.textContent = 'Traduction du texte horizontal'
+      allSpan = document.createElement('span')
+      allSpan.className = 'tr'
+      allSpan.lang = 'en'
+      fillAll()
+      entry.append(title, allSpan)
+      sheetText.append(entry)
+    }
     markFocus()
   }
   const trSpans = new Map<string, HTMLElement>()
+  // Texte horizontal : une ligne pleine qui ne finit pas par une ponctuation
+  // continue sur la suivante (paragraphe) ; une ligne courte reste seule
+  // (adresse, horaires, liste). Puis découpé en phrases pour le modèle.
+  const pieces = list
+    .filter((b) => !b.vertical)
+    .flatMap((b) => {
+      const lines = b.text.split('\n')
+      const longest = Math.max(...lines.map((l) => [...l].length))
+      const out: string[] = []
+      let cur = ''
+      for (const line of lines) {
+        cur += line
+        const full = [...line].length >= longest * 0.85 && !/[。！？!?」』）)]$/.test(line)
+        if (!full) {
+          out.push(cur)
+          cur = ''
+        }
+      }
+      if (cur) out.push(cur)
+      return out.flatMap((t) => t.split(/(?<=[。！？!?])/))
+    })
+    .map((x) => x.trim())
+    .filter(Boolean)
+  let allSpan: HTMLElement | null = null
+  const fillAll = () => {
+    if (!allSpan) return
+    const done = pieces.filter((x) => trCache.has(x)).map((x) => trCache.get(x))
+    allSpan.textContent = done.join(' ') + (done.length < pieces.length ? ' …' : '')
+    allSpan.classList.toggle('wait', done.length < pieces.length)
+  }
   render()
   if (translateOn) {
-    void translate(texts, (text, tr) => {
+    const units = [...list.filter((b) => b.vertical).map((b) => b.text), ...pieces]
+    void translate(units, (text, tr) => {
       if (mine !== sheetSeq) return
       const span = trSpans.get(text)
       if (span) {
         span.textContent = tr
         span.classList.remove('wait')
       }
+      fillAll()
     })
       .catch(() => {})
       .finally(() => {
         // Échec (message dans la note) : on retire les « traduction… » restés en attente.
-        if (mine === sheetSeq) trSpans.forEach((s) => s.classList.contains('wait') && s.remove())
+        if (mine !== sheetSeq) return
+        trSpans.forEach((s) => s.classList.contains('wait') && s.remove())
+        if (allSpan?.classList.contains('wait')) allSpan.textContent = allSpan.textContent!.replace(/ …$/, '')
       })
   }
   // On redécoupe le texte entier de chaque bulle : un mot peut être coupé entre deux colonnes.
@@ -1617,6 +1755,87 @@ async function tuneCamera(track: MediaStreamTrack | undefined, label: string) {
   }
 }
 
+// Photo ou image figée : pincer pour zoomer (jusqu'à ×6), glisser pour se
+// déplacer, toucher deux fois pour revenir à l'image entière. Les furigana
+// sont recalculés à chaque fois : zoomé, ils ont plus de place.
+let gesture: { d: number; mx: number; my: number; z: typeof still_; moved: boolean } | null = null
+let suppressClick = false
+let lastTap = 0
+let zoomFrame = 0
+function resetZoom() {
+  still_ = { s: 1, x: 0, y: 0 }
+}
+function applyZoom(z: typeof still_) {
+  const src = currentSource()
+  if (!src) return
+  const dw = overlay.clientWidth
+  const dh = overlay.clientHeight
+  const base = src.fit === 'cover' ? Math.max(dw / src.w, dh / src.h) : Math.min(dw / src.w, dh / src.h)
+  const s = Math.min(6, Math.max(1, z.s))
+  // L'image ne quitte pas l'écran : décalage borné par ce qui dépasse.
+  const limX = Math.max(0, (src.w * base * s - dw) / 2)
+  const limY = Math.max(0, (src.h * base * s - dh) / 2)
+  still_ = { s, x: Math.min(limX, Math.max(-limX, z.x)), y: Math.min(limY, Math.max(-limY, z.y)) }
+  if (!zoomFrame)
+    zoomFrame = requestAnimationFrame(() => {
+      zoomFrame = 0
+      drawStill()
+      draw()
+    })
+}
+const midpoint = (t: TouchList) => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 })
+$('stage').addEventListener('touchstart', (e) => {
+  if (mode !== 'photo' && mode !== 'frozen') return
+  const t = e.target as HTMLElement
+  if (t !== still && t !== overlay && t !== video && t.id !== 'stage') return
+  if (e.touches.length === 2) {
+    const m = midpoint(e.touches)
+    gesture = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), mx: m.x, my: m.y, z: still_, moved: true }
+  } else if (e.touches.length === 1) {
+    gesture = { d: 0, mx: e.touches[0].clientX, my: e.touches[0].clientY, z: still_, moved: false }
+  }
+}, { passive: true })
+$('stage').addEventListener('touchmove', (e) => {
+  if (!gesture || (mode !== 'photo' && mode !== 'frozen')) return
+  const dw = overlay.clientWidth
+  const dh = overlay.clientHeight
+  const z0 = gesture.z
+  if (e.touches.length === 2 && gesture.d > 0) {
+    const m = midpoint(e.touches)
+    const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY)
+    const s = Math.min(6, Math.max(1, (z0.s * d) / gesture.d))
+    // Le point sous les doigts reste sous les doigts.
+    const r = s / z0.s
+    const cx = dw / 2 + z0.x
+    const cy = dh / 2 + z0.y
+    applyZoom({ s, x: m.x - (gesture.mx - cx) * r - dw / 2, y: m.y - (gesture.my - cy) * r - dh / 2 })
+    gesture.moved = true
+  } else if (e.touches.length === 1 && gesture.d === 0 && z0.s > 1) {
+    const dx = e.touches[0].clientX - gesture.mx
+    const dy = e.touches[0].clientY - gesture.my
+    if (!gesture.moved && Math.hypot(dx, dy) < 8) return
+    gesture.moved = true
+    applyZoom({ s: z0.s, x: z0.x + dx, y: z0.y + dy })
+  }
+}, { passive: true })
+$('stage').addEventListener('touchend', (e) => {
+  if (!gesture || e.touches.length > 0) return
+  const moved = gesture.moved
+  gesture = null
+  if (moved) {
+    suppressClick = true
+    setTimeout(() => (suppressClick = false), 400)
+    return
+  }
+  const now = Date.now()
+  if (now - lastTap < 300 && still_.s > 1) {
+    applyZoom({ s: 1, x: 0, y: 0 })
+    suppressClick = true
+    setTimeout(() => (suppressClick = false), 400)
+  }
+  lastTap = now
+})
+
 // Pincement sur l'image en direct : zoom de la caméra.
 let pinch: { d: number; z: number } | null = null
 let zoomPending: number | null = null
@@ -1673,6 +1892,7 @@ function freezeFrame() {
   if (mode !== 'live') return
   log('figer')
   mode = 'frozen'
+  resetZoom()
   freezeBtn.textContent = 'Reprendre'
   freezeBtn.classList.add('on')
   if (video.videoWidth) {
@@ -1687,6 +1907,7 @@ function freezeFrame() {
       if (mode !== 'frozen') return b.close()
       frozenBitmap?.close()
       frozenBitmap = b
+      resetZoom()
       still.hidden = false
       drawStill()
     })
@@ -1799,6 +2020,7 @@ async function openPhoto(file: File) {
   }
   if (gen !== photoGen) return bitmap.close()
   photoBitmap = bitmap
+  still_ = { s: 1, x: 0, y: 0 }
   rotateBtn.hidden = false
   still.hidden = false
   drawStill()
@@ -1835,6 +2057,7 @@ rotateBtn.addEventListener('click', async () => {
     if (gen !== photoGen || mode !== 'photo') return turned.close()
     src.close()
     photoBitmap = turned
+    still_ = { s: 1, x: 0, y: 0 }
     scene = null
     anchor = null
     closeSheet(false)
@@ -2089,6 +2312,7 @@ Object.values(sel).forEach((el) => el.addEventListener('change', onSettingsChang
 
 // Toucher une bulle ouvre son texte en bas ; toucher ailleurs le ferme.
 $('stage').addEventListener('click', (e) => {
+  if (suppressClick) return
   const t = e.target as HTMLElement
   if (t !== video && t !== still && t.id !== 'stage') return
   if (!panel.hidden) {
@@ -2146,6 +2370,8 @@ if (import.meta.env.DEV) {
           return { r: p.r, n: p.n, orient: p.orient, room, max, segs, fit: fitRuby(p.r, p.n, v, segs, max), text: scene?.items[p.i].text, conf: scene?.items[p.i].confidence }
         }),
       })),
-    __shiori: () => ({ mode, running, busy, trackingLost, view, idleReads, sinceMotion: performance.now() - lastMotionAt, sinceRead: performance.now() - lastReadAt, scene: !!scene, ref: !!scene?.ref }),
+    __vgap: (v: number) => { VGAP = v; layoutKey = null; draw() },
+    __raw: () => scene?.items.map((it) => [it.text, Math.round(it.box.x), Math.round(it.box.y), Math.round(it.box.width), Math.round(it.box.height), +it.confidence.toFixed(2)]),
+    __shiori: () => ({ still: still_, mode, running, busy, trackingLost, view, idleReads, sinceMotion: performance.now() - lastMotionAt, sinceRead: performance.now() - lastReadAt, scene: !!scene, ref: !!scene?.ref }),
   })
 }

@@ -38,6 +38,18 @@ function load() {
   return translator
 }
 
+// Sortie qui part en boucle malgré tout : on la cache plutôt que de l'afficher.
+function clean(t: string) {
+  const words = t.toLowerCase().match(/[a-z']+/g) ?? []
+  let run = 1
+  for (let i = 1; i < words.length; i++) {
+    run = words[i] === words[i - 1] ? run + 1 : 1
+    if (run >= 4) return '(traduction incertaine)'
+  }
+  if (/(.)\1{7,}/.test(t)) return '(traduction incertaine)'
+  return t.trim()
+}
+
 self.onmessage = async (e: MessageEvent<TranslateRequest>) => {
   const msg = e.data
   try {
@@ -51,8 +63,14 @@ self.onmessage = async (e: MessageEvent<TranslateRequest>) => {
       const out: string[] = []
       // Une bulle à la fois : chaque résultat s'affiche dès qu'il est prêt.
       for (const text of msg.texts) {
-        const r = (await t(text, { max_new_tokens: 200 })) as { translation_text: string }[]
-        out.push(r[0]?.translation_text ?? '')
+        // Longueur bornée selon le texte, et pas de répétitions : un texte mal lu
+        // (« あ器 ») faisait boucler le modèle (« ah, ah, ah… »), 2026-12-20.
+        const r = (await t(text, {
+          max_new_tokens: Math.min(200, 12 + 4 * [...text].length),
+          no_repeat_ngram_size: 3,
+          repetition_penalty: 1.2,
+        })) as { translation_text: string }[]
+        out.push(clean(r[0]?.translation_text ?? ''))
         post({ type: 'partial', id: msg.id, index: out.length - 1, text: out[out.length - 1] })
       }
       post({ type: 'result', id: msg.id, texts: out, ms: Math.round(performance.now() - t0) })

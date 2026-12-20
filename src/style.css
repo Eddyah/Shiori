@@ -18,6 +18,8 @@ button, select, input { font: inherit; color: inherit; }
 #video, #still, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform 0.25s ease; }
 #video { object-fit: cover; background: #000; }
 #overlay { pointer-events: none; }
+/* Pincer et glisser sur l'image : gérés par l'app (zoom caméra ou photo), jamais par la page. */
+#video, #still, #stage { touch-action: none; }
 
 #intro {
   position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: safe center;
@@ -93,4 +95,5 @@ button, select, input { font: inherit; color: inherit; }
 #sheet-note { margin: 4px 0 0; }
 #sheet-text .tr { display: block; font: 16px/1.4 -apple-system, system-ui, sans-serif; color: #d9d3c7; margin: 0 0 6px; white-space: normal; }
 #sheet-text .tr.wait { color: var(--mute); font-style: italic; }
+#sheet-text .all-title { display: block; font: 600 13px/1.4 -apple-system, system-ui, sans-serif; color: var(--mute); margin-top: 4px; }
 .plain { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.3); background: transparent; justify-self: start; }
