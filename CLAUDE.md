@@ -42,7 +42,8 @@ This file guides Claude when working in this repo.
   1 shell (Svelte, theme, tabs, settings, logo, scanner moved in),
   2 word and kanji sheets (KANJIDIC2, KanjiVG, JLPT, related words), 3 Mes
   mots and SRS review (IndexedDB, ts-fsrs), 4 history with export and
-  import, 5 onboarding, haptics, licences screen, security points, release.
+  import, 5 onboarding, licences screen, security points, release (haptics
+  dropped by the user on 2026-12-20).
 - Code layout: `src/App.svelte` (tabs, theme, settings screen), `src/screens/`,
   `src/lib/` (settings store, icons, tab bar), `src/scan/Scanner.svelte`
   (scan screen markup) and `src/scan/scanner.ts` (the prototype's engine:
@@ -57,6 +58,13 @@ This file guides Claude when working in this repo.
   the kana). The scanner opens them with `openWordSheet`; the prototype's
   small word card is gone (its « Texte de la bulle » is now the panel opened
   underneath).
+- Home-screen app on iOS 26–27 (WebKit bug 313800): the page can be shorter
+  than the screen by the status bar height, leaving a strip at the bottom the
+  page cannot use. `main.ts` detects it (class `cut-viewport`): the bottom
+  safe area (`--safe-bottom`) is then 0, since the home indicator is already
+  in that strip, and the strip shows the page background, black under the
+  camera (user's choice, 2026-12-20: the scan screen stays black in both
+  themes, buttons as low as possible).
 - Defaults stated in the plan: Japanese text in the iPhone's Hiragino fonts
   (only the Latin letters of Shippori Mincho and Zen Kaku Gothic New are
   served, OFL-1.1); history keeps a reduced image (about 200 KB) and the
@@ -90,10 +98,9 @@ Built from scratch.
 - Tap anywhere on the screen to freeze, besides the button.
 - Pinch zoom on the frozen image, for small text.
 - Manga or book mode detected automatically (vertical or horizontal text).
-- Light haptic feedback when a read is done. Safari on iPhone does not
-  support the Vibration API: use a trick (`<input type="checkbox" switch>`),
-  to be checked.
-- Add a word to the dictionary with one gesture (long press).
+- No haptic feedback (dropped by the user on 2026-12-20).
+- Add a word to the dictionary: tap its line in the bottom panel, then
+  « Ajouter à mes mots » on its sheet (long press dropped on 2026-12-20).
 - Guided first launch in three screens: aim, freeze, tap a word.
 - Technical settings (resolution, model) in an advanced menu.
 - Do not heat the phone (asked 2026-12-19): read the text again only after

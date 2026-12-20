@@ -9,4 +9,17 @@ import './app.css'
 import { mount } from 'svelte'
 import App from './App.svelte'
 
+// iOS 26–27 home-screen apps: the page can be shorter than the screen by the
+// status bar height, leaving a strip at the bottom that the page cannot use
+// (WebKit bug 313800). The home indicator then sits in that strip: drop the
+// bottom safe area so the buttons go as low as possible.
+function checkViewport() {
+  const standalone = (navigator as { standalone?: boolean }).standalone || matchMedia('(display-mode: standalone)').matches
+  const portrait = innerHeight >= innerWidth
+  const full = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height)
+  document.documentElement.classList.toggle('cut-viewport', standalone && full - innerHeight > 30)
+}
+checkViewport()
+addEventListener('resize', checkViewport)
+
 mount(App, { target: document.getElementById('app')! })

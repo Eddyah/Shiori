@@ -69,7 +69,7 @@
   .bar { display: flex; align-items: center; gap: 8px; padding: 12px 14px 6px 18px; }
   .where { flex: 1 1 auto; font-size: 13px; color: var(--mute); }
   .round.sm { width: 36px; height: 36px; }
-  .scroll { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px max(24px, env(safe-area-inset-bottom)); }
+  .scroll { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px max(24px, var(--safe-bottom)); }
   @keyframes up { from { transform: translateY(40px); opacity: 0; } }
   @keyframes fade { from { opacity: 0; } }
 </style>

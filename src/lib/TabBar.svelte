@@ -23,7 +23,7 @@
 <style>
   .tabbar {
     position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around;
-    padding: 6px 8px max(8px, env(safe-area-inset-bottom)); background: var(--deep); border-top: 1px solid var(--line);
+    padding: 6px 8px max(8px, var(--safe-bottom)); background: var(--deep); border-top: 1px solid var(--line);
   }
   .tab {
     display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 64px; min-height: 48px; padding: 4px 0 0;

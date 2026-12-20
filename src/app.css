@@ -7,7 +7,12 @@
   --jp: 'Hiragino Mincho ProN', 'Yu Mincho', 'Shippori Mincho', serif;
   --seal: #b83a2a;
   --on-seal: #f4eee1;
-  --tabbar-h: calc(62px + max(8px, env(safe-area-inset-bottom)));
+  /* Bottom safe area. iOS 26–27 standalone apps with a translucent status bar
+     get a page shorter than the screen by the status bar height (WebKit bug
+     313800): the home indicator is then already below the page, so no room
+     is kept for it (class set in main.ts). */
+  --safe-bottom: env(safe-area-inset-bottom);
+  --tabbar-h: calc(62px + max(8px, var(--safe-bottom)));
 }
 :root,
 :root[data-theme='dark'] {
@@ -24,6 +29,7 @@
   --strong: #f4eee1;
   --on-strong: #1e1b18;
 }
+:root.cut-viewport { --safe-bottom: 0px; }
 :root[data-theme='light'] {
   color-scheme: light;
   --bg: #f4eee1;

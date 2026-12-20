@@ -171,7 +171,7 @@
 </section>
 
 <style>
-  .settings { z-index: 25; padding-bottom: max(32px, env(safe-area-inset-bottom)); }
+  .settings { z-index: 25; padding-bottom: max(32px, var(--safe-bottom)); }
   .top { display: flex; align-items: center; gap: 14px; margin: 4px 0 20px; }
   .top h2 { margin: 0; font: 800 28px/1.1 var(--title); }
   h3.lbl, summary.lbl { margin: 22px 2px 8px; }

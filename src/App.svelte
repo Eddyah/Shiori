@@ -27,6 +27,12 @@
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1c1c1c' : '#f4eee1')
   })
 
+  // The strip iOS may leave below the page (see main.ts) shows the page's
+  // own background: black under the camera, the tab bar's colour elsewhere.
+  $effect(() => {
+    document.documentElement.style.background = settingsOpen ? 'var(--bg)' : tab === 'scan' ? '#000' : 'var(--deep)'
+  })
+
   const openSettings = () => (settingsOpen = true)
 </script>
 

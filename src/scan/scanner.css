@@ -31,7 +31,7 @@
 /* Live: photo, Figer (centre), above the tab bar. */
 #bar {
   position: absolute; z-index: 3; left: 0; right: 0; bottom: var(--tabbar-h); display: flex; align-items: center;
-  justify-content: space-between; padding: 14px 28px 16px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.55));
+  justify-content: space-between; padding: 8px 28px 8px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.55));
 }
 #bar .tool, #bar .slot { width: 64px; flex: none; }
 #bar .tool {
@@ -60,18 +60,18 @@
 #stage[data-mode='picking'] #bar { display: none; }
 /* Frozen image or photo (no tab bar): the bar stays, at the bottom of the
    screen, so a new photo (camera or library) or the camera is one tap away. */
-#stage[data-mode='frozen'] #bar, #stage[data-mode='photo'] #bar { bottom: 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+#stage[data-mode='frozen'] #bar, #stage[data-mode='photo'] #bar { bottom: 0; padding-bottom: max(8px, var(--safe-bottom)); }
 #stage[data-mode='frozen'] #status, #stage[data-mode='photo'] #status { top: calc(max(12px, env(safe-area-inset-top)) + 54px); }
 
 /* Bottom panel: bubble or sentence text, set horizontally, then the words. */
 #sheet {
   position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; max-height: 42%; display: flex; flex-direction: column;
-  background: var(--bg); color: var(--ink); padding: 8px 18px max(16px, env(safe-area-inset-bottom));
+  background: var(--bg); color: var(--ink); padding: 8px 18px max(16px, var(--safe-bottom));
   border-radius: 26px 26px 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.4); transition: transform 0.15s ease;
 }
-#stage[data-mode='live'] #sheet { bottom: calc(var(--tabbar-h) + 100px); border-radius: 22px; margin: 0 10px; }
+#stage[data-mode='live'] #sheet { bottom: calc(var(--tabbar-h) + 88px); border-radius: 22px; margin: 0 10px; }
 #stage[data-mode='frozen'] #sheet, #stage[data-mode='photo'] #sheet {
-  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 84px); border-radius: 22px; margin: 0 10px; padding-bottom: 12px;
+  bottom: calc(max(8px, var(--safe-bottom)) + 78px); border-radius: 22px; margin: 0 10px; padding-bottom: 12px;
 }
 #sheet .grip { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 6px; flex: none; }
 #sheet .row { display: flex; align-items: center; gap: 10px; }
