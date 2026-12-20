@@ -460,7 +460,10 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
    ×1.5 by default, pinch remembered, sleep after 90 s.
 9. **Photo in the PWA**: no black screen after "Utiliser la photo",
    "Tourner" button, pinch zoom on the photo, several photos in a row
-   without a crash.
+   without a crash. From a photo and from a frozen image, the bottom bar
+   stays: a new photo (camera or library) and « Caméra » / « Reprendre »
+   work several times in a row (`scripts/test/again.cjs`; v1 had lost these
+   buttons, reported by the user on 2026-12-20).
 10. **Word card**: tapping a kanji with furigana opens reading and English
     meaning (JMdict); homographs separated by the reading.
 11. **Expected lines on the user's photos** (asked 2026-12-20: stability

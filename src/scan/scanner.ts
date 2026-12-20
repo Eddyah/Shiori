@@ -2016,7 +2016,7 @@ function dropHold() {
 function showUnavailable(e: unknown) {
   const msg = e instanceof Error ? e.message : String(e)
   freezeFrame()
-  setStatus(`Lecture impossible (${msg}). Vérifie la connexion puis touche ✕ pour reprendre.`)
+  setStatus(`Lecture impossible (${msg}). Vérifie la connexion puis touche Reprendre.`)
 }
 
 async function loop() {
@@ -2035,7 +2035,7 @@ async function loop() {
       }
       if (t - lastMotionAt > SLEEP_MS) {
         freezeFrame()
-        setStatus('En veille pour ne pas chauffer : touche ✕ pour reprendre')
+        setStatus('En veille pour ne pas chauffer : touche Reprendre')
         break
       }
       if (!hold && t - lastMotionAt >= HOLD_MS && video.videoWidth && video.style.opacity !== '0') await holdFrame()

@@ -52,7 +52,10 @@
 }
 #topbar #rotate[hidden] { display: inline-flex !important; visibility: hidden; }
 #stage[data-mode='frozen'] #topbar, #stage[data-mode='photo'] #topbar { display: flex; }
-#stage[data-mode='frozen'] #bar, #stage[data-mode='photo'] #bar, #stage[data-mode='picking'] #bar { display: none; }
+#stage[data-mode='picking'] #bar { display: none; }
+/* Frozen image or photo (no tab bar): the bar stays, at the bottom of the
+   screen, so a new photo (camera or library) or the camera is one tap away. */
+#stage[data-mode='frozen'] #bar, #stage[data-mode='photo'] #bar { bottom: 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 #stage[data-mode='frozen'] #status, #stage[data-mode='photo'] #status { top: calc(max(12px, env(safe-area-inset-top)) + 54px); }
 
 /* Bottom panel: bubble or sentence text, set horizontally, then the words. */
@@ -62,6 +65,9 @@
   border-radius: 26px 26px 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.4); transition: transform 0.15s ease;
 }
 #stage[data-mode='live'] #sheet { bottom: calc(var(--tabbar-h) + 86px); border-radius: 22px; margin: 0 10px; }
+#stage[data-mode='frozen'] #sheet, #stage[data-mode='photo'] #sheet {
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 70px); border-radius: 22px; margin: 0 10px; padding-bottom: 12px;
+}
 #sheet .grip { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 6px; flex: none; }
 #sheet .row { display: flex; align-items: center; gap: 10px; }
 #sheet h2 { flex: 1 1 auto; margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
