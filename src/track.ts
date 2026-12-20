@@ -97,6 +97,13 @@ function vertex(a: number, b: number, c: number) {
   return d > 0 && Number.isFinite(d) ? Math.max(-0.5, Math.min(0.5, (a - c) / (2 * d))) : 0
 }
 
+// Écart type des niveaux de gris sous 2 (sur 255) : image unie.
+function flat(t: Thumb) {
+  let v = 0
+  for (let i = 0; i < t.px.length; i++) v += t.px[i] * t.px[i]
+  return v / t.px.length < 4
+}
+
 const COARSE_RANGE = 12
 const SCALE_STEP = 0.015
 
@@ -106,6 +113,11 @@ const SCALE_STEP = 0.015
 // `lost` vaut vrai si le mouvement est trop grand pour être suivi.
 export function estimateMotion(ref: Pyramid, cur: Pyramid, prior: { s: number; dx: number; dy: number } = { s: 1, dx: 0, dy: 0 }): Motion {
   if (ref.l0.w !== cur.l0.w || ref.l0.h !== cur.l0.h) return { s: 1, dx: 0, dy: 0, lost: true }
+  // Image unie (page blanche, mur) : rien à suivre. Deux images unies : on
+  // les dit immobiles ; une seule : la vue a changé.
+  const fa = flat(ref.l2)
+  const fb = flat(cur.l2)
+  if (fa || fb) return { s: 1, dx: 0, dy: 0, lost: fa !== fb }
   // Échelle de départ arrondie à la grille : sinon l'estimation oscille d'une
   // image à l'autre autour de la vraie valeur (faux mouvements, image immobile).
   const sP = 1 + Math.round((prior.s - 1) / SCALE_STEP) * SCALE_STEP

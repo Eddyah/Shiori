@@ -111,15 +111,20 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   la largeur, de haut en bas ; sinon une gouttière (partie droite d'abord) ;
   sinon de droite à gauche. Le numéro d'une bulle reste à l'écran même si
   la bulle déborde.
-- Les furigana suivent le texte quand la caméra bouge ou s'approche (suivi
-  du décalage et du zoom entre deux lectures, `src/track.ts`). Un zoom de
-  plus de 12 % relance une lecture une fois la caméra stable.
-- Lecture économe par défaut : l'OCR ne tourne que si la caméra a bougé de
-  plus de 24 points puis reste stable 0,35 s, si rien n'a été trouvé (toutes
-  les 2 s, deux fois au plus) ou toutes les 10 s (deux fois au plus). Veille
-  (image figée, caméra coupée) après 90 s sans mouvement. Figer coupe aussi
-  la caméra. Le suivi du mouvement ne traite qu'une image sur trois quand la
-  caméra est immobile.
+- Gel automatique (2026-12-20, choix de l'utilisatrice, remplace les
+  furigana sur la vidéo qui bouge) : pendant un mouvement, rien ne
+  s'affiche. Dès que le téléphone reste immobile 0,5 s, l'image du moment
+  est « tenue » (posée par-dessus la vidéo) et lue en 1920 px ; les furigana
+  s'y posent. La caméra continue de tourner derrière (ni flou ni saut de
+  zoom à la reprise) : quand l'image bouge de plus de 30 points ou de 8 %
+  de zoom par rapport à l'image tenue, celle-ci s'efface en fondu et on
+  attend la prochaine immobilité (`holdWatch`, `holdFrame`, `releaseHold`).
+  Une seule lecture par immobilité. « Figer » garde l'image tenue (sans la
+  relire) et coupe la caméra. Pincer change toujours le zoom de la caméra.
+  Une image unie (page blanche) compte comme immobile (`flat` dans
+  `src/track.ts`). Veille (image figée, caméra coupée) après 90 s sans
+  mouvement. Le suivi des furigana sur la vidéo (`trackStep`) ne sert plus
+  qu'avec une lecture continue (réglage avancé « intervalle »).
 - Mémoire (photo qui plantait, 2026-12-19) : le texte est repéré sur
   1 million de pixels au plus (une photo de 1920 px d'un bloc demandait au
   GPU trois fois plus et iOS fermait la page), mais les caractères sont lus

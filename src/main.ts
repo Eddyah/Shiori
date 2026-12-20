@@ -383,6 +383,7 @@ let frozenBitmap: ImageBitmap | null = null
 function currentSource(): Source | null {
   if (mode === 'photo') return photoBitmap ? { el: photoBitmap, w: photoBitmap.width, h: photoBitmap.height, fit: 'contain' } : null
   if (mode === 'frozen') return frozenBitmap ? { el: frozenBitmap, w: frozenBitmap.width, h: frozenBitmap.height, fit: 'cover' } : null
+  if (mode === 'live' && hold) return { el: hold.bitmap, w: hold.bitmap.width, h: hold.bitmap.height, fit: 'cover' }
   if (mode === 'live' && video.videoWidth) return { el: video, w: video.videoWidth, h: video.videoHeight, fit: 'cover' }
   return null
 }
@@ -416,7 +417,7 @@ function sizeCanvas(c: HTMLCanvasElement) {
 
 // Photo ou image figée, dessinée à la place de la vidéo.
 function drawStill() {
-  if (mode !== 'photo' && mode !== 'frozen') return
+  if (mode !== 'photo' && mode !== 'frozen' && !(mode === 'live' && hold)) return
   const src = currentSource()
   if (!src) return
   const ctx = sizeCanvas(still)
@@ -1275,7 +1276,8 @@ function onVideoFrame(token: number) {
   if (token !== frameLoop) return
   // Caméra immobile depuis plus d'une seconde : on ne suit qu'une image sur trois.
   const calm = performance.now() - lastMotionAt > 1000
-  if (mode === 'live' && scene?.ref && (!calm || ++frameCount % 3 === 0)) {
+  if (mode === 'live' && settings.interval < 0) holdWatch()
+  else if (mode === 'live' && scene?.ref && (!calm || ++frameCount % 3 === 0)) {
     trackStep()
     draw()
   }
@@ -1319,7 +1321,7 @@ async function processOnce(maxSide: number) {
     const w = Math.round(src.w * s)
     const h = Math.round(src.h * s)
     // Vignette de la même image, prise juste avant, pour suivre le mouvement ensuite.
-    const ref = mode === 'live' ? pyramid(grabThumb(src.el, src.w, src.h)) : undefined
+    const ref = mode === 'live' && !hold ? pyramid(grabThumb(src.el, src.w, src.h)) : undefined
     bitmap = await createImageBitmap(src.el as ImageBitmapSource, { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' })
     const capture = performance.now() - t0
     const sent = bitmap
@@ -1371,35 +1373,104 @@ async function processOnce(maxSide: number) {
   }
 }
 
-// Lecture économe : l'OCR est ce qui fait chauffer le téléphone. On ne relit que
-// si la caméra a bougé (ou perdu le texte) puis s'est stabilisée. Une fois
-// stable, au plus deux relectures de contrôle (toutes les 10 s, ou toutes les
-// 2 s si rien n'a été trouvé). Sans mouvement pendant 90 s, l'app se met en
-// veille (image figée, caméra coupée) jusqu'à ce qu'on touche Reprendre.
-const STABLE_MS = 350
+// Lecture économe : l'OCR est ce qui fait chauffer le téléphone. Il ne
+// tourne qu'une fois par immobilité (gel automatique ci-dessous). Sans
+// mouvement pendant 90 s, l'app se met en veille (image figée, caméra
+// coupée) jusqu'à ce qu'on touche Reprendre.
 const SLEEP_MS = 90_000
 let lastReadAt = 0
-let idleReads = 0 // relectures de contrôle depuis le dernier mouvement
-let idleSince = 0 // dernier mouvement pris en compte pour ces relectures
 
-function needRead(now: number) {
-  if (!scene) return true
-  if (now - lastMotionAt < STABLE_MS) return false
-  if (lastMotionAt !== idleSince) {
-    idleSince = lastMotionAt
-    idleReads = 0
+// ---------- Gel automatique (2026-12-20, choix de l'utilisatrice) ----------
+// Pas de furigana sur la vidéo qui bouge : dès que le téléphone reste immobile
+// une demi-seconde, l'image du moment est gardée (« tenue ») et lue en grand,
+// et les furigana s'y posent. La caméra continue de tourner derrière : quand
+// le téléphone bouge de nouveau, l'image tenue s'efface en fondu et on attend
+// la prochaine immobilité. Pas de coupure de caméra, donc ni flou ni saut de
+// zoom à chaque reprise. « Figer » garde l'image tenue et coupe la caméra.
+type Hold = { bitmap: ImageBitmap; ref: Pyramid; lost: number }
+let hold: Hold | null = null
+const HOLD_MS = 500
+const HOLD_SHIFT = 30 // points d'écran de décalage qui relâchent l'image tenue
+
+// Mouvement de la caméra, image par image (sans image tenue), ou par rapport
+// à l'image tenue (une image sur trois).
+function holdWatch() {
+  if (!video.videoWidth || video.readyState < 2) return
+  if (hold) {
+    if (++frameCount % 3) return
+    const cur = pyramid(grabThumb(video, video.videoWidth, video.videoHeight))
+    const d = estimateMotion(hold.ref, cur)
+    if (d.lost) {
+      if (++hold.lost >= 2) releaseHold()
+      return
+    }
+    hold.lost = 0
+    const m = mapper({ el: video, w: video.videoWidth, h: video.videoHeight, fit: 'cover' })
+    const k = (video.videoWidth / THUMB_W) * m.scale
+    if (Math.hypot(d.dx, d.dy) * k > HOLD_SHIFT || Math.abs(d.s - 1) > 0.08) releaseHold()
+    return
   }
-  if (!scene.ref) return true
-  if (trackingLost) return lastReadAt < lastMotionAt
-  // Décalé de plus de 24 points, ou zoom de plus de 12 % (on s'est approché) :
-  // la lecture d'avant ne colle plus assez, on relit.
-  if (Math.hypot(view.x, view.y) > 24 || Math.abs(view.s - 1) > 0.12) return lastReadAt < lastMotionAt || now - lastReadAt > 2000
-  const wait = scene.items.length === 0 ? 2000 : 10_000
-  if (idleReads < 2 && now - lastReadAt > wait) {
-    idleReads++
-    return true
+  if (++frameCount % 2) return
+  const cur = pyramid(grabThumb(video, video.videoWidth, video.videoHeight))
+  const before = prevFrame
+  prevFrame = cur
+  const step = before ? estimateMotion(before, cur) : null
+  if (!step || step.lost || Math.hypot(step.dx, step.dy) > 0.5 || Math.abs(step.s - 1) > 0.005) lastMotionAt = performance.now()
+}
+
+async function holdFrame() {
+  const t0 = lastMotionAt
+  const vw = video.videoWidth
+  const vh = video.videoHeight
+  const ref = pyramid(grabThumb(video, vw, vh))
+  let bitmap: ImageBitmap
+  try {
+    bitmap = await createImageBitmap(video)
+  } catch {
+    return
   }
-  return false
+  if (mode !== 'live' || hold || lastMotionAt !== t0) {
+    bitmap.close()
+    return
+  }
+  hold = { bitmap, ref, lost: 0 }
+  frameCount = 0
+  showStill()
+  drawStill()
+  while (busy) await new Promise((r) => setTimeout(r, 30))
+  if (hold?.bitmap !== bitmap) return
+  await processOnce(stillSide())
+  lastReadAt = performance.now()
+}
+
+// Le téléphone a bougé : l'image tenue et ses furigana s'effacent.
+function releaseHold() {
+  const h = hold
+  if (!h) return
+  hold = null
+  scene = null
+  anchor = null
+  prevFrame = null
+  lastMotionAt = performance.now()
+  hideCard()
+  draw()
+  const fade = ++stillFade
+  still.style.transition = 'opacity 0.2s ease'
+  still.style.opacity = '0'
+  setTimeout(() => {
+    h.bitmap.close()
+    if (fade !== stillFade) return
+    still.style.transition = ''
+    still.style.opacity = ''
+    still.hidden = true
+  }, 220)
+}
+
+// Caméra coupée (photo, erreur) : l'image tenue n'a plus de sens.
+function dropHold() {
+  if (!hold) return
+  hold.bitmap.close()
+  hold = null
 }
 
 // Lecture impossible (modèles ou dictionnaire) : on arrête tout et on le dit.
@@ -1428,10 +1499,7 @@ async function loop() {
         setStatus('En veille pour ne pas chauffer : touche Reprendre')
         break
       }
-      if (needRead(t)) {
-        await processOnce(settings.res)
-        lastReadAt = performance.now()
-      }
+      if (!hold && t - lastMotionAt >= HOLD_MS && video.videoWidth && video.style.opacity !== '0') await holdFrame()
       await new Promise((r) => setTimeout(r, 100))
     }
   } catch (e) {
@@ -1466,6 +1534,7 @@ let cameraStarting: Promise<void> | null = null
 let cameraGen = 0
 
 function stopCamera() {
+  dropHold()
   cameraGen++
   liveTrack = null
   const stream = video.srcObject as MediaStream | null
@@ -1755,13 +1824,23 @@ function showApp() {
 
 // Fige l'image : la dernière image de la caméra est gardée et la caméra coupée
 // (plus de capteur allumé ni de lecture tant que l'image est figée).
-function freezeFrame() {
+function freezeFrame(): 'held' | 'new' | undefined {
   if (mode !== 'live') return
   log('figer')
   mode = 'frozen'
   resetZoom()
   freezeBtn.textContent = 'Reprendre'
   freezeBtn.classList.add('on')
+  if (hold) {
+    // L'image tenue (déjà lue, ou en cours de lecture) devient l'image figée.
+    frozenBitmap?.close()
+    frozenBitmap = hold.bitmap
+    hold = null
+    showStill()
+    drawStill()
+    stopCamera()
+    return 'held'
+  }
   if (video.videoWidth) {
     const c = document.createElement('canvas')
     c.width = video.videoWidth
@@ -1785,6 +1864,7 @@ function freezeFrame() {
     ctx.drawImage(keep, m.x(0), m.y(0), keep.width * m.scale, keep.height * m.scale)
   }
   stopCamera()
+  return 'new'
 }
 
 // Ouvre une photo prise ou choisie. On passe par une balise <img> : Safari y
@@ -2021,9 +2101,11 @@ freezeBtn.addEventListener('click', async () => {
   if (mode === 'live') {
     // Caméra pas encore ouverte : rien à figer.
     if (!cameraLive() || !video.videoWidth) return
-    freezeFrame()
+    const how = freezeFrame()
     // Sur une image figée, on prend le temps de lire en meilleure résolution.
     while (busy) await new Promise((r) => setTimeout(r, 50))
+    // Image tenue déjà lue : rien à relire.
+    if (how === 'held' && scene && scene.src.el === frozenBitmap) return
     // Attendre le bitmap de l'image figée (quelques millisecondes).
     const frozen = () => (mode as Mode) === 'frozen'
     for (let i = 0; i < 40 && frozen() && !frozenBitmap; i++) await new Promise((r) => setTimeout(r, 25))
@@ -2339,6 +2421,6 @@ if (import.meta.env.DEV) {
       })),
     __vgap: (v: number) => { VGAP = v; layoutKey = null; draw() },
     __raw: () => scene?.items.map((it) => [it.text, Math.round(it.box.x), Math.round(it.box.y), Math.round(it.box.width), Math.round(it.box.height), +it.confidence.toFixed(2)]),
-    __shiori: () => ({ still: still_, mode, running, busy, trackingLost, view, idleReads, sinceMotion: performance.now() - lastMotionAt, sinceRead: performance.now() - lastReadAt, scene: !!scene, ref: !!scene?.ref }),
+    __shiori: () => ({ still: still_, mode, running, busy, trackingLost, view, hold: !!hold, sinceMotion: performance.now() - lastMotionAt, sinceRead: performance.now() - lastReadAt, scene: !!scene, ref: !!scene?.ref }),
   })
 }
