@@ -33,8 +33,13 @@
   position: absolute; z-index: 3; left: 0; right: 0; bottom: var(--tabbar-h); display: flex; align-items: center;
   justify-content: space-between; padding: 14px 28px 16px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.55));
 }
-#bar .round, #bar .spacer { width: 48px; height: 48px; border-radius: 24px; }
-#bar .round { background: rgba(28, 28, 28, 0.75); color: #f4eee1; }
+#bar .tool, #bar .slot { width: 64px; flex: none; }
+#bar .tool {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; border: 0; background: none;
+  color: #f4eee1; font-size: 11px; font-weight: 700; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+#bar .tool .round { width: 48px; height: 48px; border-radius: 24px; background: rgba(28, 28, 28, 0.75); color: #f4eee1; }
+#bar .tool:disabled { opacity: 0.5; }
 #freeze {
   min-width: 132px; height: 56px; padding: 0 24px; border-radius: 28px; border: 0; background: #f4eee1; color: #1e1b18;
   font-size: 16px; font-weight: 700; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
@@ -50,7 +55,7 @@
   display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 17px;
   background: #1c1c1c; color: #ede6d6; font-size: 13px; font-weight: 700;
 }
-#topbar #rotate[hidden] { display: inline-flex !important; visibility: hidden; }
+#topbar .round-spacer { width: 44px; flex: none; }
 #stage[data-mode='frozen'] #topbar, #stage[data-mode='photo'] #topbar { display: flex; }
 #stage[data-mode='picking'] #bar { display: none; }
 /* Frozen image or photo (no tab bar): the bar stays, at the bottom of the
@@ -64,9 +69,9 @@
   background: var(--bg); color: var(--ink); padding: 8px 18px max(16px, env(safe-area-inset-bottom));
   border-radius: 26px 26px 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.4); transition: transform 0.15s ease;
 }
-#stage[data-mode='live'] #sheet { bottom: calc(var(--tabbar-h) + 86px); border-radius: 22px; margin: 0 10px; }
+#stage[data-mode='live'] #sheet { bottom: calc(var(--tabbar-h) + 100px); border-radius: 22px; margin: 0 10px; }
 #stage[data-mode='frozen'] #sheet, #stage[data-mode='photo'] #sheet {
-  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 70px); border-radius: 22px; margin: 0 10px; padding-bottom: 12px;
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 84px); border-radius: 22px; margin: 0 10px; padding-bottom: 12px;
 }
 #sheet .grip { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 6px; flex: none; }
 #sheet .row { display: flex; align-items: center; gap: 10px; }

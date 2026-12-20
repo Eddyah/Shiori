@@ -463,7 +463,9 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
    without a crash. From a photo and from a frozen image, the bottom bar
    stays: a new photo (camera or library) and « Caméra » / « Reprendre »
    work several times in a row (`scripts/test/again.cjs`; v1 had lost these
-   buttons, reported by the user on 2026-12-20).
+   buttons, reported by the user on 2026-12-20). Every control of the
+   prototype is still there and labelled (`scripts/test/controls.cjs`, which
+   lists them): v1 had also hidden « Tourner » behind an unlabelled icon.
 10. **Word card**: tapping a kanji with furigana opens reading and English
     meaning (JMdict); homographs separated by the reading.
 11. **Expected lines on the user's photos** (asked 2026-12-20: stability

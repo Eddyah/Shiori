@@ -55,15 +55,24 @@
       <Icon name="pause" size={14} />
       {mode === 'photo' ? 'Photo' : 'Image figée'}
     </span>
-    <button id="rotate" type="button" class="round" aria-label="Tourner la photo" hidden><Icon name="rotate" /></button>
+    <span class="round-spacer" aria-hidden="true"></span>
   </div>
 
   <div id="status" aria-live="polite"></div>
 
+  <!-- Labelled tools, as in the prototype: Photo (camera or library), the main
+       button (Figer / Reprendre / Caméra) and Tourner on a photo. -->
   <nav id="bar" hidden>
-    <label class="round" aria-label="Prendre ou choisir une photo"><Icon name="photo" /><input id="photo" type="file" accept="image/*" hidden /></label>
+    <label class="tool" aria-label="Prendre ou choisir une photo">
+      <span class="round"><Icon name="photo" /></span><span class="cap">Photo</span>
+      <input id="photo" type="file" accept="image/*" hidden />
+    </label>
     <button id="freeze" type="button">Figer</button>
-    <span class="spacer" aria-hidden="true"></span>
+    <span class="slot">
+      <button id="rotate" type="button" class="tool" aria-label="Tourner la photo d'un quart de tour" hidden>
+        <span class="round"><Icon name="rotate" /></span><span class="cap">Tourner</span>
+      </button>
+    </span>
   </nav>
 
   <section id="sheet" hidden>

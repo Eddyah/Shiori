@@ -16,10 +16,10 @@ const URL = process.argv[2], tag = process.argv[3]
   await p.addInitScript(() => localStorage.setItem('toumei-proto', JSON.stringify({ model: 'v6-small', res: 1280, backend: 'wasm', interval: -1, boxes: false, known: 0 })))
   await p.goto(URL)
   const mode = () => p.evaluate(() => document.getElementById('stage').dataset.mode)
-  const state = async (what) => console.log(what.padEnd(28), 'mode', await mode(), '| bar', await p.isVisible('#bar'), '| photo btn', await p.isVisible('#bar label.round'), '| main btn', JSON.stringify(await p.locator('#freeze').innerText()), '| tabbar', await p.locator('.tabbar').count())
+  const state = async (what) => console.log(what.padEnd(28), 'mode', await mode(), '| bar', await p.isVisible('#bar'), '| photo btn', await p.isVisible('#bar label.tool'), '| main btn', JSON.stringify(await p.locator('#freeze').innerText()), '| tabbar', await p.locator('.tabbar').count())
   const photo = async (f, first) => {
     const prev = await p.evaluate(() => document.getElementById('status').innerText)
-    if (!first) await p.click('#bar label.round', { trial: true }) // must be clickable (not covered)
+    if (!first) await p.click('#bar label.tool', { trial: true }) // must be clickable (not covered)
     await p.setInputFiles(first ? '#photo-intro' : '#photo', f)
     await p.waitForFunction((prev) => { const s = document.getElementById('status').innerText; return /zones/.test(s) && s !== prev }, prev, { timeout: 240000 })
     await p.waitForTimeout(1000)
