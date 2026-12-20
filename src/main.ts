@@ -1506,8 +1506,8 @@ function firstFrame() {
 
 // Zoom de la caméra. Sur les caméras virtuelles de l'iPhone, Safari compte le
 // zoom à partir de l'objectif principal (min 0,5 = ultra grand-angle) : ×1
-// donne le cadrage de l'app Appareil photo. Si le minimum est 1 (ultra
-// grand-angle = ×1), on prend ×1,5. Un pincement sur l'image en direct change
+// donne le cadrage de l'app Appareil photo, ×2 était trop serré, ×1 rendait
+// les caractères trop petits pour la détection (2026-12-20) : ×1,5. Un pincement sur l'image en direct change
 // le zoom, et l'app le retient.
 const ZOOM_KEY = 'shiori.zoom'
 let liveTrack: MediaStreamTrack | null = null
@@ -1521,7 +1521,7 @@ async function tuneCamera(track: MediaStreamTrack | undefined, label: string) {
     zoomRange = caps.zoom && caps.zoom.max > caps.zoom.min ? { min: caps.zoom.min, max: caps.zoom.max } : null
     if (zoomRange && /triple|dual|double/i.test(label)) {
       const saved = Number(localStorage.getItem(ZOOM_KEY))
-      const wanted = saved > 0 ? saved : zoomRange.min < 1 ? 1 : 1.5
+      const wanted = saved > 0 ? saved : 1.5
       advanced.push({ zoom: Math.min(zoomRange.max, Math.max(zoomRange.min, wanted)) })
     }
     if (caps.focusMode?.includes('continuous')) advanced.push({ focusMode: 'continuous' })

@@ -136,8 +136,9 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   l'écran d'accueil le dit, avec la dernière étape et un bouton « Copier le
   rapport ». Plantage pendant la traduction : elle est coupée (sinon elle
   se relancerait toute seule). Rien n'est envoyé.
-- Zoom : par défaut ×1 quand Safari compte le zoom depuis l'objectif
-  principal (minimum 0,5), sinon ×1,5 ; pincer l'image en direct change le
+- Zoom : ×1,5 par défaut (Safari compte le zoom depuis l'objectif principal :
+  ×2 trop serré, ×1 caractères trop petits, des bulles n'étaient plus
+  lues) ; pincer l'image en direct change le
   zoom, retenu (`shiori.zoom`). La vidéo reste cachée, et l'image figée
   affichée, jusqu'à ce que la caméra soit au bon zoom (pas d'à-coup).
 - CI : les modèles sont gardés en cache (`actions/cache`) et les
