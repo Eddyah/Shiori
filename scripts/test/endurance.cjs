@@ -1,0 +1,32 @@
+// Test d'endurance : N lectures de photos enchaînées (mode photo, WebAssembly).
+// Usage : URL=http://localhost:5200/ N=100 FILES=a.jpg,b.jpg node scripts/test/endurance.cjs
+// (après npm run build et npx vite preview --port 5200). Vérifier : aucun
+// « timeout », pas de PAGEERROR, le même nombre de zones à chaque passage d'un
+// même fichier (ligne ZONES), mémoire du renderer en dents de scie sans hausse.
+const { chromium } = require('playwright');
+const { execSync } = require('child_process');
+const rss = () => { const out = execSync("ps -eo rss,args | grep -E 'chrom' | grep -v grep || true").toString().trim().split('\n'); let tot = 0, ren = 0, gpu = 0; for (const l of out) { const kb = +l.trim().split(/\s+/)[0]; if (!kb) continue; tot += kb; if (/--type=renderer/.test(l)) ren += kb; if (/--type=gpu-process/.test(l)) gpu += kb } return `total ${Math.round(tot/1024)} Mo, renderer ${Math.round(ren/1024)} Mo, gpu ${Math.round(gpu/1024)} Mo` };
+(async () => {
+  const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+  const ctx = await b.newContext({ viewport: { width: 440, height: 956 } });
+  const p = await ctx.newPage();
+  p.on('pageerror', e => console.log('PAGEERROR', e.message));
+  await p.addInitScript(() => localStorage.setItem('toumei-proto', JSON.stringify({ model: 'v6-small', res: 1280, backend: 'wasm', interval: -1, boxes: false, known: 0 })));
+  await p.goto(process.env.URL || 'http://localhost:5199/');
+  const files = (process.env.FILES || ['v1','h1','a4dense','manga1','v1_cw5','a4vert','h2','manga2'].map(n => '/tmp/synth/' + n + '.jpg').join(',')).split(',');
+  const zones = []; const n = +(process.env.N || 100); const T0 = Date.now();
+  for (let i = 0; i < n; i++) {
+    const f = files[i % files.length];
+    const prev = await p.evaluate(() => document.getElementById('status').innerText);
+    await p.setInputFiles(i === 0 ? '#photo-intro' : '#photo', f);
+    await p.waitForFunction((prev) => { const s = document.getElementById('status').innerText; return /zones|impossible/.test(s) && s !== prev }, prev, { timeout: 120000 }).catch(() => console.log('timeout', i + 1));
+    const st = await p.evaluate(() => document.getElementById("status").innerText); zones.push(f.split("/").pop() + ":" + (st.match(/(\d+) zones/) || [])[1]);
+    if ((i + 1) % 5 === 0 || i === 0) {
+      const heap = await p.evaluate(() => Math.round(performance.memory.usedJSHeapSize / 1048576));
+      console.log(`lecture ${i + 1} · ${Math.round((Date.now() - T0) / 1000)} s · ${await p.evaluate(() => document.getElementById('status').innerText)} · tas JS page ${heap} Mo · ${rss()}`);
+    }
+  }
+  console.log("ZONES", zones.join(" "));
+  console.log(await p.evaluate(() => JSON.parse(localStorage.getItem('shiori-journal') || '[]').map(x => x[1]).filter(x => /OCR/.test(x)).join(' / ')));
+  await b.close();
+})();

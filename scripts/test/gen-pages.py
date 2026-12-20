@@ -1,0 +1,53 @@
+# Pages japonaises générées pour les tests de non-régression (jamais de photos
+# de l'utilisatrice dans le repo). Usage : python3 gen-pages.py <dossier>
+# Police : IPAGothic (paquet fonts-ipafont-gothic) ou chemin dans $JP_FONT.
+import os, sys, random
+from PIL import Image, ImageDraw, ImageFont
+out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/synth'
+os.makedirs(out, exist_ok=True)
+FONT = os.environ.get('JP_FONT', '/usr/share/fonts/truetype/ipafont-gothic/ipag.ttf')
+sents = ["今日は朝から雨が降っていた。", "駅まで歩く途中で、古い本屋に寄ってみた。", "店の奥には誰もいなかった。",
+         "棚の上に小さな箱が置いてあった。", "「これは何ですか」と私は聞いた。", "答えはなかったが、窓の外で猫が鳴いた。",
+         "家に帰って箱を開けると、中には手紙が入っていた。", "読み終わるまでに一時間もかかった。"]
+def text(seed, n=30):
+    random.seed(seed); return ''.join(random.choice(sents) for _ in range(n))
+def vertical(w, h, name, seed, size=40, step=80):
+    font = ImageFont.truetype(FONT, size); img = Image.new('RGB', (w, h), (245, 240, 228)); d = ImageDraw.Draw(img)
+    t = text(seed, 200); x = w - 120; i = 0
+    while x > 80:
+        y = 140
+        while y < h - 160 and i < len(t):
+            d.text((x, y), t[i], font=font, fill=(25, 25, 25)); y += size + 4; i += 1
+        x -= step
+    img.save(f'{out}/{name}', quality=90); return img
+def horizontal(w, h, name, seed, size=40, lead=70):
+    font = ImageFont.truetype(FONT, size); img = Image.new('RGB', (w, h), (250, 250, 250)); d = ImageDraw.Draw(img)
+    t = text(seed, 200); y = 160; i = 0; per = (w - 160) // (size + 2)
+    while y < h - 160 and i < len(t):
+        d.text((80, y), t[i:i + per], font=font, fill=(20, 20, 20)); i += per; y += lead
+    img.save(f'{out}/{name}', quality=90); return img
+def manga(w, h, name, seed):
+    # Cases et bulles ovales avec 2 ou 3 colonnes verticales chacune.
+    random.seed(seed); font = ImageFont.truetype(FONT, 34)
+    img = Image.new('RGB', (w, h), (240, 238, 232)); d = ImageDraw.Draw(img)
+    for (x0, y0, x1, y1) in [(60, 60, w // 2 - 20, h // 2 - 20), (w // 2 + 20, 60, w - 60, h // 2 - 20), (60, h // 2 + 20, w - 60, h - 60)]:
+        d.rectangle((x0, y0, x1, y1), outline=(0, 0, 0), width=5)
+        bx, by = x0 + 60, y0 + 50
+        cols = random.choice([2, 3]); bw, bh = cols * 48 + 60, 330
+        d.ellipse((bx, by, bx + bw, by + bh), fill=(255, 255, 255), outline=(0, 0, 0), width=4)
+        s = random.choice(sents)
+        for c in range(cols):
+            x = bx + bw - 60 - c * 48
+            for k, ch in enumerate(s[c * 7:(c + 1) * 7]):
+                d.text((x, by + 40 + k * 38), ch, font=font, fill=(0, 0, 0))
+    img.save(f'{out}/{name}', quality=90)
+vertical(1440, 1920, 'v1.jpg', 1); vertical(1440, 1920, 'v2.jpg', 2)
+horizontal(1080, 1920, 'h1.jpg', 3); horizontal(1920, 1440, 'h2.jpg', 4)
+# Page A4 dense (le cas qui faisait planter) : petits caractères, longues lignes.
+horizontal(1440, 1920, 'a4dense.jpg', 5, size=22, lead=34)
+vertical(1920, 1440, 'a4vert.jpg', 6, size=24, step=40)
+# Pages penchées : uniformément (à redresser) de 4 et 5 degrés.
+Image.open(f'{out}/v1.jpg').rotate(-5, fillcolor=(40, 40, 40)).save(f'{out}/v1_cw5.jpg', quality=90)
+Image.open(f'{out}/h1.jpg').rotate(4, fillcolor=(40, 40, 40)).save(f'{out}/h1_ccw4.jpg', quality=90)
+manga(1440, 1920, 'manga1.jpg', 7); manga(1440, 1920, 'manga2.jpg', 8)
+print('pages écrites dans', out)
