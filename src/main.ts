@@ -867,8 +867,60 @@ function otherPage(ps: Placed[], items: OcrItem[]): Set<Placed> {
   return out
 }
 
+// Livre ouvert, texte horizontal (cahier d'exercices, 2026-12-20) : la page
+// voisine n'apparaît qu'en bande étroite au bord de la photo, ses lignes
+// coupées par ce bord. On cherche, de chaque côté, au moins 2 lignes coupées
+// par le bord, une limite qu'aucune ligne de la page principale ne traverse
+// juste avant elles, une bande de moins de 35 % de la largeur, et en face au
+// moins 4 longues lignes (8 signes) : tout ce qui est dans la bande est écarté.
+function otherPageH(ps: Placed[], items: OcrItem[]): Set<Placed> {
+  const out = new Set<Placed>()
+  if (!scene) return out
+  const W = scene.src.w / scene.ratio // largeur de l'image lue par l'OCR
+  const edge = W * 0.015
+  const lines = ps.filter((p) => p.orient === 'h' && p.n >= 3)
+  if (lines.filter((p) => p.n >= 8).length < 4) return out
+  const box = (p: Placed) => items[p.i].box
+  const char = (p: Placed) => box(p).height
+  for (const side of [1, -1]) {
+    const cut = lines.filter((p) => (side > 0 ? box(p).x + box(p).width >= W - edge : box(p).x <= edge))
+    if (cut.length < 2) continue
+    // Limite : le début (côté page principale) des lignes coupées. La reliure
+    // n'est pas toujours droite dans la photo : droite x = a + b·y ajustée sur
+    // ces débuts, puis poussée pour les laisser tous du côté de la bande.
+    const pts = cut.map((p) => ({ x: side > 0 ? box(p).x : box(p).x + box(p).width, y: box(p).y + box(p).height / 2 }))
+    const my = pts.reduce((s, q) => s + q.y, 0) / pts.length
+    const mx = pts.reduce((s, q) => s + q.x, 0) / pts.length
+    const vy = pts.reduce((s, q) => s + (q.y - my) ** 2, 0)
+    let slope = vy > 0 ? pts.reduce((s, q) => s + (q.y - my) * (q.x - mx), 0) / vy : 0
+    if (Math.abs(slope) > 0.3) slope = 0
+    const shift = side > 0 ? Math.min(...pts.map((q) => q.x - (mx + slope * (q.y - my)))) : Math.max(...pts.map((q) => q.x - (mx + slope * (q.y - my))))
+    const g = (y: number) => mx + slope * (y - my) + shift
+    const width = Math.max(...pts.map((q) => (side > 0 ? W - g(q.y) : g(q.y))))
+    if (width > W * 0.35) continue
+    const inStrip = (p: Placed) => {
+      const b = box(p)
+      const cx = b.x + b.width / 2
+      const gy = g(b.y + b.height / 2)
+      return side > 0 ? cx > gy : cx < gy
+    }
+    const c = 0.5 * Math.min(...cut.map(char))
+    const crossing = lines.filter((p) => {
+      if (inStrip(p)) return false
+      const gy = g(box(p).y + box(p).height / 2)
+      return side > 0 ? box(p).x + box(p).width > gy + c : box(p).x < gy - c
+    })
+    if (crossing.length) continue
+    const main = lines.filter((p) => !inStrip(p) && p.n >= 8)
+    if (main.length < 4) continue
+    for (const p of ps) if (inStrip(p)) out.add(p)
+  }
+  return out
+}
+
 function layoutBubbles(ps: Placed[], items: OcrItem[]): Bubble[] {
   const away = otherPage(ps, items)
+  for (const p of otherPageH(ps, items)) away.add(p)
   if (away.size) ps = ps.filter((p) => !away.has(p))
   if (textMode === 'manga') return groupBubbles(ps, items)
   const force = textMode === 'texte'
