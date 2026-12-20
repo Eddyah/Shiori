@@ -1,8 +1,12 @@
 name: Deploy to GitHub Pages
 
+# The site holds two apps built from two branches:
+# - main (the live app) at the root: https://eddyah.github.io/Shiori/
+# - v1 (the version being built) at /v1/: https://eddyah.github.io/Shiori/v1/
+# A push to either branch rebuilds both, so neither disappears.
 on:
   push:
-    branches: [main]
+    branches: [main, v1]
   workflow_dispatch:
 
 # Minimal permissions: only the deploy job can publish to Pages.
@@ -19,17 +23,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: site/main
+      # Branch v1 may not exist (before it is created, or after it is merged).
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: v1
+          path: site/v1
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+          cache-dependency-path: site/*/package-lock.json
       # Models kept from one build to the next: Hugging Face rate-limits
       # downloads (error 429) and they do not change.
       - uses: actions/cache@v4
         with:
-          path: public/models
-          key: models-${{ hashFiles('scripts/copy-assets.mjs') }}
+          path: shared/models
+          key: models-${{ hashFiles('site/*/scripts/copy-assets.mjs') }}
           restore-keys: models-
       # JMdict dictionary (EDRDG): renewed monthly, as its licence asks
       # (up-to-date data).
@@ -37,13 +50,30 @@ jobs:
         run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
-          path: .cache
+          path: shared/cache
           key: jmdict-${{ steps.month.outputs.month }}
-      - run: npm run build
+      - name: Build both apps
+        run: |
+          set -euo pipefail
+          mkdir -p shared/models shared/cache out
+          build() { # $1: branch folder, $2: path on the site
+            local dir="site/$1"
+            mkdir -p "$dir/public/models" "$dir/.cache"
+            cp -r shared/models/. "$dir/public/models/"
+            cp -r shared/cache/. "$dir/.cache/"
+            # Each app shows its own commit as its version.
+            (cd "$dir" && npm ci && GITHUB_SHA="$(git rev-parse HEAD)" npm run build)
+            cp -r "$dir/public/models/." shared/models/
+            cp -r "$dir/.cache/." shared/cache/
+            mkdir -p "out/$2"
+            cp -r "$dir/dist/." "out/$2"
+          }
+          build main .
+          if [ -d site/v1/.git ]; then build v1 v1; fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: out
 
   deploy:
     needs: build

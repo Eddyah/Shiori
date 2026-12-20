@@ -4,7 +4,9 @@ import { thirdPartyNotices } from './scripts/third-party-notices.ts'
 
 // App version: commit and build date, shown in the panel.
 const sha = (process.env.GITHUB_SHA ?? execSync('git rev-parse HEAD').toString()).trim().slice(0, 7)
-const date = new Date().toISOString().slice(0, 16).replace('T', ' ')
+// Commit date, not build date: a build of the other branch on the same site
+// must not change this app's version (which would reload it for nothing).
+const date = new Date(execSync('git log -1 --format=%cI').toString().trim()).toISOString().slice(0, 16).replace('T', ' ')
 const version = `${sha} (${date} UTC)`
 
 // ONNX Runtime (WebGPU) keeps freed buffers to reuse them, up to

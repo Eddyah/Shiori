@@ -39,6 +39,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return
   const scope = new URL(self.registration.scope)
   if (!url.pathname.startsWith(scope.pathname)) return
+  // Apps published under this one (v1, prototype) have their own worker.
+  if (/^(v1|prototype)(\/|$)/.test(url.pathname.slice(scope.pathname.length))) return
   if (request.mode === 'navigate') {
     // ?v=… only bypasses the HTTP cache: a single copy of the page.
     event.respondWith(networkFirst(request, scope.href))
