@@ -556,11 +556,14 @@ function sameBubble(a: Placed, b: Placed, items: OcrItem[]) {
     const wb = Math.min(B.w, B.h)
     if (Math.max(wa, wb) > 1.8 * Math.min(wa, wb)) return false
     const gap = Math.max(B.x - (A.x + A.w), A.x - (B.x + B.w))
-    return gap <= 0.9 * Math.max(wa, wb) && overlap(A.y, A.y + A.h, B.y, B.y + B.h) > 0
+    // Les colonnes d'une bulle partent presque du même haut : la plus courte
+    // est en bonne partie à côté de l'autre. Deux bulles l'une sous l'autre ne
+    // se touchent que par un coin (2026-12-20, bulles collées en une).
+    return gap <= 0.9 * Math.max(wa, wb) && overlap(A.y, A.y + A.h, B.y, B.y + B.h) >= 0.5 * Math.min(A.h, B.h)
   }
   if (Math.max(A.h, B.h) > 1.8 * Math.min(A.h, B.h)) return false
   const gap = Math.max(B.y - (A.y + A.h), A.y - (B.y + B.h))
-  return gap <= 0.9 * Math.max(A.h, B.h) && overlap(A.x, A.x + A.w, B.x, B.x + B.w) > 0
+  return gap <= 0.9 * Math.max(A.h, B.h) && overlap(A.x, A.x + A.w, B.x, B.x + B.w) >= 0.3 * Math.min(A.w, B.w)
 }
 
 function groupBubbles(ps: Placed[], items: OcrItem[]): Bubble[] {

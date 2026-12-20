@@ -86,6 +86,9 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   de l'encre (avec l'encre, des bulles voisines se collaient, 2026-12-19),
   et deux lignes séparées par un trait (bord de bulle, de case, pli de
   page) ne vont jamais dans la même bulle (`wallBetween`, `src/ink.ts`).
+  Deux colonnes ne sont de la même bulle que si elles se recouvrent sur au
+  moins la moitié de la plus courte (lignes : 30 % de la plus courte) : deux
+  bulles l'une sous l'autre ne se touchent que par un coin (2026-12-20).
 - Les furigana suivent le texte quand la caméra bouge ou s'approche (suivi
   du décalage et du zoom entre deux lectures, `src/track.ts`). Un zoom de
   plus de 12 % relance une lecture une fois la caméra stable.
