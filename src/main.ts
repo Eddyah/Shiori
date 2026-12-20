@@ -241,9 +241,46 @@ function abortPendingOcr() {
   pendingOcr = new Map()
 }
 
+// Filet de sécurité mémoire (plantage du 2026-12-20, demande : lire 100 pages
+// d'affilée) : le worker OCR est remplacé toutes les RECYCLE_READS lectures.
+// L'ancien rend d'abord sa mémoire GPU (sessions et appareil détruits), puis
+// le nouveau charge les modèles depuis le cache (environ 1 s) ; la lecture
+// suivante l'attend. Rien ne se voit à l'écran.
+const RECYCLE_READS = 20
+let ocrReads = 0
+let gpuCacheMb = 0 // mémoire gardée en réserve par ONNX Runtime après la dernière lecture
+let recycling = false
+function recycleOcrWorker() {
+  if (recycling) return
+  recycling = true
+  const old = ocrWorker
+  log(`OCR : relance préventive après ${ocrReads} lectures`)
+  const disposed = new Promise<void>((resolve) => {
+    const t = setTimeout(resolve, 3000)
+    old.onmessage = (e: MessageEvent<OcrResponse>) => {
+      if (e.data.type !== 'disposed') return
+      clearTimeout(t)
+      resolve()
+    }
+    old.onerror = () => {
+      clearTimeout(t)
+      resolve()
+    }
+  })
+  old.postMessage({ type: 'dispose' })
+  const next = disposed.then(() => {
+    recycling = false
+    startOcrWorker()
+    return ocrReady
+  })
+  next.catch(() => {})
+  ocrReady = next
+}
+
 function startOcrWorker() {
   ocrWorker?.terminate()
   abortPendingOcr()
+  ocrReads = 0
   ocrFailed = null
   ocrErrorsInRow = 0
   env.ocrInitMs = 0
@@ -275,6 +312,8 @@ function startOcrWorker() {
         resolve()
       } else if (m.type === 'result') {
         ocrErrorsInRow = 0
+        ocrReads++
+        gpuCacheMb = Math.round((m.gpuCache ?? 0) / 1048576)
         pendingOcr.get(m.id)?.({ ms: m.ms, items: m.items, detect: m.detect })
         pendingOcr.delete(m.id)
       } else if (m.type === 'error') {
@@ -353,7 +392,7 @@ const runOcr = (bitmap: ImageBitmap) =>
       clearTimeout(timer)
       resolve(r)
     })
-    log(`lecture ${bitmap.width}×${bitmap.height}`)
+    log(`lecture ${bitmap.width}×${bitmap.height}${env.providers.startsWith('webgpu') ? ` · réserve GPU ${gpuCacheMb} Mo` : ''}`)
     ocrWorker.postMessage({ type: 'run', id, bitmap }, [bitmap])
   })
 const runLang = (texts: string[]) =>
@@ -1606,6 +1645,7 @@ async function processOnce(maxSide: number) {
     const ocr = await runOcr(sent)
     // Plusieurs erreurs de suite (GPU perdu au retour d'arrière-plan…) : on relance le worker.
     if (ocrErrorsInRow >= 3) startOcrWorker()
+    else if (ocrReads >= RECYCLE_READS) recycleOcrWorker()
     if (ocr.aborted) return
     const lang = await runLang(ocr.items.map((it) => it.text))
     if (src.el === currentSource()?.el) {

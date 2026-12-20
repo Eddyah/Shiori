@@ -145,7 +145,18 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   sur l'image entière. Détecter par morceaux a été essayé : moins bon (le
   modèle colle les colonnes voisines). Le cache de tampons WebGPU d'ONNX
   Runtime est plafonné à 2 tampons par taille à partir de 16 Mo (plugin
-  dans `vite.config.ts`). Si iOS ferme quand même la page pendant une
+  dans `vite.config.ts`). Plantage du 2026-12-20 (photos et images figées
+  enchaînées) : chaque taille d'image remplissait d'autres cases de cette
+  réserve, jusqu'à 1,5 Go possibles. La réserve est donc aussi plafonnée au
+  total (128 Mo, `GPU_CACHE_BUDGET` ; le build échoue si une autre version
+  d'ONNX Runtime ne contient plus les motifs à modifier), et le worker OCR
+  est remplacé toutes les 20 lectures (`recycleOcrWorker`) : l'ancien
+  détruit ses sessions et son appareil WebGPU avant que le nouveau charge
+  les modèles (environ 1 s, invisible). Le journal note la réserve GPU à
+  chaque lecture (« réserve GPU … Mo »). Objectif de l'utilisatrice : lire
+  100 pages d'affilée sans plantage. WebGPU ne peut pas être mesuré ici
+  (Chromium sans vrai GPU ne finit aucune lecture) : test d'endurance en
+  WebAssembly, sur des pages générées. Si iOS ferme quand même la page pendant une
   lecture de photo, les suivantes sont lues en 1280 px jusqu'à la version
   suivante.
 - Mode photo : la caméra en direct est coupée avant d'ouvrir l'appareil

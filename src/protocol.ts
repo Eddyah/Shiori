@@ -11,6 +11,7 @@ export type OcrItem = { text: string; box: Box; confidence: number; ink?: Box; w
 export type OcrRequest =
   | { type: 'init'; model: ModelId; backend: Backend; detThresh?: number; detPixels?: number }
   | { type: 'run'; id: number; bitmap: ImageBitmap }
+  | { type: 'dispose' }
 
 export type OcrResponse =
   | {
@@ -22,7 +23,8 @@ export type OcrResponse =
       localModels: boolean
       crossOriginIsolated: boolean
     }
-  | { type: 'result'; id: number; ms: number; items: OcrItem[]; detect?: string }
+  | { type: 'result'; id: number; ms: number; items: OcrItem[]; detect?: string; gpuCache?: number }
+  | { type: 'disposed' }
   | { type: 'error'; id?: number; message: string }
 
 export type Token = {

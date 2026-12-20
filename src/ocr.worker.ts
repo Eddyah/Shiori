@@ -19,6 +19,50 @@ const PRESETS: Record<ModelId, { detection: string; recognition: string; charact
   'v5-mobile': V5_MOBILE_MODEL,
 }
 
+// Mesure de la mémoire GPU (développement seulement) : tampons vivants et pipelines.
+const gpuStat = { bytes: 0, peak: 0, buffers: 0, pipelines: 0 }
+if (import.meta.env.DEV && typeof GPUDevice !== 'undefined') {
+  const live = new Map<GPUBuffer, number>()
+  const create = GPUDevice.prototype.createBuffer
+  GPUDevice.prototype.createBuffer = function (desc: GPUBufferDescriptor) {
+    const b = create.call(this, desc)
+    live.set(b, desc.size)
+    gpuStat.bytes += desc.size
+    gpuStat.buffers = live.size
+    gpuStat.peak = Math.max(gpuStat.peak, gpuStat.bytes)
+    return b
+  }
+  const destroy = GPUBuffer.prototype.destroy
+  GPUBuffer.prototype.destroy = function () {
+    const n = live.get(this)
+    if (n !== undefined) {
+      live.delete(this)
+      gpuStat.bytes -= n
+      gpuStat.buffers = live.size
+    }
+    return destroy.call(this)
+  }
+  for (const name of ['createComputePipeline', 'createComputePipelineAsync'] as const) {
+    const f = GPUDevice.prototype[name] as (...a: unknown[]) => unknown
+    ;(GPUDevice.prototype as unknown as Record<string, unknown>)[name] = function (this: GPUDevice, ...a: unknown[]) {
+      gpuStat.pipelines++
+      return f.apply(this, a)
+    }
+  }
+}
+
+// Appareil WebGPU créé par ONNX Runtime : gardé pour le détruire avant que
+// le worker soit remplacé (sinon iOS peut garder sa mémoire un moment).
+const devices: GPUDevice[] = []
+if (typeof GPUAdapter !== 'undefined') {
+  const request = GPUAdapter.prototype.requestDevice
+  GPUAdapter.prototype.requestDevice = async function (this: GPUAdapter, desc?: GPUDeviceDescriptor) {
+    const d = await request.call(this, desc)
+    devices.push(d)
+    return d
+  }
+}
+
 let service: PaddleOcrService | null = null
 let canvas: OffscreenCanvas | null = null
 
@@ -206,6 +250,7 @@ function findWalls(ctx: OffscreenCanvasRenderingContext2D, items: OcrItem[]) {
 async function run(id: number, bitmap: ImageBitmap) {
   if (!service) throw new Error('OCR pas encore prêt')
   setDetectionSize(bitmap.width, bitmap.height)
+  const bitmapSize = `${bitmap.width}×${bitmap.height}`
   if (!canvas || canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
     canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
   }
@@ -219,7 +264,13 @@ async function run(id: number, bitmap: ImageBitmap) {
     .filter((r) => r.text.trim().length > 0)
     .map((r) => ({ text: r.text, box: r.box, confidence: r.confidence, ink: findInk(ctx, r.text, r.box) }))
   findWalls(ctx, items)
-  post({ type: 'result', id, ms, items, detect: lastDetect })
+  if (import.meta.env.DEV) {
+    const mb = (n: number) => Math.round(n / 1048576)
+    const kept = mb((globalThis as { __ortFree?: number }).__ortFree ?? 0)
+    console.log(`GPU ${bitmapSize} vivants ${mb(gpuStat.bytes)} Mo (${gpuStat.buffers} tampons), réserve ${kept} Mo, pic ${mb(gpuStat.peak)} Mo, pipelines ${gpuStat.pipelines}`)
+    gpuStat.peak = gpuStat.bytes
+  }
+  post({ type: 'result', id, ms, items, detect: lastDetect, gpuCache: (globalThis as { __ortFree?: number }).__ortFree ?? 0 })
 }
 
 self.onmessage = async (event: MessageEvent<OcrRequest>) => {
@@ -231,6 +282,18 @@ self.onmessage = async (event: MessageEvent<OcrRequest>) => {
       await init(msg.model, msg.backend)
     }
     else if (msg.type === 'run') await run(msg.id, msg.bitmap)
+    else if (msg.type === 'dispose') {
+      // Remplacement du worker (toutes les N lectures) : on rend tout tout de suite.
+      try {
+        await service?.destroy()
+      } catch {
+        // déjà libéré
+      }
+      service = null
+      canvas = null
+      for (const d of devices.splice(0)) d.destroy()
+      post({ type: 'disposed' })
+    }
   } catch (e) {
     post({ type: 'error', id: msg.type === 'run' ? msg.id : undefined, message: e instanceof Error ? e.message : String(e) })
   }
