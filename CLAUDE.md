@@ -382,6 +382,17 @@ repo (`/tmp`), puis on les supprime (voir plus bas).
    suite sans plantage.
 10. **Fiche de mot** : toucher un kanji à furigana ouvre lecture et sens
     anglais (JMdict) ; homographes départagés par la lecture.
+11. **Lignes attendues sur ses photos** (demandé le 2026-12-20 : la stabilité
+    seule n'avait pas vu les « phrases » 13 et 14 venues de nulle part, ni le
+    haut d'une page d'exercices jamais lu) : pour chaque photo envoyée par
+    l'utilisatrice, une liste des lignes attendues, écrite à la main en
+    regardant la photo, gardée **hors du repo** (dossier du projet
+    `/mnt/project-files/tests/attendu/`, un fichier par photo, nommé par
+    l'empreinte md5 de la photo). Chaque test compare la lecture à cette
+    liste : aucune ligne oubliée, rien de lu en trop (motifs, bouts de
+    lignes en double, furigana imprimés), rien de la page voisine. Un écart
+    bloque la mise en ligne, ou se note comme limite connue avec l'accord de
+    l'utilisatrice.
 
 Après la mise en ligne : attendre la CI, vérifier que le site en ligne
 montre la nouvelle version (`version.json`), puis dire à l'utilisatrice ce
