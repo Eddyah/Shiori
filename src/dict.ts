@@ -45,12 +45,14 @@ export type Word = { start: number; len: number; surface: string; lemma: string;
 
 // Plusieurs mots s'écrivent pareil (今日 : きょう, こんにち) : on garde celui dont la
 // lecture est celle du texte, sinon un mot courant.
-function pick(list: Raw[], reading: string, exact: boolean) {
+// strict : la lecture doit correspondre (mots composés : 4時に n'est pas 時に « by the way »).
+function pick(list: Raw[], reading: string, exact: boolean, strict = false) {
   let best: { raw: Raw; reading: string; score: number } | null = null
   for (const raw of list) {
     const rs = raw[0].split('、')
     const same = reading ? rs.find((r) => kataToHira(r) === reading) : undefined
     const near = reading ? rs.find((r) => kataToHira(r).slice(0, 2) === reading.slice(0, 2)) : undefined
+    if (strict && reading && !same && !near) continue
     const score = (same && exact ? 4 : 0) + (near ? 2 : 0) + raw[1]
     if (!best || score > best.score) best = { raw, reading: same ?? near ?? rs[0], score }
   }
@@ -96,9 +98,9 @@ export async function lookupWords(tokens: Token[]): Promise<Word[]> {
       const lemma = part.slice(0, -1).map((t) => t.surface).join('') + part[part.length - 1].base
       for (const key of [s, lemma]) {
         const list = loaded.get(key)
-        const p = list && pick(list, part.map((t) => t.reading).join(''), key === s)
+        const p = list && pick(list, part.map((t) => t.reading).join(''), key === s, true)
         if (!p) continue
-        found = { start: tk.start, len: [...s].length, surface: s, lemma: key, reading: kataToHira(p.reading), senses: p.raw.slice(2) as string[] }
+        found = { start: tk.start, len: [...s].length, surface: s, lemma: key, reading: p.reading, senses: p.raw.slice(2) as string[] }
         break
       }
     }
@@ -109,7 +111,7 @@ export async function lookupWords(tokens: Token[]): Promise<Word[]> {
         if (!list) continue
         const p = pick(list, tk.reading, key === tk.surface)
         if (p) {
-          found = { start: tk.start, len: [...tk.surface].length, surface: tk.surface, lemma: key, reading: kataToHira(p.reading), senses: p.raw.slice(2) as string[] }
+          found = { start: tk.start, len: [...tk.surface].length, surface: tk.surface, lemma: key, reading: p.reading, senses: p.raw.slice(2) as string[] }
           break
         }
       }
