@@ -1,12 +1,10 @@
 # Shiori (栞)
 
-The repo is called Toumei; the app is called Shiori.
-
 Read Japanese with your phone camera: the app adds furigana above the kanji.
 Web app for iPhone, everything runs on the phone.
 
 Current state: measurement prototype (camera, OCR, furigana), live at
-https://eddyah.github.io/Toumei/
+https://eddyah.github.io/Shiori/
 
 ## Run locally
 

@@ -22,8 +22,8 @@ This file guides Claude when working in this repo.
 
 ## The project
 
-The app is called **Shiori** (栞, "bookmark"); the repo keeps the name
-Toumei. It is an app for reading Japanese: you scan a text with the phone
+The app is called **Shiori** (栞, "bookmark"), and so is the repo
+(`Eddyah/Shiori`, called Toumei until 2026-12-20). It is an app for reading Japanese: you scan a text with the phone
 camera and the app adds furigana above the kanji, a bit like Google Lens.
 Built from scratch.
 
@@ -60,7 +60,11 @@ Built from scratch.
 
 ### Measurement prototype: results (test iPhone, 2026-12-18)
 
-Live: https://eddyah.github.io/Toumei/ (capital T, `/toumei/` returns 404).
+Live: https://eddyah.github.io/Shiori/ (capital S, `/shiori/` returns 404).
+The repo was renamed from Toumei to Shiori on 2026-12-20: GitHub Pages does
+not redirect the old address (`/Toumei/`), so the app had to be added to the
+home screen again. The `toumei-proto` localStorage key keeps its old name
+(changing it would reset the user's settings).
 
 - OCR PP-OCRv6 small: about 600 ms per read in WebAssembly (single core),
   **270 ms with WebGPU** (300 ms in total with furigana). PP-OCRv6 tiny is

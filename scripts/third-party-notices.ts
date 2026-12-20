@@ -130,7 +130,7 @@ function render(entries: Entry[]) {
   })
   const rule = '-'.repeat(78)
   return [
-    'Shiori (repo Toumei): third-party notices',
+    'Shiori: third-party notices',
     '',
     'Shiori itself is Copyright (c) 2026 Eddyah. All rights reserved (see',
     'LICENSE). The software, models and data below keep their own licences.',
