@@ -538,6 +538,8 @@ type Bubble = {
   sentences?: Bubble[]; breaks?: Set<Placed>
   // Phrase d'un bloc : morceaux de lignes qu'elle couvre, et à l'écran.
   range?: { p: Placed; from: number; to: number }[]; spans?: Rect[]
+  // Bord gauche du bloc (texte horizontal) : le numéro d'une phrase va dans la marge.
+  edge?: number
 }
 let bubbles: Bubble[] = []
 let tightBubbles: Bubble[] = []
@@ -741,6 +743,7 @@ function proseBlocks(ps: Placed[], items: OcrItem[], force: boolean): Placed[][]
     if (gap > 3 * k) return false
     return Math.abs(lineStart(a) - lineStart(b)) <= 2.5 * k
   }
+  const exercise = !force && lines.filter((p) => EXERCISE_MARK.test(items[p.i].text.trim()) || EXERCISE_BOX.test(items[p.i].text)).length >= 3
   const parent = lines.map((_, i) => i)
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])))
   for (let a = 0; a < lines.length; a++)
@@ -750,6 +753,10 @@ function proseBlocks(ps: Placed[], items: OcrItem[], force: boolean): Placed[][]
   return [...groups.values()].filter((g) => {
     if (g.length < (force ? 2 : 4)) return false
     if (force) return true
+    // Page d'exercices (questions ①②, choix, cases □) : des blocs séparés, lus
+    // comme des bulles (demandé le 2026-12-20, le texte suivi les hachait).
+    // Compté sur toute la page : une question peut tomber dans un autre bloc.
+    if (exercise) return false
     // Des lignes longues : une grande bulle de manga a des colonnes de quelques caractères.
     return g.filter((p) => p.n >= 8).length >= 3 && median_(g.map((p) => p.n)) >= 10
   })
@@ -780,13 +787,14 @@ function proseColumns(members: Placed[], vertical: boolean): Placed[][] {
 function proseBubble(members: Placed[], vertical: boolean): Bubble {
   const cols = proseColumns(members, vertical)
   // Fin de paragraphe : colonne qui s'arrête nettement avant ses voisines
-  // (2,5 caractères au moins ; une ligne normale finit à 1 ou 2 près).
+  // (1,5 caractère au moins ; une ligne justifiée finit à 1 près, et l'OCR
+  // perd parfois le « ——。 » qui termine un paragraphe).
   const pitch = median_(members.filter((p) => p.n >= 6).map(linePitch)) || median_(members.map(linePitch))
   const ends = cols.map((c) => Math.max(...c.map((p) => lineStart(p) + lineLen(p))))
   const breaks = new Set<Placed>()
   cols.forEach((c, i) => {
     const near = ends.slice(Math.max(0, i - 3), i + 4)
-    if (Math.max(...near) - ends[i] >= 2.5 * pitch) breaks.add(c[c.length - 1])
+    if (Math.max(...near) - ends[i] >= 1.5 * pitch) breaks.add(c[c.length - 1])
   })
   const ordered = cols.flat()
   const x0 = Math.min(...ordered.map((p) => p.g.x))
@@ -812,6 +820,10 @@ function layoutBubbles(ps: Placed[], items: OcrItem[]): Bubble[] {
 // Fin de phrase : 。！？ (et les fermants qui suivent : 」』）…). Une fin de
 // paragraphe coupe aussi. Une « phrase » sans japonais (« …… ») rejoint la précédente.
 const SENTENCE_END = /[。！？!?｡．]/
+const DASH_END = /[—―─]/
+// Début de question (①, 1., (1), 例) et cases à remplir d'une page d'exercices.
+const EXERCISE_MARK = /^(?:[①-⑳⑴-⒇❶-❿]|[0-9０-９]{1,2}[.．)）]|[(（][0-9０-９]{1,2}[)）]|例)/
+const EXERCISE_BOX = /[□■◻☐]|[(（]\s*[)）]|・\s*分からない|はい\s*・\s*いいえ/
 const SENTENCE_TAIL = /[。！？!?｡．」』）)】〕〉》"”’'…‥\s]/
 function splitSentences(sc: Scene, b: Bubble): Bubble[] {
   const chars: { p: Placed; idx: number; c: string }[] = []
@@ -829,6 +841,9 @@ function splitSentences(sc: Scene, b: Bubble): Bubble[] {
       while (j < chars.length && SENTENCE_TAIL.test(chars[j].c) && !cut.has(j - 1)) j++
       end = j - 1
     } else if (cut.has(i)) end = i
+    // « …真意は—— » en fin de ligne : l'OCR perd souvent le petit 。 qui suit
+    // le tiret ; une ligne qui finit sur un tiret long finit la phrase.
+    else if (DASH_END.test(chars[i].c) && (i + 1 >= chars.length || chars[i + 1].p !== chars[i].p)) end = i
     if (end < 0) continue
     pieces.push(chars.slice(from, end + 1))
     from = end + 1
@@ -866,6 +881,7 @@ function splitSentences(sc: Scene, b: Bubble): Bubble[] {
       vertical: b.vertical, tight: true, num: 0, size: 0,
       text: piece.map((ch) => ch.c).join('').trim(),
       range, spans,
+      edge: Math.min(...b.members.map((q) => q.r.x)),
     }
   })
 }
@@ -1198,16 +1214,36 @@ function drawSentence(ctx: CanvasRenderingContext2D, s: Bubble, focused: boolean
   // Le numéro se pose juste avant la phrase, dans le sens de la lecture : au-dessus
   // du premier caractère d'une colonne, à gauche du premier d'une ligne. Il ne
   // couvre ainsi que le blanc du haut de colonne ou le « 。 » de la phrase d'avant.
-  const at = ctx.getTransform().transformPoint(
-    s.vertical ? { x: first.x + first.w / 2, y: first.y } : { x: first.x, y: first.y + first.h / 2 },
-  )
-  const x0 = at.x / dpr - (s.vertical ? 0 : rad + 1)
-  const y0 = at.y / dpr - (s.vertical ? rad + 1 : 0)
+  // Colonne : au-dessus du premier caractère, dans le blanc d'avant. Ligne
+  // (choix de l'utilisatrice, 2026-12-20) : dans la marge de gauche, à la hauteur
+  // de la ligne où la phrase commence, avec un petit trait au début exact de la
+  // phrase si elle commence en cours de ligne ; sans marge, dans l'interligne
+  // au-dessus du premier caractère.
+  const m = ctx.getTransform()
+  const at = m.transformPoint(s.vertical ? { x: first.x + first.w / 2, y: first.y } : { x: first.x + Math.min(first.w, first.h) / 2, y: first.y })
+  let x0 = at.x / dpr
+  let y0 = at.y / dpr - (rad + 1)
+  let tick: { x: number; y: number; h: number } | null = null
+  let inMargin = false
+  if (!s.vertical && s.edge !== undefined) {
+    const left = m.transformPoint({ x: s.edge, y: first.y + first.h / 2 })
+    const lx = left.x / dpr - rad - 3
+    if (lx - rad >= 0) {
+      inMargin = true
+      x0 = lx
+      y0 = left.y / dpr
+      const startX = m.transformPoint({ x: first.x, y: first.y })
+      const bottom = m.transformPoint({ x: first.x, y: first.y + first.h })
+      if (startX.x / dpr - left.x / dpr > 4) tick = { x: startX.x / dpr - 1.5, y: startX.y / dpr, h: (bottom.y - startX.y) / dpr }
+    }
+  }
   const D = 2 * rad + 1
   const free = (x: number, y: number) => taken.every((t) => Math.hypot(t.x - x, t.y - y) >= D)
   const tries = s.vertical
     ? [[0, 0], [0, -D], [D * 0.75, -D / 2], [-D * 0.75, -D / 2], [0, -2 * D]]
-    : [[0, 0], [-D, 0], [-D / 2, -D * 0.75], [-D / 2, D * 0.75], [-2 * D, 0]]
+    : inMargin
+      ? [[0, 0], [-D, 0], [-2 * D, 0], [-3 * D, 0]]
+      : [[0, 0], [-D, 0], [D, 0], [0, -D / 2], [-2 * D, 0]]
   const spot = tries.map(([dx, dy]) => ({ x: x0 + dx, y: y0 + dy })).find((p) => free(p.x, p.y)) ?? { x: x0, y: y0 }
   taken.push(spot)
   // Phrase qui commence au bord de l'image : le numéro reste entier à l'écran.
@@ -1217,6 +1253,7 @@ function drawSentence(ctx: CanvasRenderingContext2D, s: Bubble, focused: boolean
   ctx.save()
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.fillStyle = focused ? '#e8543a' : 'rgba(232, 84, 58, 0.78)'
+  if (tick) ctx.fillRect(tick.x - 1, tick.y, 2, tick.h)
   ctx.beginPath()
   ctx.arc(cx, cy, rad, 0, Math.PI * 2)
   ctx.fill()
@@ -2806,7 +2843,7 @@ if (import.meta.env.DEV) {
     __vgap: (v: number) => { VGAP = v; layoutKey = null; draw() },
     __sentences: () => tightBubbles.map((b) => ({ num: b.num, text: b.text, spans: b.spans?.map((r) => [r.x, r.y, r.w, r.h].map(Math.round)) })),
     __blocks: () => bubbles.filter((b) => b.sentences).map((b) => ({ vertical: b.vertical, lines: b.members.length, breaks: b.members.filter((p) => b.breaks?.has(p)).map((p) => scene?.items[p.i].text) })),
-    __raw: () => scene?.items.map((it) => [it.text, Math.round(it.box.x), Math.round(it.box.y), Math.round(it.box.width), Math.round(it.box.height), +it.confidence.toFixed(2)]),
+    __raw: () => scene?.items.map((it, i) => [i, it.text.slice(0, 12), Math.round(it.box.x), Math.round(it.box.y), Math.round(it.box.width), Math.round(it.box.height), +it.confidence.toFixed(2), it.walls ?? [], it.ink ? [it.ink.x, it.ink.y, it.ink.width, it.ink.height].map(Math.round) : null]),
     __shiori: () => ({ still: still_, mode, running, busy, trackingLost, view, hold: !!hold, sinceMotion: performance.now() - lastMotionAt, sinceRead: performance.now() - lastReadAt, scene: !!scene, ref: !!scene?.ref }),
   })
 }

@@ -124,7 +124,11 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   zone (étendue à toute la hauteur du texte, élargie selon l'angle) est
   tournée de l'angle mesuré sur elle (`localSkew`, à partir de 1,5°) puis
   relue ; la relecture remplace les gros cadres si elle lit plus de texte
-  sûr, les lignes fines déjà bien lues sont gardées. 4 zones au plus.
+  sûr, les lignes fines déjà bien lues sont gardées (comparées par leur
+  cadre étroit, pas par le grand cadre qui touche les voisines). Le cadre
+  d'une ligne relue est celui qui contient la colonne penchée (ses quatre
+  coins tournés en sens inverse) : elle se rattache au texte comme les
+  autres. 4 zones au plus.
 - Mode texte (2026-12-20, roman et texte horizontal suivi) : un bloc d'au
   moins 4 colonnes (ou lignes) parallèles, au même pas de caractères, qui
   partent du même bord, à 3 caractères d'écart au plus, dont 3 lignes de 8
@@ -132,10 +136,17 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   de droite à gauche, lignes de haut en bas (`proseColumns`), puis découpé en
   phrases à 。！？ avec les fermants qui suivent (」…), et à chaque fin de
   paragraphe (ligne qui s'arrête 2,5 caractères avant ses voisines)
-  (`splitSentences`). Panneau : une carte par phrase. Sur la photo : pas de
-  cadre, un petit numéro juste avant chaque phrase (au-dessus du premier
-  caractère d'une colonne, à gauche du premier d'une ligne, décalé s'il en
-  touche un autre ; 2026-12-20, ils cachaient des caractères), et la phrase lue
+  (`splitSentences`) ; seuil de fin de paragraphe : 1,5 caractère (l'OCR perd
+  souvent le « ——。 » d'une fin de paragraphe), et une ligne qui finit sur
+  un tiret long finit la phrase. Page d'exercices (au moins 3 lignes qui
+  commencent par ①, 1., (1), 例, ou avec des cases □, （　）, « はい・いいえ »,
+  « ・分からない ») : pas de mode texte, lue en blocs comme un manga
+  (demandé le 2026-12-20). Panneau : une carte par phrase. Sur la photo : pas de
+  cadre, un petit numéro par phrase : au-dessus du premier caractère d'une
+  colonne ; pour une ligne, dans la marge de gauche à la hauteur de la ligne
+  où la phrase commence, avec un petit trait vermillon au début exact de la
+  phrase (choix de l'utilisatrice, 2026-12-20), ou dans l'interligne s'il n'y
+  a pas de marge ; décalé s'il en touche un autre, toujours entier à l'écran, et la phrase lue
   surlignée morceau par morceau. Toucher le texte ouvre la phrase la plus
   proche. Le reste de la page (prix, éditeur, bulles) garde le mode manga.
   Bouton « Manga / Texte » dans le panneau : force l'un ou l'autre pour

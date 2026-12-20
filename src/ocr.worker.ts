@@ -361,15 +361,29 @@ async function rereadTilted(ctx: OffscreenCanvasRenderingContext2D, items: OcrIt
     }
     // Retour aux repères de l'image : centre du cadre tourné en sens inverse.
     const t = (-deg * Math.PI) / 180
-    const fresh: OcrItem[] = again.results
+    const core = new Map<string, Box>()
+    const fresh: (OcrItem & { key: string })[] = again.results
       .filter((r) => r.text.trim().length > 0)
       .map((r) => {
-        const cx = r.box.x + r.box.width / 2 - w / 2
-        const cy = r.box.y + r.box.height / 2 - h / 2
-        const ox = z.x0 + w / 2 + cx * Math.cos(t) - cy * Math.sin(t)
-        const oy = z.y0 + h / 2 + cx * Math.sin(t) + cy * Math.cos(t)
-        const box = { x: ox - r.box.width / 2, y: oy - r.box.height / 2, width: r.box.width, height: r.box.height }
-        return { text: r.text, box, confidence: r.confidence, ink: findInk(ctx, r.text, box) }
+        // Les quatre coins, tournés en sens inverse : le cadre droit qui les
+        // contient couvre la colonne penchée telle qu'elle est sur l'image.
+        const xs: number[] = []
+        const ys: number[] = []
+        for (const [px, py] of [[r.box.x, r.box.y], [r.box.x + r.box.width, r.box.y], [r.box.x, r.box.y + r.box.height], [r.box.x + r.box.width, r.box.y + r.box.height]]) {
+          const cx = px - w / 2
+          const cy = py - h / 2
+          xs.push(z.x0 + w / 2 + cx * Math.cos(t) - cy * Math.sin(t))
+          ys.push(z.y0 + h / 2 + cx * Math.sin(t) + cy * Math.cos(t))
+        }
+        const x0 = Math.max(0, Math.min(...xs))
+        const y0 = Math.max(0, Math.min(...ys))
+        const box = { x: x0, y: y0, width: Math.min(W, Math.max(...xs)) - x0, height: Math.min(H, Math.max(...ys)) - y0 }
+        // Cadre étroit (taille d'avant, autour du même centre) : pour reconnaître
+        // une ligne déjà lue, sans attraper les voisines que le grand cadre touche.
+        const mx = (Math.min(...xs) + Math.max(...xs)) / 2
+        const my = (Math.min(...ys) + Math.max(...ys)) / 2
+        core.set(r.text + mx + my, { x: mx - r.box.width / 2, y: my - r.box.height / 2, width: r.box.width, height: r.box.height })
+        return { text: r.text + '', box, confidence: r.confidence, ink: findInk(ctx, r.text, box), key: r.text + mx + my }
       })
     // Les lignes fines de la zone (pas collées à une voisine) étaient déjà bien
     // lues droites : on les garde, et on écarte leur relecture.
@@ -379,14 +393,17 @@ async function rereadTilted(ctx: OffscreenCanvasRenderingContext2D, items: OcrIt
       const cy = a.y + a.height / 2
       return cx >= b.x && cx < b.x + b.width && cy >= b.y && cy < b.y + b.height
     }
-    const fresh2 = fresh.filter((f) => !thin.some((it) => hits(f.box, it.box) || hits(it.box, f.box)))
+    const fresh2 = fresh.filter((f) => {
+      const c = core.get(f.key) ?? f.box
+      return !thin.some((it) => hits(c, it.box) || hits(it.box, c))
+    })
     const old = items.filter((it) => inside(it.box, z) && fat.includes(it))
     if (import.meta.env.DEV) console.log(`penché zone ${JSON.stringify(z)} ${deg}° vieux ${old.map((it) => it.text).join('|')} neuf ${fresh.map((it) => it.text).join('|')}`)
     fresh.length = 0
     fresh.push(...fresh2)
     if (!fresh.length || worth(fresh) <= worth(old)) continue
     for (const it of old) items.splice(items.indexOf(it), 1)
-    items.push(...fresh)
+    items.push(...fresh.map(({ key: _key, ...it }) => it))
     tilted.push(`${deg}° ${old.length}→${fresh.length}`)
   }
 }
