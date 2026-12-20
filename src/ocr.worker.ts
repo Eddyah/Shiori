@@ -21,6 +21,7 @@ const PRESETS: Record<ModelId, { detection: string; recognition: string; charact
 
 // Mesure de la mémoire GPU (développement seulement) : tampons vivants et pipelines.
 const gpuStat = { bytes: 0, peak: 0, buffers: 0, pipelines: 0 }
+if (import.meta.env.DEV) (globalThis as { __recShapes?: Set<string> }).__recShapes = new Set()
 if (import.meta.env.DEV && typeof GPUDevice !== 'undefined') {
   const live = new Map<GPUBuffer, number>()
   const create = GPUDevice.prototype.createBuffer
@@ -117,6 +118,8 @@ async function init(model: ModelId, backend: 'auto' | 'wasm') {
     // Par défaut, la détection réduit l'image à 960 px : les petits caractères d'une
     // page entière disparaissent. On garde la taille envoyée (le réglage « Résolution »).
     detection: { maxSideLength: 1920 },
+    // Lots de 4 lignes au plus (et LOT_WIDTH, vite.config.ts) : moins de mémoire au pic.
+    recognition: { recBatchSize: 4, charactersDictionary: [] }, // dictionnaire rempli au chargement
     session: {
       executionProviders: providers,
       graphOptimizationLevel: 'all',
@@ -267,6 +270,8 @@ async function run(id: number, bitmap: ImageBitmap) {
   if (import.meta.env.DEV) {
     const mb = (n: number) => Math.round(n / 1048576)
     const kept = mb((globalThis as { __ortFree?: number }).__ortFree ?? 0)
+    const shapes = (globalThis as { __recShapes?: Set<string> }).__recShapes
+    console.log(`OCR formes de lecture (lots × largeur) depuis le début : ${shapes?.size ?? '?'}`)
     console.log(`GPU ${bitmapSize} vivants ${mb(gpuStat.bytes)} Mo (${gpuStat.buffers} tampons), réserve ${kept} Mo, pic ${mb(gpuStat.peak)} Mo, pipelines ${gpuStat.pipelines}`)
     gpuStat.peak = gpuStat.bytes
   }

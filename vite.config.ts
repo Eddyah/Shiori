@@ -48,15 +48,54 @@ function capGpuBufferCache(): Plugin {
   }
 }
 
+// Lecture des lignes (ppu-paddle-ocr) : les lignes sont lues par lots de 6,
+// à la largeur de la plus longue du lot (une ligne de page A4 ramenée à 48 px
+// de haut fait plus de 2 000 px de large). Sur une page dense (61 lignes),
+// la mémoire de calcul d'un tel lot faisait fermer la page sur l'iPhone
+// (2026-12-20). Deux changements :
+// - un lot ne dépasse pas LOT_WIDTH pixels de large en tout (lignes × largeur) :
+//   les lignes longues sont lues seules, les courtes par 4 au plus ;
+// - la largeur du lot est arrondie à une taille fixe (+12,5 % au plus) : ONNX
+//   Runtime WebGPU garde des shaders et des tampons par forme ; avec des
+//   largeurs quelconques, chaque lecture en ajoutait.
+// La marge ajoutée recopie le bord de la ligne (comme la bibliothèque le fait
+// déjà dans un lot) et le décodage l'ignore.
+const LOT_WIDTH = 2560
+function boundRecognitionBatches(): Plugin {
+  const loop = 'for(let start=0;start<order.length;start+=batchSize){let chunk=order.slice(start,start+batchSize);'
+  const width = 'let maxWidth=Math.max(...chunk.map((i)=>prepped[i]?.tensorWidth??1));'
+  return {
+    name: 'bound-recognition-batches',
+    transform(code, id) {
+      if (!id.includes('ppu-paddle-ocr')) return null
+      // Build : fichier batched.js ; développement : bibliothèque regroupée par Vite.
+      if (!code.includes(loop) || !code.includes(width)) {
+        if (id.includes('batched')) throw new Error(`bound-recognition-batches : motifs introuvables dans ${id}`)
+        return null
+      }
+      const bucket = 'const __bucket=(w)=>{let b=64;while(b<w)b+=Math.max(16,2**Math.floor(Math.log2(b))/8);return b};'
+      const newLoop =
+        bucket +
+        'for(let start=0,size=1;start<order.length;start+=size){size=1;' +
+        `while(start+size<order.length&&size<batchSize&&(size+1)*__bucket(prepped[order[start+size]]?.tensorWidth??1)<=${LOT_WIDTH})size++;` +
+        'let chunk=order.slice(start,start+size);'
+      const newWidth =
+        'let maxWidth=__bucket(Math.max(...chunk.map((i)=>prepped[i]?.tensorWidth??1)));globalThis.__recShapes?.add(chunk.length+"x"+maxWidth);'
+      return { code: code.replace(loop, newLoop).replace(width, newWidth), map: null }
+    },
+  }
+}
+
 // Chemins relatifs : le site marche quelle que soit l'adresse (GitHub Pages ou local).
 export default defineConfig({
   base: './',
   define: { __APP_VERSION__: JSON.stringify(version) },
-  worker: { format: 'es', plugins: () => [capGpuBufferCache()] },
+  worker: { format: 'es', plugins: () => [capGpuBufferCache(), boundRecognitionBatches()] },
   build: { target: 'es2022' },
   optimizeDeps: { exclude: ['onnxruntime-web'] },
   plugins: [
     capGpuBufferCache(),
+    boundRecognitionBatches(),
     {
       // version.json permet à l'app de voir qu'une nouvelle version est en ligne.
       name: 'version-file',

@@ -6,6 +6,7 @@ import { MIN_RUBY, fitRuby, layoutRuby, maxRubySize, type Glyph, type Seg } from
 import { grabThumb, estimateMotion, pyramid, THUMB_W, type Pyramid } from './track'
 import type { Backend, LangResponse, ModelId, OcrItem, OcrResponse, Token } from './protocol'
 import { dictDate, lookupWords, type Word } from './dict'
+import { measureSkew, rotateBitmap } from './deskew'
 
 // Avant tout : rapport du plantage précédent, s'il y en a eu un.
 const crash = startJournal()
@@ -246,7 +247,7 @@ function abortPendingOcr() {
 // L'ancien rend d'abord sa mémoire GPU (sessions et appareil détruits), puis
 // le nouveau charge les modèles depuis le cache (environ 1 s) ; la lecture
 // suivante l'attend. Rien ne se voit à l'écran.
-const RECYCLE_READS = 20
+const RECYCLE_READS = 10
 let ocrReads = 0
 let gpuCacheMb = 0 // mémoire gardée en réserve par ONNX Runtime après la dernière lecture
 let recycling = false
@@ -383,11 +384,13 @@ let seq = 0
 const runOcr = (bitmap: ImageBitmap) =>
   new Promise<OcrResult>((resolve) => {
     const id = ++seq
+    // Sans WebGPU (WebAssembly, un seul cœur), une page dense prend plus de 20 s.
+    const limit = env.providers.startsWith('webgpu') ? 20_000 : 120_000
     const timer = setTimeout(() => {
       if (!pendingOcr.has(id)) return
-      lastError = 'OCR : pas de réponse en 20 s, relance du worker'
+      lastError = `OCR : pas de réponse en ${limit / 1000} s, relance du worker`
       startOcrWorker()
-    }, 20_000)
+    }, limit)
     pendingOcr.set(id, (r) => {
       clearTimeout(timer)
       resolve(r)
@@ -829,10 +832,12 @@ function splitSentences(sc: Scene, b: Bubble): Bubble[] {
   }
   if (from < chars.length) pieces.push(chars.slice(from))
   const merged: (typeof chars)[] = []
+  // Bout de moins de 2 signes japonais (« ② », « あ。 », lecture coupée) :
+  // rattaché à la phrase d'avant, sinon deux numéros tombent au même endroit.
+  const jpCount = (piece: typeof chars) => piece.filter((ch) => JAPANESE.test(ch.c)).length
   for (const piece of pieces) {
-    const jp = piece.some((ch) => JAPANESE.test(ch.c))
-    if (!jp && merged.length) merged[merged.length - 1].push(...piece)
-    else if (merged.length && !merged[merged.length - 1].some((ch) => JAPANESE.test(ch.c))) merged[merged.length - 1].push(...piece)
+    if (jpCount(piece) < 2 && merged.length) merged[merged.length - 1].push(...piece)
+    else if (merged.length && jpCount(merged[merged.length - 1]) < 2) merged[merged.length - 1].push(...piece)
     else merged.push([...piece])
   }
   return merged.map((piece) => {
@@ -1118,7 +1123,8 @@ function draw() {
       }
     }
   }
-  for (const s of tightBubbles) if (s.spans) drawSentence(ctx, s, s === focus && !peeking())
+  const taken: { x: number; y: number }[] = []
+  for (const s of tightBubbles) if (s.spans) drawSentence(ctx, s, s === focus && !peeking(), taken)
   updateShift()
 }
 
@@ -1163,10 +1169,14 @@ function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean) {
   ctx.restore()
 }
 
-// Phrase d'un bloc de texte : son numéro juste avant son premier caractère
-// (sur le 。 de la phrase d'avant, ou dans la marge), et, quand on la lit
+// Phrase d'un bloc de texte : son numéro hors du texte, contre le coin de son
+// premier caractère (dans l'interligne au-dessus d'une ligne, dans l'espace à
+// droite d'une colonne) ; posé sur le 。 d'avant, il cachait souvent un
+// caractère (la position d'un caractère n'est qu'estimée). Quand on la lit
 // dans le panneau, ses morceaux surlignés colonne par colonne.
-function drawSentence(ctx: CanvasRenderingContext2D, s: Bubble, focused: boolean) {
+// taken : numéros déjà posés ; un numéro qui en toucherait un autre est
+// décalé à côté (page de manuel où deux phrases commencent au même endroit).
+function drawSentence(ctx: CanvasRenderingContext2D, s: Bubble, focused: boolean, taken: { x: number; y: number }[]) {
   const spans = s.spans!
   if (focused) {
     ctx.save()
@@ -1180,14 +1190,28 @@ function drawSentence(ctx: CanvasRenderingContext2D, s: Bubble, focused: boolean
   }
   const first = spans[0]
   const dpr = devicePixelRatio || 1
-  const rad = 7.5
-  const at = ctx.getTransform().transformPoint(s.vertical ? { x: first.x + first.w / 2, y: first.y } : { x: first.x, y: first.y + first.h / 2 })
-  const cx = at.x / dpr - (s.vertical ? 0 : rad - 1)
-  const cy = at.y / dpr - (s.vertical ? rad - 1 : 0)
+  const rad = 6.5
+  // Le numéro se pose juste avant la phrase, dans le sens de la lecture : au-dessus
+  // du premier caractère d'une colonne, à gauche du premier d'une ligne. Il ne
+  // couvre ainsi que le blanc du haut de colonne ou le « 。 » de la phrase d'avant.
+  const at = ctx.getTransform().transformPoint(
+    s.vertical ? { x: first.x + first.w / 2, y: first.y } : { x: first.x, y: first.y + first.h / 2 },
+  )
+  const x0 = at.x / dpr - (s.vertical ? 0 : rad + 1)
+  const y0 = at.y / dpr - (s.vertical ? rad + 1 : 0)
+  const D = 2 * rad + 1
+  const free = (x: number, y: number) => taken.every((t) => Math.hypot(t.x - x, t.y - y) >= D)
+  const tries = s.vertical
+    ? [[0, 0], [0, -D], [D * 0.75, -D / 2], [-D * 0.75, -D / 2], [0, -2 * D]]
+    : [[0, 0], [-D, 0], [-D / 2, -D * 0.75], [-D / 2, D * 0.75], [-2 * D, 0]]
+  const spot = tries.map(([dx, dy]) => ({ x: x0 + dx, y: y0 + dy })).find((p) => free(p.x, p.y)) ?? { x: x0, y: y0 }
+  taken.push(spot)
+  const cx = spot.x
+  const cy = spot.y
   if (cx < -rad || cy < -rad || cx > overlay.clientWidth + rad || cy > overlay.clientHeight + rad) return
   ctx.save()
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  ctx.fillStyle = focused ? '#e8543a' : 'rgba(232, 84, 58, 0.88)'
+  ctx.fillStyle = focused ? '#e8543a' : 'rgba(232, 84, 58, 0.78)'
   ctx.beginPath()
   ctx.arc(cx, cy, rad, 0, Math.PI * 2)
   ctx.fill()
@@ -1197,7 +1221,7 @@ function drawSentence(ctx: CanvasRenderingContext2D, s: Bubble, focused: boolean
     ctx.stroke()
   }
   ctx.fillStyle = '#fff'
-  ctx.font = `700 ${s.num > 9 ? 9 : 10}px system-ui, sans-serif`
+  ctx.font = `700 ${s.num > 9 ? 8 : 9}px system-ui, sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText(String(s.num), cx, cy + 0.5)
@@ -1612,12 +1636,38 @@ let running = false
 // Les modèles ou le dictionnaire n'ont pas pu se charger : la lecture est impossible.
 class Unavailable extends Error {}
 
+// Page photographiée de biais : l'image (photo, figée ou tenue) est redressée
+// avant sa première lecture, et c'est elle qui s'affiche (src/deskew.ts).
+const straightened = new WeakSet<ImageBitmap>()
+async function straighten() {
+  const s = currentSource()
+  if (!s || !(s.el instanceof ImageBitmap) || straightened.has(s.el)) return
+  if (import.meta.env.DEV && localStorage.getItem('dev.noDeskew')) return
+  const old = s.el
+  straightened.add(old)
+  const deg = measureSkew(old, s.w, s.h)
+  if (!deg) return
+  const b = await rotateBitmap(old, s.w, s.h, deg)
+  straightened.add(b)
+  if (currentSource()?.el !== old) return b.close()
+  if (mode === 'photo') photoBitmap = b
+  else if (mode === 'frozen') frozenBitmap = b
+  else if (hold) hold.bitmap = b
+  else return b.close()
+  old.close()
+  log(`page redressée de ${deg}°`)
+  drawStill()
+}
+
 async function processOnce(maxSide: number) {
-  const src = currentSource()
+  let src = currentSource()
   if (!src || busy) return
   busy = true
   let bitmap: ImageBitmap | null = null
   try {
+    await straighten()
+    src = currentSource()
+    if (!src) return
     if (ocrFailed) throw new Unavailable(`modèles de lecture : ${ocrFailed}`)
     if (langFailed) throw new Unavailable(`dictionnaire : ${langFailed}`)
     // On attend les modèles avant de préparer l'image (sinon une image par tour, jamais libérée).
