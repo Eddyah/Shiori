@@ -219,7 +219,7 @@ function report() {
   lines.push('', 'Dernier texte lu :', lastText)
   lines.push('', 'Journal :', journalText())
   const c = lastCrash()
-  if (c) lines.push('', `Dernier plantage (${new Date(c.at).toLocaleString('fr-FR')}) : ${c.step}`)
+  if (c) lines.push('', '---', c.report)
   return lines.filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n')
 }
 
@@ -846,8 +846,8 @@ function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean) {
 }
 
 // ---------- Traduction (anglais, sur le téléphone) ----------
-// Worker lancé seulement quand on veut une traduction, arrêté après 3 minutes
-// sans s'en servir pour rendre sa mémoire (le modèle pèse environ 100 Mo).
+// Worker lancé seulement pour traduire, arrêté dès que c'est fini pour rendre
+// sa mémoire (le modèle pèse environ 100 Mo, plusieurs centaines une fois chargé).
 let translateOn = settings.translate
 let trWorker: Worker | null = null
 let trReady: Promise<void> | null = null
@@ -861,6 +861,27 @@ const trButton = $<HTMLButtonElement>('sheet-translate')
 function note2(text: string) {
   sheetNote.hidden = !text
   sheetNote.textContent = text
+}
+
+// La lecture du texte (OCR, avec le GPU) et la traduction ne sont jamais en
+// mémoire en même temps : sur l'iPhone, les deux ensemble font fermer la page
+// (2026-12-20). On arrête le worker OCR avant de charger la traduction, et on
+// le relance à la lecture suivante.
+let ocrParked = false
+const translating = () => trWorker !== null
+async function parkOcr() {
+  if (ocrParked) return
+  while (busy) await new Promise((r) => setTimeout(r, 50))
+  ocrWorker.terminate()
+  abortPendingOcr()
+  ocrParked = true
+  log('OCR arrêté pendant la traduction')
+}
+function resumeOcr() {
+  if (!ocrParked) return
+  ocrParked = false
+  log('OCR relancé')
+  startOcrWorker()
 }
 
 function stopTranslator() {
@@ -930,6 +951,7 @@ async function translate(texts: string[], onPart: (text: string, tr: string) => 
   const todo = [...new Set(texts.filter((t) => !trCache.has(t)))]
   for (const t of texts) if (trCache.has(t)) onPart(t, trCache.get(t)!)
   if (todo.length) {
+    await parkOcr()
     await startTranslator()
     const id = ++trSeq
     await new Promise<void>((resolve) => {
@@ -944,7 +966,8 @@ async function translate(texts: string[], onPart: (text: string, tr: string) => 
       trWorker?.postMessage({ type: 'translate', id, texts: todo })
     })
   }
-  trIdle = window.setTimeout(stopTranslator, 60_000)
+  // Arrêtée tout de suite : sa mémoire revient à la lecture du texte.
+  if (todo.length && trPending.size === 0) stopTranslator()
 }
 
 trButton.addEventListener('click', (e) => {
@@ -1305,6 +1328,13 @@ class Unavailable extends Error {}
 async function processOnce(maxSide: number) {
   const src = currentSource()
   if (!src || busy) return
+  // Lecture mise en pause pendant une traduction (mémoire) : en direct, on
+  // attend la fin ; pour une photo, on arrête la traduction et on relit.
+  if (ocrParked) {
+    if (translating() && mode === 'live') return
+    stopTranslator()
+    resumeOcr()
+  }
   busy = true
   let bitmap: ImageBitmap | null = null
   try {
@@ -2012,6 +2042,8 @@ if (crash) {
     settings.translate = false
     saveSettings()
   }
+  // Le message de photo plus ancien dirait la même chose, en moins précis.
+  $('intro-error').hidden = true
   $('crash').hidden = false
   $('crash-text').textContent =
     `L\u2019app s\u2019est fermée d\u2019un coup la dernière fois, pendant : « ${crash.step} ». ` +

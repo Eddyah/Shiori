@@ -135,13 +135,18 @@ En ligne : https://eddyah.github.io/Toumei/ (T majuscule, `/toumei/` répond 404
   Mémoire (plantage sur iPhone au chargement, 2026-12-20) : le worker de
   traduction prend la version WebAssembly simple d'ONNX Runtime (plugin
   `plainOrtForTransformers` dans `vite.config.ts`, 15 Mo au lieu de 29),
-  sans optimisation du graphe ni arène mémoire ; il s'arrête 60 s après la
-  dernière traduction. Mesuré sous Chromium : environ +500 Mo, contre +700.
+  sans optimisation du graphe ni arène mémoire. Mesuré sous Chromium :
+  environ +500 Mo, contre +700. Ça plantait encore parfois : la lecture
+  (worker OCR) et la traduction ne sont plus jamais en mémoire ensemble. Le
+  worker OCR est arrêté avant de charger la traduction, la traduction est
+  arrêtée dès qu'elle a fini, et l'OCR repart à la lecture suivante (en
+  direct, il attend la fin de la traduction ; une nouvelle photo l'arrête).
 - Rapport de plantage (`src/journal.ts`) : chaque étape est notée dans le
   stockage local, avec une marque « en cours » retirée quand la page passe
   en arrière-plan. Si la marque est restée, la page a été fermée d'un coup :
   l'écran d'accueil le dit, avec la dernière étape et un bouton « Copier le
-  rapport ». Plantage pendant la traduction : elle est coupée (sinon elle
+  rapport » (le rapport complet est aussi dans « Copier les mesures »).
+  Plantage pendant la traduction : elle est coupée (sinon elle
   se relancerait toute seule). Rien n'est envoyé.
 - Zoom : ×1,5 par défaut (Safari compte le zoom depuis l'objectif principal :
   ×2 trop serré, ×1 caractères trop petits, des bulles n'étaient plus
