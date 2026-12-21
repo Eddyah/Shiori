@@ -8,18 +8,28 @@ import '@fontsource/zen-kaku-gothic-new/latin-700.css'
 import './app.css'
 import { mount } from 'svelte'
 import App from './App.svelte'
+import { log } from './journal'
 
 // iOS 26–27 home-screen apps: the page can be shorter than the screen by the
-// status bar height, leaving a strip at the bottom that the page cannot use
-// (WebKit bug 313800). The home indicator then sits in that strip: drop the
-// bottom safe area so the buttons go as low as possible.
+// status bar height, leaving a strip at the bottom that the page cannot draw
+// into (WebKit bugs 301108, 313800); iOS fills it with the manifest colour.
+// It only happens while the document is shorter than the screen, so in the
+// home-screen app the root is made taller by the top inset (class
+// `standalone`, app.css). If the strip is still there, the home indicator sits
+// in it: drop the bottom safe area so the buttons go as low as possible.
+const standalone = !!(navigator as { standalone?: boolean }).standalone || matchMedia('(display-mode: standalone)').matches
+document.documentElement.classList.toggle('standalone', standalone)
 function checkViewport() {
-  const standalone = (navigator as { standalone?: boolean }).standalone || matchMedia('(display-mode: standalone)').matches
   const portrait = innerHeight >= innerWidth
   const full = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height)
-  document.documentElement.classList.toggle('cut-viewport', standalone && full - innerHeight > 30)
+  const cut = standalone && full - innerHeight > 30
+  document.documentElement.classList.toggle('cut-viewport', cut)
+  return `écran ${full} · page ${innerHeight}${standalone ? ' · app' : ''}${cut ? ' · bande en bas' : ''}`
 }
+// In the journal (« Copier les mesures »), to see on the iPhone whether the
+// strip is gone; the journal starts with the scanner.
+setTimeout(() => log(checkViewport()), 2000)
 checkViewport()
-addEventListener('resize', checkViewport)
+addEventListener('resize', () => log(checkViewport()))
 
 mount(App, { target: document.getElementById('app')! })

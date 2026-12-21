@@ -58,13 +58,18 @@ This file guides Claude when working in this repo.
   the kana). The scanner opens them with `openWordSheet`; the prototype's
   small word card is gone (its « Texte de la bulle » is now the panel opened
   underneath).
-- Home-screen app on iOS 26–27 (WebKit bug 313800): the page can be shorter
-  than the screen by the status bar height, leaving a strip at the bottom the
-  page cannot use. `main.ts` detects it (class `cut-viewport`): the bottom
-  safe area (`--safe-bottom`) is then 0, since the home indicator is already
-  in that strip, and the strip shows the page background, black under the
-  camera (user's choice, 2026-12-20: the scan screen stays black in both
-  themes, buttons as low as possible).
+- Home-screen app on iOS 26–27 (WebKit bugs 301108, 313800): the page can be
+  shorter than the screen by the status bar height, leaving a strip at the
+  bottom the page cannot draw into; iOS fills it with the manifest colour
+  (#1c1c1c), not the page background (seen on her iPhone on 2026-12-21, on
+  an imported photo). It only happens while the document is shorter than the
+  screen, so in the home-screen app (class `standalone`) the root is
+  `min(100lvh, 100% + top inset)` tall. If the strip is still there,
+  `main.ts` sets class `cut-viewport`: the bottom safe area (`--safe-bottom`)
+  is then 0, since the home indicator is already in that strip. The journal
+  logs « écran … · page … » at launch and on resize, to check on the iPhone.
+  User's choice (2026-12-20): the scan screen stays black in both themes,
+  buttons as low as possible.
 - Defaults stated in the plan: Japanese text in the iPhone's Hiragino fonts
   (only the Latin letters of Shippori Mincho and Zen Kaku Gothic New are
   served, OFL-1.1); history keeps a reduced image (about 200 KB) and the
@@ -492,7 +497,15 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     the reading; a line of the panel opens the same sheet; a kanji tile
     opens the kanji sheet (meanings, readings, stroke order, « Animer »,
     words with it, previous/next kanji of the word, back, close).
-11. **Expected lines on the user's photos** (asked 2026-12-20: stability
+11. **Layout of every scan screen** (asked by the user on 2026-12-21, after
+    the bottom strip was fixed for the camera but still there on an imported
+    photo): check the bottom bar, the panel and the edges of the screen on an
+    **imported photo (library)** as well as on a photo taken, the frozen image
+    and the live camera, in both themes, with a normal and a short
+    home-screen viewport (`screen` 430×932, `innerHeight` 870,
+    `navigator.standalone`): `scripts/test/layout.cjs`, then look at its
+    screenshots. The strip itself only shows on the iPhone: ask her.
+12. **Expected lines on the user's photos** (asked 2026-12-20: stability
     alone had missed "sentences" 13 and 14 coming from nowhere, and the top
     of an exercise page never read): for each photo sent by the user, a list
     of the expected lines, written by hand while looking at the photo, kept

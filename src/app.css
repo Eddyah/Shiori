@@ -49,6 +49,10 @@
 /* CSS display rules would otherwise override the hidden attribute. */
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
+/* Home-screen app: a root at least as tall as the screen makes iOS give the
+   page the full screen (see main.ts). The cap keeps it from scrolling where
+   the top inset is 0 (WebKit 316008). */
+html.standalone { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))); }
 body { font: 16px/1.5 var(--ui); -webkit-text-size-adjust: 100%; }
 /* No page zoom on double tap. */
 html, body, button, label, select, a { touch-action: manipulation; }
