@@ -140,3 +140,27 @@ export async function lookupEntry(word: string, reading = ''): Promise<{ reading
   const p = list && pick(list, kataToHira(reading), true)
   return p ? { reading: p.reading, senses: p.raw.slice(2) as string[] } : null
 }
+
+// Example sentences (Tatoeba, CC BY 2.0 FR, linked to JMdict's senses by the
+// EDRDG): public/jmdict/ex/NN.json, same shards as the words. Per entry: its
+// readings, then [form used in the sentence, Japanese, English].
+export type Example = { form: string; ja: string; en: string }
+type ExShard = Record<string, [string, ...[string, string, string][]][]>
+const exShards = new Map<number, Promise<ExShard>>()
+export async function lookupExamples(word: string, reading = ''): Promise<Example[]> {
+  const n = word.codePointAt(0)! % SHARDS
+  let p = exShards.get(n)
+  if (!p) {
+    p = getMeta().then((m) => fetch(`${base}ex/${n}.json?v=${encodeURIComponent(m.created)}`)).then((r) => {
+      if (!r.ok) throw new Error(`exemples introuvables (${r.status})`)
+      return r.json() as Promise<ExShard>
+    })
+    p.catch(() => exShards.delete(n))
+    exShards.set(n, p)
+  }
+  const list = (await p)[word]
+  if (!list) return []
+  const r = kataToHira(reading)
+  const entry = list.find((e) => e[0].split('、').some((x) => kataToHira(x) === r)) ?? list[0]
+  return (entry.slice(1) as [string, string, string][]).map(([form, ja, en]) => ({ form, ja, en }))
+}

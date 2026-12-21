@@ -3426,4 +3426,12 @@ provideScanner({
   onLeave: (f) => {
     leaveListeners.push(f)
   },
+  tokenize: async (texts) => {
+    try {
+      await langReady
+      return (await runLang(texts)).tokens
+    } catch {
+      return []
+    }
+  },
 })

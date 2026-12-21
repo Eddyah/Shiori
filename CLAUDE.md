@@ -86,6 +86,23 @@ This file guides Claude when working in this repo.
   the kana). The scanner opens them with `openWordSheet`; the prototype's
   small word card is gone (its « Texte de la bulle » is now the panel opened
   underneath).
+- Examples on the word sheet (asked by the user on 2026-12-21, plan
+  validated): the grey box with the sentence the word came from is gone;
+  at the bottom, « Exemples » (`src/lib/sheets/Examples.svelte`): first that
+  sentence or bubble, tagged « Vu dans tes pages » (her wording), if it has
+  6 Japanese signs or more; then up to 3 Tatoeba sentences with their
+  English (`lookupExamples` in `src/dict.ts`, shards
+  `public/jmdict/ex/NN.json` written by `build-jmdict.mjs` from
+  `JMdict_e_examp`: the sentences of the entry's senses for that spelling,
+  those written with it first; the CI build fails under 10,000). Furigana
+  always, whatever the reading settings (tokens from the scanner's kuromoji
+  through `tokenize` in the bridge), the word highlighted (as written in
+  the sentence, or the token whose dictionary form it is). Credit under
+  them and on the Licences screen (Tatoeba, CC BY 2.0 FR). The CI's
+  dictionary cache key is `dictionaries-v2-<month>` since this file
+  changed. Local tests: the cloud session cannot download it, write a few
+  test shards in `public/jmdict/ex/` (ignored by git). Test:
+  `scripts/test/examples.cjs` (both themes).
 - Carnet (milestone 3, first part, 2026-12-21; called « Mes mots » until the
   user renamed it on 2026-12-21: tab « Carnet », screen « Mon carnet »,
   buttons « Ajouter au carnet » / « Dans le carnet »): `src/mywords.ts` keeps
@@ -492,8 +509,9 @@ home screen again. The `toumei-proto` localStorage key keeps its old name
   「食べる (たべる) : to eat」 (first sense). Tapping a kanji with furigana (or
   its furigana) on the page opens a small card (reading, up to 3 senses,
   "Texte de la bulle" button); elsewhere in a bubble, tapping opens the
-  panel as before. Data: `scripts/build-jmdict.mjs` downloads `JMdict_e.gz`
-  from the EDRDG (ftp.edrdg.org, kept in `.cache/`, renewed monthly by the
+  panel as before. Data: `scripts/build-jmdict.mjs` downloads
+  `JMdict_e_examp.gz` (`JMdict_e.gz` until 2026-12-21; same entries plus the
+  Tatoeba example sentences linked to each sense) from the EDRDG (ftp.edrdg.org, kept in `.cache/`, renewed monthly by the
   CI) and writes `public/jmdict/NN.json` (128 shards by the first character
   of the word) and `meta.json` (date). The app only loads the shards it
   needs, URL `?v=<date>` so the service worker picks up new ones. The CI
@@ -684,7 +702,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     History, reopening, export and import: `scripts/test/history.cjs`
     (both themes). Licences screen: `scripts/test/licences.cjs` (both
     themes). First-launch presentation: `scripts/test/onboarding.cjs`. Hiding
-    what is mastered: `scripts/test/mastered.cjs`.
+    what is mastered: `scripts/test/mastered.cjs`. Examples on the word
+    sheet: `scripts/test/examples.cjs` (both themes).
 11. **Layout of every scan screen** (asked by the user on 2026-12-21, after
     the bottom strip was fixed for the camera but still there on an imported
     photo): check the bottom bar, the panel and the edges of the screen on an
@@ -799,7 +818,8 @@ Report (not legal advice): https://claude.ai/artifact/9afvQ6yEbvYuwtCM3jMify
   change. Licence texts missing from packages are in `licenses/`.
 - Licences screen (v1 milestone 5, 2026-12-21): Réglages → « Licences et
   sources » (`src/screens/Licences.svelte`). One card per data source or
-  model (JMdict, KANJIDIC2, KanjiVG, JLPT lists, IPADIC, PaddleOCR models):
+  model (JMdict, Tatoeba, KANJIDIC2, KanjiVG, JLPT lists, IPADIC, PaddleOCR
+  models):
   what Shiori uses it for, its owner, its licence (linked), the version in
   use (dates from `jmdict/meta.json` and `kanji/meta.json`) and what was
   changed for Shiori (CC BY-SA asks for it), plus a link to the source.

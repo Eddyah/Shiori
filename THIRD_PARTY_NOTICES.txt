@@ -18,7 +18,19 @@ JMdict (English glosses)
     https://www.edrdg.org/edrdg/licence.html
     https://creativecommons.org/licenses/by-sa/4.0/
   The files in public/jmdict/ are derived from JMdict and are distributed
-  under the same licence. Only the English glosses are kept.
+  under the same licence. Only the English glosses are kept. Built from
+  JMdict_e_examp, the English JMdict with its example sentence links.
+
+Tatoeba example sentences
+  Used for: example sentences on the word sheet, with their English
+    translation (public/jmdict/ex/), through the links between JMdict senses
+    and Tatoeba sentences kept by the EDRDG (JMdict_e_examp)
+  Source: https://tatoeba.org/
+    https://www.edrdg.org/wiki/index.php/Sentence-Dictionary_Linking
+  Copyright: the Tatoeba contributors
+  Licence: Creative Commons Attribution 2.0 France
+    https://creativecommons.org/licenses/by/2.0/fr/
+  At most 3 sentences per word are kept, unchanged.
 
 KANJIDIC2 (English meanings)
   Used for: kanji sheets: meanings, on and kun readings, stroke count,

@@ -47,7 +47,7 @@
       licence: 'CC BY-SA 4.0',
       licenceUrl: 'https://www.edrdg.org/edrdg/licence.html',
       site: 'https://www.edrdg.org/jmdict/j_jmdict.html',
-      note: `${jmdict ? `Version du ${jmdict}. ` : ''}Converti pour Shiori : sens en anglais seulement, découpé en fichiers. Ces fichiers restent sous la même licence.`,
+      note: `${jmdict ? `Version du ${jmdict}. ` : ''}Converti pour Shiori : sens en anglais seulement, avec les liens vers les phrases d’exemple, découpé en fichiers. Ces fichiers restent sous la même licence.`,
     },
     {
       name: 'KANJIDIC2',
@@ -57,6 +57,15 @@
       licenceUrl: 'https://www.edrdg.org/edrdg/licence.html',
       site: 'https://www.edrdg.org/wiki/index.php/KANJIDIC_Project',
       note: `${kanjidic ? `Version du ${kanjidic}. ` : ''}Converti pour Shiori avec KanjiVG et les mots courants de JMdict : sens en anglais seulement, sans les codes SKIP. Ces fichiers restent sous les mêmes licences.`,
+    },
+    {
+      name: 'Tatoeba',
+      use: 'Phrases d’exemple de la fiche d’un mot, avec leur traduction anglaise',
+      owner: 'Les contributeurs de Tatoeba ; liens avec JMdict tenus par l’EDRDG',
+      licence: 'CC BY 2.0 FR',
+      licenceUrl: 'https://creativecommons.org/licenses/by/2.0/fr/',
+      site: 'https://tatoeba.org/',
+      note: 'Trois phrases au plus par mot, telles quelles.',
     },
     {
       name: 'KanjiVG',

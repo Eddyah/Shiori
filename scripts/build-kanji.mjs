@@ -23,6 +23,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { gunzipSync } from 'node:zlib'
+import { JMDICT_FILE } from './build-jmdict.mjs'
 
 export const KANJI_SHARDS = 64
 // Bump when the output format changes: forces a rebuild of public/kanji/.
@@ -175,7 +176,7 @@ export async function buildKanji(root) {
   const out = path.join(root, 'public', 'kanji')
   const kdFile = path.join(cacheDir, KANJIDIC.file)
   const kvFile = path.join(cacheDir, KANJIVG.file)
-  const jmFile = path.join(cacheDir, 'JMdict_e.gz')
+  const jmFile = path.join(cacheDir, JMDICT_FILE)
   const okKd = await download(KANJIDIC.url, kdFile)
   const okKv = await download(KANJIVG.url, kvFile)
   if (!okKd || !okKv || !(await exists(jmFile))) {

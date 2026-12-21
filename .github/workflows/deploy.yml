@@ -53,13 +53,15 @@ jobs:
           key: models-${{ hashFiles('site/*/scripts/copy-assets.mjs') }}
           restore-keys: models-
       # Dictionaries (JMdict and KANJIDIC2 from the EDRDG, KanjiVG): renewed
-      # monthly, as the EDRDG licence asks (up-to-date data).
+      # monthly, as the EDRDG licence asks (up-to-date data). Bump the
+      # prefix when a new dictionary file is needed (v2: JMdict_e_examp.gz):
+      # a cache that was found is never saved again.
       - id: month
         run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: shared/cache
-          key: dictionaries-${{ steps.month.outputs.month }}
+          key: dictionaries-v2-${{ steps.month.outputs.month }}
       - name: Build both apps
         run: |
           set -euo pipefail

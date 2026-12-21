@@ -107,7 +107,7 @@ if (process.env.CI && !jmdict) {
   console.error('Build stopped: JMdict dictionary missing.')
   process.exit(1)
 }
-// Needs JMdict_e.gz (related words): after buildJmdict.
+// Needs the JMdict file (related words): after buildJmdict.
 const kanji = jmdict && (await buildKanji(root))
 if (process.env.CI && !kanji) {
   console.error('Build stopped: kanji data missing.')

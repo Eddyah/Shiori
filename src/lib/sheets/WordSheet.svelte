@@ -11,6 +11,7 @@
   import { wordLevel } from '../../jlptWords'
   import { canSpeak, speak } from '../speak'
   import AddKanji from './AddKanji.svelte'
+  import Examples from './Examples.svelte'
   import { myWords, removeWord, saveWord, wordId } from '../../mywords'
 
   let { w, onkanji }: { w: WordRef; onkanji: (ch: string) => void } = $props()
@@ -71,7 +72,6 @@
     <button type="button" class="btn seal" aria-pressed="false" onclick={toggle}><Icon name="bookmark" size={17} filled /> Ajouter au carnet</button>
   {/if}
 </div>
-{#if w.context && saved}<p class="ctx" lang="ja">{w.context}</p>{/if}
 
 {#if chars.length}
   <div class="sep"><span class="lbl">{chars.length === 1 ? 'Son kanji' : `Ses ${chars.length} kanji`}</span><span class="line"></span></div>
@@ -99,6 +99,8 @@
   {#if failed}<p class="small error">{failed}</p>{/if}
 {/if}
 
+<Examples word={w.word} reading={w.reading} context={w.context} />
+
 <style>
   .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .reading { margin: 0; font-size: 16px; letter-spacing: 0.12em; color: var(--shu); }
@@ -110,7 +112,6 @@
   .actions .btn { flex: 1 1 0; }
   .sep { display: flex; align-items: center; gap: 10px; margin: 22px 0 12px; }
   .sep .line { flex: 1; height: 1px; background: var(--line); }
-  .ctx { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--card); font-size: 15px; color: var(--ink2); }
   .kanji { padding: 14px 14px 8px; margin-bottom: 10px; border-radius: 16px; color: var(--ink); }
   .kanji .top {
     width: 100%; display: flex; align-items: flex-start; gap: 14px; padding: 0 0 10px; border: 0; background: none;

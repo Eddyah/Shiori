@@ -1,6 +1,7 @@
 // Link between the scanner (camera, reading, furigana: plain TypeScript, loaded
 // once the scan screen is in the page) and the app's other screens.
 import type { ScanEntry } from '../history'
+import type { Token } from '../protocol'
 export type ScanMode = 'intro' | 'live' | 'frozen' | 'photo' | 'picking' | 'off'
 
 export type ScannerApi = {
@@ -19,6 +20,9 @@ export type ScannerApi = {
   openScan: (e: ScanEntry) => void
   onOrigin: (f: (fromHistory: boolean) => void) => void
   onLeave: (f: () => void) => void
+  // Word segmentation with readings (kuromoji, the scanner's worker), for
+  // the furigana of example sentences. Empty lists if it is unavailable.
+  tokenize: (texts: string[]) => Promise<Token[][]>
 }
 
 let provide: (api: ScannerApi) => void = () => {}
