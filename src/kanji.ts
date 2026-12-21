@@ -15,7 +15,7 @@ export type KanjiInfo = {
   p?: string[] // stroke paths (KanjiVG, 109 × 109)
 }
 
-const SHARDS = 64
+export const SHARDS = 64
 const base = new URL('kanji/', location.href).href
 const shards = new Map<number, Promise<Record<string, KanjiInfo>>>()
 let meta: Promise<{ created: string; kanjivg?: string }> | null = null

@@ -334,6 +334,25 @@ This file guides Claude when working in this repo.
   `src/scan/mastered.ts` (mastery from `src/quiz.ts`); the page is redrawn
   only when what is hidden changes (`masterySig`). Test:
   `scripts/test/mastered.cjs`.
+- Offline dictionary (asked by the user on 2026-12-21: offline, the panel
+  showed furigana but no word meanings, because one shard not cached made
+  the whole lookup fail): `src/offline.ts` downloads every data file
+  (`jmdict/` 128, `jmdict/ex/` 128, `jmdict/r/` 256, `jmdict/en/` 1024,
+  `kanji/` 64; about 28 MB gzip, about 83 MB unpacked on the phone) in the
+  background, 4 s after launch, 4 at a time, paused while a page is read
+  (`pauseDownload` in `processOnce`), skipping what is already there (so it
+  resumes), again when the network comes back. One Cache Storage cache per
+  data version, `shiori-data-<jmdict|kanji>-<created>`, shared with
+  `public/sw.js` (cache-first there, keyed without `?v=`); offline, a file the
+  current version lacks comes from an older version's cache (header
+  `x-shiori-stale`, never filed under the new version); the older version and
+  old copies in `shiori-app` are deleted only once the new one is complete.
+  `lookupWords` uses `allSettled`: a missing shard loses only its words, and
+  the panel says « Sens indisponibles hors ligne pour certains mots ».
+  Réglages → Mes données, last row « Dictionnaire hors ligne » (plain status
+  line: « Téléchargement : X Mo sur 28 Mo », %, bar; « En pause, reprendra
+  avec internet »; « Prêt »); the journal logs when it is ready. Test:
+  `scripts/test/offline.cjs`.
 - Journal: steps logged before `startJournal` (main.ts logs the viewport on
   resize, which iOS fires early in the home-screen app) are kept aside until
   it starts; written directly, they were taken for an unfinished previous
@@ -796,6 +815,7 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     dictionary search: `scripts/test/search.cjs`. Books:
     `scripts/test/books.cjs`. Launch screen and « Animations »:
     `scripts/test/launch.cjs`. Réglages: `scripts/test/settings.cjs`. Micro-animations: `scripts/test/anim.cjs`.
+    Offline dictionary: `scripts/test/offline.cjs`.
 11. **Layout of every scan screen** (asked by the user on 2026-12-21, after
     the bottom strip was fixed for the camera but still there on an imported
     photo): check the bottom bar, the panel and the edges of the screen on an

@@ -9,7 +9,7 @@ import type { Token } from './protocol'
 type Raw = [string, number, ...string[]]
 type Shard = Record<string, Raw[]>
 
-const SHARDS = 128
+export const SHARDS = 128
 // Loaded by the page (not a worker): relative to the page URL.
 const base = new URL('jmdict/', location.href).href
 const shards = new Map<number, Promise<Shard>>()
@@ -64,7 +64,7 @@ function pick(list: Raw[], reading: string, exact: boolean, strict = false) {
  * several pieces are tried first (同い + 年 → 同い年), then the dictionary
  * form (行っ → 行く), then the piece as written.
  */
-export async function lookupWords(tokens: Token[]): Promise<Word[]> {
+export async function lookupWords(tokens: Token[], onMissing?: () => void): Promise<Word[]> {
   const MAX = 3
   const keys = new Set<string>()
   tokens.forEach((tk, i) => {
@@ -77,12 +77,17 @@ export async function lookupWords(tokens: Token[]): Promise<Word[]> {
     if (hasKanji(tk.base)) keys.add(tk.base)
   })
   const loaded = new Map<string, Raw[]>()
-  await Promise.all(
+  // A shard that cannot be read (offline, not downloaded yet) only loses its
+  // own words: the others are still shown (onMissing says some are missing).
+  const got = await Promise.allSettled(
     [...keys].map(async (k) => {
       const list = (await shard(k))[k]
       if (list) loaded.set(k, list)
     }),
   )
+  const failed = got.filter((r) => r.status === 'rejected')
+  if (failed.length === got.length && got.length) throw (failed[0] as PromiseRejectedResult).reason
+  if (failed.length) onMissing?.()
   const words: Word[] = []
   for (let i = 0; i < tokens.length; ) {
     const tk = tokens[i]
@@ -171,8 +176,8 @@ export async function lookupExamples(word: string, reading = ''): Promise<Exampl
 export type Card = { word: string; reading: string; common: boolean; gloss: string }
 type Index = Record<string, string[]>
 
-const READING_BUCKETS = 256
-const ENGLISH_BUCKETS = 1024
+export const READING_BUCKETS = 256
+export const ENGLISH_BUCKETS = 1024
 // Same as `bucket` in scripts/build-search.mjs.
 export function bucket(key: string, n: number) {
   let h = 0

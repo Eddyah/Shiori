@@ -6,6 +6,7 @@ import { bendPoint, makeBend, unbendPoint, type Bend } from '../bend'
 import { grabThumb, estimateMotion, pyramid, THUMB_W, type Pyramid } from '../track'
 import type { Backend, LangResponse, ModelId, OcrItem, OcrResponse, Token } from '../protocol'
 import { dictDate, lookupWords, type Word } from '../dict'
+import { pauseDownload } from '../offline'
 import { measureSkew, rotateBitmap } from '../deskew'
 import { get } from 'svelte/store'
 import { settings as settingsStore, type Settings } from '../lib/settings'
@@ -1742,21 +1743,30 @@ async function fillSheet(list: Bubble[]) {
   }
   if (mine !== sheetSeq) return
   render(tokens)
-  try {
-    const words = await Promise.all(tokens.map((t) => wordsWithRuby(t)))
-    if (mine === sheetSeq) render(tokens, words)
-    note2('')
-  } catch (e) {
-    if (mine === sheetSeq) note2(`Sens des mots indisponibles (${e instanceof Error ? e.message : e}).`)
-  }
+  // A bubble whose dictionary part cannot be read (offline, not downloaded
+  // yet) loses only its own missing words; the rest are listed.
+  let missing = false
+  let error = ''
+  const words = await Promise.all(
+    tokens.map((t) =>
+      wordsWithRuby(t, () => (missing = true)).catch((e) => {
+        missing = true
+        error = e instanceof Error ? e.message : String(e)
+        return [] as Word[]
+      }),
+    ),
+  )
+  if (mine !== sheetSeq) return
+  render(tokens, words)
+  note2(!missing ? '' : !navigator.onLine ? 'Sens indisponibles hors ligne pour certains mots : le dictionnaire n’est pas encore téléchargé en entier.' : `Sens de certains mots indisponibles${error ? ` (${error})` : ''}.`)
 }
 
 // Words that got furigana (at least one kanji not known yet), once each;
 // without the Carnet's mastered ones if the user asked so.
-async function wordsWithRuby(tokens: Token[]): Promise<Word[]> {
+async function wordsWithRuby(tokens: Token[], onMissing?: () => void): Promise<Word[]> {
   const seen = new Set<string>()
   const min = settings.hideMasteredWords ? settings.hideMasteredWordsAt : Infinity
-  return (await lookupWords(tokens)).filter((w) => {
+  return (await lookupWords(tokens, onMissing)).filter((w) => {
     if (isKnown(w.surface) || seen.has(w.lemma)) return false
     if ((mastered.byId.get(wordId(w.lemma, w.reading)) ?? -1) >= min) return false
     seen.add(w.lemma)
@@ -2253,6 +2263,7 @@ async function processOnce(maxSide: number) {
   let src = currentSource()
   if (!src || busy) return
   busy = true
+  pauseDownload(true)
   // A still image being read: a thin glow sweeps it (CSS, #sweep).
   if (mode !== 'live' || hold) stageEl_.classList.add('reading')
   let bitmap: ImageBitmap | null = null
@@ -2329,6 +2340,7 @@ async function processOnce(maxSide: number) {
   } finally {
     bitmap?.close()
     busy = false
+    pauseDownload(false)
     stageEl_.classList.remove('reading')
   }
 }

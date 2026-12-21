@@ -12,7 +12,20 @@
   import { loadMyWords } from '../mywords'
   import Licences from './Licences.svelte'
   import Advanced from './Advanced.svelte'
+  import { offline, type OfflineState } from '../offline'
 
+
+  // « Dictionnaire hors ligne » (src/offline.ts): meanings, examples, search
+  // and kanji sheets downloaded ahead, so they work without internet.
+  const pct = (o: OfflineState) => Math.min(100, Math.floor((o.mb / o.totalMb) * 100))
+  const mo = (n: number) => `${Math.round(n)} Mo`
+  function offlineText(o: OfflineState) {
+    if (o.state === 'ready') return 'Tous les mots, sans internet'
+    if (o.state === 'unsupported') return 'Indisponible dans ce navigateur'
+    if (o.state === 'waiting') return 'En pause, reprendra avec internet'
+    if (o.state === 'idle') return 'Démarre dans un instant'
+    return `Téléchargement : ${mo(o.mb)} sur ${mo(o.totalMb)}`
+  }
   let { onclose, onintro }: { onclose: () => void; onintro: () => void } = $props()
 
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) => settings.update((s) => ({ ...s, [key]: value }))
@@ -179,6 +192,17 @@
       <span class="chev"><Icon name="chevron" size={16} /></span>
       <input type="file" accept=".json,application/json" hidden disabled={!!busy} onchange={doImport} />
     </label>
+    <div class="row off-line">
+      <Icon name="book" />
+      <span><b>Dictionnaire hors ligne</b><small>{offlineText($offline)}</small></span>
+      <span class="val">
+        {#if $offline.state === 'ready'}<b>Prêt</b><span class="ok"><Icon name="check" size={18} /></span>
+        {:else if $offline.state !== 'unsupported'}<b>{pct($offline)} %</b>{/if}
+      </span>
+      {#if $offline.state === 'running' || $offline.state === 'waiting' || $offline.state === 'idle'}
+        <div class={['bar', { zz: $offline.state === 'waiting' }]}><i style:width="{pct($offline)}%"></i></div>
+      {/if}
+    </div>
   </div>
   {#if message}<p class="note" role="status">{message}</p>{/if}
   {#if error}<p class="note error" role="alert">{error}</p>{/if}
@@ -245,6 +269,13 @@
   .row :global(svg) { flex: none; }
   .chev { display: inline-flex; color: var(--mute); }
   .row:disabled, .row.dis { opacity: 0.5; cursor: default; }
+  .row.off-line { flex-wrap: wrap; cursor: default; }
+  .row.off-line > span.val { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+  .off-line .val b { font-size: 15px; font-weight: 700; }
+  .off-line .ok { display: inline-flex; color: var(--shu); }
+  .off-line .bar { flex: 0 0 calc(100% - 34px); margin: 0 0 6px 34px; height: 4px; border-radius: 2px; background: var(--deep); overflow: hidden; }
+  .off-line .bar i { display: block; height: 100%; border-radius: 2px; background: var(--seal); transition: width 0.3s; }
+  .off-line .bar.zz i { background: var(--mute); }
   .block { padding: 12px 16px 14px; border-top: 1px solid var(--line); }
   .lv { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 12px; }
   .lv button {

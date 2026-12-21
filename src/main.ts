@@ -9,6 +9,7 @@ import './app.css'
 import { mount } from 'svelte'
 import App from './App.svelte'
 import { log } from './journal'
+import { offline, startOffline } from './offline'
 
 // iOS 26–27 home-screen apps: the page can be shorter than the screen by the
 // status bar height, leaving a strip at the bottom that the page cannot draw
@@ -37,3 +38,13 @@ addEventListener('resize', () => log(checkViewport()))
 document.addEventListener('securitypolicyviolation', (e: SecurityPolicyViolationEvent) => log(`CSP bloque ${e.effectiveDirective} : ${e.blockedURI || 'inline'}`))
 
 mount(App, { target: document.getElementById('app')! })
+
+// The whole dictionary, downloaded in the background for offline use.
+startOffline()
+let offlineLogged = ''
+offline.subscribe((s) => {
+  if ((s.state === 'ready' || s.state === 'waiting') && s.state !== offlineLogged) {
+    offlineLogged = s.state
+    log(s.state === 'ready' ? 'dictionnaire hors ligne prêt' : `dictionnaire hors ligne : ${s.done}/${s.total} fichiers, la suite au retour du réseau`)
+  }
+})
