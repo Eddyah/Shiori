@@ -98,7 +98,11 @@ This file guides Claude when working in this repo.
   always, whatever the reading settings (tokens from the scanner's kuromoji
   through `tokenize` in the bridge), the word highlighted (as written in
   the sentence, or the token whose dictionary form it is). Credit under
-  them and on the Licences screen (Tatoeba, CC BY 2.0 FR). The CI's
+  them and on the Licences screen (Tatoeba, CC BY 2.0 FR). If
+  ftp.edrdg.org does not answer (seen on 2026-12-21: connection timeouts
+  from GitHub), the build falls back on a cached `JMdict_e.gz` with a
+  warning: meanings as before, empty example shards (only « Vu dans tes
+  pages » shows); the next build tries again. The CI's
   dictionary cache key is `dictionaries-v2-<month>` since this file
   changed. Local tests: the cloud session cannot download it, write a few
   test shards in `public/jmdict/ex/` (ignored by git). Test:

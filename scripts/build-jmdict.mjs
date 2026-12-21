@@ -33,36 +33,59 @@ const decode = (s) =>
   s.replace(/&(amp|lt|gt|quot|apos);/g, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" })[e])
 const all = (block, tag) => [...block.matchAll(new RegExp(`<${tag}(?: [^>]*)?>([^<]*)</${tag}>`, 'g'))].map((m) => decode(m[1]))
 
-export async function buildJmdict(root) {
-  const cacheDir = path.join(root, '.cache')
-  const src = path.join(cacheDir, JMDICT_FILE)
-  const out = path.join(root, 'public', 'jmdict')
-  if (!(await exists(src)) || (await stat(src)).size === 0) {
-    await mkdir(cacheDir, { recursive: true })
-    const tmp = src + '.part'
-    // ftp.edrdg.org sometimes drops connections: a few tries, further apart.
-    for (let attempt = 0; ; attempt++) {
-      try {
-        const res = await fetch(SOURCE, { signal: AbortSignal.timeout(300000) })
-        if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
-        await pipeline(Readable.fromWeb(res.body), createWriteStream(tmp))
-        await rename(tmp, src)
-        break
-      } catch (e) {
-        await rm(tmp, { force: true })
-        const why = `${e.message}${e.cause ? ` (${e.cause.code ?? e.cause.message ?? e.cause})` : ''}`
-        if (attempt >= 4) {
-          console.warn(`JMdict not downloaded: ${why}`)
-          return false
-        }
-        const wait = 15000 * 2 ** attempt
-        console.warn(`JMdict download failed: ${why}, retrying in ${wait / 1000} s`)
-        await new Promise((r) => setTimeout(r, wait))
+// Previous source, without the example links: used if the new one cannot be
+// downloaded (word meanings still built, no example sentences).
+const PLAIN_FILE = 'JMdict_e.gz'
+
+// The JMdict file in the cache: with examples if there, else the plain one.
+export async function jmdictFile(cacheDir) {
+  for (const f of [JMDICT_FILE, PLAIN_FILE]) {
+    const p = path.join(cacheDir, f)
+    if ((await exists(p)) && (await stat(p)).size > 0) return p
+  }
+  return null
+}
+
+async function download(dest) {
+  const tmp = dest + '.part'
+  // ftp.edrdg.org sometimes drops connections: a few tries, further apart.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(SOURCE, { signal: AbortSignal.timeout(300000) })
+      if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
+      await pipeline(Readable.fromWeb(res.body), createWriteStream(tmp))
+      await rename(tmp, dest)
+      return true
+    } catch (e) {
+      await rm(tmp, { force: true })
+      const why = `${e.message}${e.cause ? ` (${e.cause.code ?? e.cause.message ?? e.cause})` : ''}`
+      if (attempt >= 2) {
+        console.warn(`${JMDICT_FILE} not downloaded: ${why}`)
+        return false
       }
+      const wait = 15000 * 2 ** attempt
+      console.warn(`${JMDICT_FILE} download failed: ${why}, retrying in ${wait / 1000} s`)
+      await new Promise((r) => setTimeout(r, wait))
     }
   }
-  // The plain JMdict_e.gz used before 2026-12-21 is no longer needed.
-  await rm(path.join(cacheDir, 'JMdict_e.gz'), { force: true })
+}
+
+export async function buildJmdict(root) {
+  const cacheDir = path.join(root, '.cache')
+  const out = path.join(root, 'public', 'jmdict')
+  const wanted = path.join(cacheDir, JMDICT_FILE)
+  if (!(await exists(wanted)) || (await stat(wanted)).size === 0) {
+    await mkdir(cacheDir, { recursive: true })
+    await download(wanted)
+  }
+  const src = await jmdictFile(cacheDir)
+  if (!src) {
+    console.warn('JMdict not available.')
+    return false
+  }
+  const withExamples = src === wanted
+  if (withExamples) await rm(path.join(cacheDir, PLAIN_FILE), { force: true })
+  else console.warn(`::warning::${JMDICT_FILE} could not be downloaded: word meanings built from ${PLAIN_FILE}, no example sentences in this build.`)
   const srcTime = (await stat(src)).mtimeMs
   const metaPath = path.join(out, 'meta.json')
   if (await exists(metaPath)) {
@@ -73,7 +96,7 @@ export async function buildJmdict(root) {
   const xml = gunzipSync(await readFile(src)).toString('utf8')
   const { created, shards, exShards, entries, words, examples } = parseJmdict(xml)
   if (entries < 100000) throw new Error(`JMdict incomplete (${entries} entries)`)
-  if (examples < 10000) throw new Error(`JMdict: too few example sentences (${examples}), is it JMdict_e_examp?`)
+  if (withExamples && examples < 10000) throw new Error(`JMdict: too few example sentences (${examples}), is it JMdict_e_examp?`)
   await rm(out, { recursive: true, force: true })
   await mkdir(out, { recursive: true })
   let bytes = 0
