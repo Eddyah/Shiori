@@ -92,6 +92,28 @@ function boundRecognitionBatches(): Plugin {
 
 const notices = thirdPartyNotices()
 
+// Content Security Policy (security review), as a meta tag: GitHub Pages
+// cannot send headers. Only the app's own files run and load; WebAssembly is
+// allowed (ONNX Runtime); styles inline (Svelte sets style attributes);
+// images, video and fetches also from data: and blob: (history images,
+// export, camera). Added to the build only: the dev server needs its own
+// scripts and websocket. Workers get no policy from a meta tag. Pages
+// that break it are logged in the journal (main.ts).
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "media-src 'self' data: blob: mediastream:",
+  "font-src 'self' data:",
+  "connect-src 'self' data: blob:",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'none'",
+].join('; ')
+
 // Relative paths: the site works whatever the URL (GitHub Pages or local).
 export default defineConfig({
   base: './',
@@ -104,6 +126,11 @@ export default defineConfig({
     capGpuBufferCache(),
     boundRecognitionBatches(),
     notices.main,
+    {
+      name: 'content-security-policy',
+      apply: 'build',
+      transformIndexHtml: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP }, injectTo: 'head-prepend' }],
+    },
     {
       // version.json lets the app see that a new version is live.
       name: 'version-file',

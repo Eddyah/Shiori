@@ -16,6 +16,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(62), ok ? 
     const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, hasTouch: true })
     const p = await ctx.newPage()
     p.on('pageerror', (e) => { bad++; console.log('PAGEERROR', e.message) })
+    p.on('console', (m) => { if (/Content.Security.Policy/i.test(m.text())) { bad++; console.log('CSP FAIL', m.text()) } }) // blocked by the CSP
     await p.addInitScript((t) => {
       localStorage.setItem('shiori1.settings', JSON.stringify({ theme: t }))
       window.__gum = 0

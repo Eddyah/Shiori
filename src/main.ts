@@ -32,4 +32,8 @@ setTimeout(() => log(checkViewport()), 2000)
 checkViewport()
 addEventListener('resize', () => log(checkViewport()))
 
+// Anything the Content Security Policy (vite.config.ts) blocks goes to the
+// journal, so a report from the iPhone shows it.
+document.addEventListener('securitypolicyviolation', (e: SecurityPolicyViolationEvent) => log(`CSP bloque ${e.effectiveDirective} : ${e.blockedURI || 'inline'}`))
+
 mount(App, { target: document.getElementById('app')! })

@@ -78,14 +78,14 @@ type Manifest = { files?: string[]; onnx?: Partial<Record<ModelId, { detection: 
 async function modelUrls(model: ModelId, webgpu: boolean) {
   const base = new URL('models/', appBase).href
   let manifest: Manifest = {}
-  // Two attempts: without the list, the app would download 30 MB again from Hugging Face
-  // and fall back to WebAssembly.
+  // Two attempts: without the list, WebGPU would not know its .onnx models and
+  // fall back to WebAssembly.
   for (let attempt = 0; attempt < 2 && !manifest.files; attempt++) {
     try {
       const res = await fetch(base + 'manifest.json', { cache: 'no-store' })
       if (res.ok) manifest = await res.json()
     } catch {
-      // retry, then Hugging Face
+      // retry, then the .ort models
     }
   }
   const local = manifest.files ?? []
@@ -95,10 +95,9 @@ async function modelUrls(model: ModelId, webgpu: boolean) {
     preset.detection = `${MODEL_BASE_URL}/${alt.detection}`
     preset.recognition = `${MODEL_BASE_URL}/${alt.recognition}`
   }
-  const pick = (url: string) => {
-    const rel = url.slice(MODEL_BASE_URL.length + 1)
-    return local.includes(rel) ? base + rel : url
-  }
+  // Always the copies served with the app, checked by SHA-256 at build time
+  // (scripts/copy-assets.mjs): never a third-party server (security review).
+  const pick = (url: string) => base + url.slice(MODEL_BASE_URL.length + 1)
   const urls = {
     detection: pick(preset.detection),
     recognition: pick(preset.recognition),

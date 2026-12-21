@@ -11,6 +11,7 @@ const rss = () => { const out = execSync("ps -eo rss,args | grep -E 'chrom' | gr
   const ctx = await b.newContext({ viewport: { width: 440, height: 956 } });
   const p = await ctx.newPage();
   await p.addInitScript(() => localStorage.setItem('shiori1.onboarded', '1')) // skip the first-launch presentation
+  p.on('console', (m) => { if (/Content.Security.Policy/i.test(m.text())) { process.exitCode = 1; console.log('CSP FAIL', m.text()) } }) // blocked by the CSP
   p.on('pageerror', e => console.log('PAGEERROR', e.message));
   await p.addInitScript(() => localStorage.setItem('toumei-proto', JSON.stringify({ model: 'v6-small', res: 1280, backend: 'wasm', interval: -1, boxes: false, known: 0 })));
   await p.goto(process.env.URL || 'http://localhost:5199/');

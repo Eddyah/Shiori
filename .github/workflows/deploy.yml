@@ -1,9 +1,12 @@
 name: Deploy to GitHub Pages
 
-# The site holds two apps built from two branches:
+# The site holds the apps built from these branches:
 # - main (the live app) at the root: https://eddyah.github.io/Shiori/
-# - v1 (the version being built) at /v1/: https://eddyah.github.io/Shiori/v1/
-# A push to either branch rebuilds both, so neither disappears.
+# - v1 (the version being built, now merged into main) at /v1/, while the
+#   branch exists: https://eddyah.github.io/Shiori/v1/
+# - prototype (the measurement prototype, frozen) at /prototype/:
+#   https://eddyah.github.io/Shiori/prototype/
+# A push to main or v1 rebuilds them all, so none disappears.
 on:
   push:
     branches: [main, v1]
@@ -32,6 +35,11 @@ jobs:
         with:
           ref: v1
           path: site/v1
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: prototype
+          path: site/prototype
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -75,6 +83,19 @@ jobs:
           }
           build main .
           if [ -d site/v1/.git ]; then build v1 v1; fi
+          # The frozen prototype must not block the live app: if its build
+          # fails (it still asks Hugging Face for its model list), it is
+          # left out of this deployment with a warning.
+          if [ -d site/prototype/.git ]; then
+            set +e
+            (set -e; build prototype prototype)
+            rc=$?
+            set -e
+            if [ $rc -ne 0 ]; then
+              rm -rf out/prototype
+              echo "::warning::prototype not built (exit $rc): /prototype/ is missing from this deployment"
+            fi
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

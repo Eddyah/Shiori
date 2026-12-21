@@ -22,20 +22,27 @@ This file guides Claude when working in this repo.
 
 ### Version 1 (started 2026-12-20)
 
-- v1 is built on branch `v1`. The Pages workflow builds `main` at the root
-  (https://eddyah.github.io/Shiori/, the prototype until v1 is validated) and
-  `v1` at https://eddyah.github.io/Shiori/v1/, for tests on the iPhone. A
-  push to either branch rebuilds both. The `github-pages` environment allows
-  deployments from `main` and `v1` (rule added by the user on 2026-12-20).
-- Work for v1 goes to `v1` (or a `claude/…` branch merged into it), after
-  the regression tests (see « Regression tests »: all of them, 100 reads
-  included, when reading is touched; the interface tests otherwise). The
-  user tests on /v1/.
-- When the user validates v1: copy the prototype to a branch `prototype`
-  (built at /Shiori/prototype/: add it to the workflow), merge `v1` into
-  `main`, suggest she protects `prototype` in her ruleset. The cloud proxy
-  refuses tag pushes and branch deletions: she does those on GitHub (the last prototype is
-  commit e641edd; she may tag it `prototype`).
+- v1 was built on branch `v1` and published at
+  https://eddyah.github.io/Shiori/v1/ for tests on the iPhone. The user
+  validated it on 2026-12-21: `v1` was merged into `main` (live at the
+  root, https://eddyah.github.io/Shiori/) and the prototype (`main` at
+  2187e77) copied to branch `prototype`, built at
+  https://eddyah.github.io/Shiori/prototype/. The Pages workflow builds
+  `main` at the root, `v1` at /v1/ while that branch exists, and
+  `prototype` at /prototype/ (a failed prototype build only leaves it out,
+  with a warning). A push to `main` or `v1` rebuilds them all. The
+  `github-pages` environment allows deployments from `main` and `v1`.
+- From now on, work goes to `main` (directly or through a `claude/…`
+  branch), after the regression tests (see « Regression tests »: all of
+  them, 100 reads included, when reading is touched; the interface tests
+  otherwise). `prototype` is frozen. The cloud proxy refuses tag pushes and
+  branch deletions: the user does those on GitHub (she may protect
+  `prototype` in her ruleset, and delete `v1` once she no longer uses the
+  /v1/ home-screen app).
+- A home-screen app on iOS has its own storage, apart from Safari's (and,
+  as far as we know, from the site's other home-screen apps): the Carnet
+  and the history of the /v1/ app may not appear in the root app. To move them:
+  Historique → Exporter in the /v1/ app, Importer in the other one.
 - The prototype and v1 share the site's origin: v1 keeps its own storage
   keys (`shiori1.…`, settings in `shiori1.settings`, read once from the
   prototype's `toumei-proto`) and its own offline cache (`shiori-app`); the
@@ -734,15 +741,28 @@ Report (not legal advice): https://claude.ai/artifact/9afvQ6yEbvYuwtCM3jMify
 - If the app ever goes to the stores: privacy policy, explicit consent
   before anything is sent to a third party.
 
-### Security: points to fix (review of 2026-12-18)
+### Security (review of 2026-12-18, points fixed on 2026-12-21)
 
-- Done 2026-12-19: `deploy.yml` only gives `pages: write` and
-  `id-token: write` to the deploy job.
-- Models downloaded from Hugging Face without a pinned version: pin a commit
-  and check a SHA-256 hash.
-- Weaker: add a CSP (meta tag); keep `ort-setup` imported before
-  ppu-paddle-ocr (otherwise fallback to jsdelivr); enable secret scanning,
-  push protection, Dependabot and protection of `main`.
+- `deploy.yml` only gives `pages: write` and `id-token: write` to the
+  deploy job (2026-12-19).
+- PaddleOCR models: a fixed list in `scripts/copy-assets.mjs`, each file
+  pinned by its SHA-256 (`MODELS`). A cached or downloaded file that does
+  not match is never served and the CI build stops. The app always loads
+  the models served with it (`modelUrls` in `ocr.worker.ts`), never Hugging
+  Face. KanjiVG is pinned the same way (`build-kanji.mjs`).
+- Content Security Policy, as a meta tag added at build (`CSP` in
+  `vite.config.ts`; GitHub Pages cannot send headers): only the app's own
+  files load and run, WebAssembly allowed, no third-party connection.
+  Anything it blocks is logged in the journal (« CSP bloque … », `main.ts`),
+  and every test script fails on a CSP message in the console. When adding
+  a resource from elsewhere, change the policy on purpose.
+- `ort-setup` stays imported before ppu-paddle-ocr (ONNX Runtime files from
+  the app, not from jsdelivr); the CSP would block jsdelivr anyway.
+- GitHub: Dependabot alerts on; `main` protected by a ruleset (no deletion,
+  no force push). Secret scanning and push protection left off by the user
+  (no secrets in the project). `npm audit`: 0 vulnerabilities (2026-12-21).
+- Known, accepted: the origin eddyah.github.io is shared with any other
+  Pages site of the user (camera permission, storage).
 
 ### Licences
 
