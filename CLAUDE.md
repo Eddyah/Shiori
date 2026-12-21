@@ -443,11 +443,26 @@ needs checking on her iPhone (WebGPU). Then delete the merged work branches
 ### Photos and screenshots: never in the repo
 
 The repo is public. Photos, screenshots and scans of manga, books or any
-other text, sent by the user or used for testing, must **never** be
-committed, not even as test images or fixtures. Keep them outside the repo
-(`/tmp`, project folder). `.gitignore` excludes images outside `public/` and
-the test folders; before each commit, check `git status` so that no image
-gets in. Only the app icons (`public/icon-*.png`) are in the repo.
+other text, sent by the user or used for testing, must **never be in a
+commit**: on no branch (`main`, `v1`, `claude/…` or any other), not even
+for a moment, not even as test images or fixtures, not even in a commit
+undone afterwards (a pushed commit stays readable in the history). Rule
+restated by the user on 2026-12-21. Keep them outside the repo (`/tmp`,
+project folder). Only the app icons (`public/icon-*.png`) are in the repo;
+the test pages are generated (`scripts/test/gen-pages.py`), never committed.
+
+Three guards:
+- `.gitignore` ignores every image and video file except the icons (never
+  use `git add -f` on one).
+- `scripts/check-images.sh` lists any image or video other than the icons.
+  At the start of each session, install the pre-commit hook that runs it on
+  what is about to be committed: `git config core.hooksPath scripts/hooks`.
+- The Pages workflow runs it on each branch it builds and fails (nothing
+  is published) if an image got in.
+
+Before each commit, still check `git status` and `git diff --cached --stat`.
+If an image ever got into a pushed commit, stop and tell the user at once:
+removing it means rewriting history, which only she can decide.
 
 Delete the user's photos and screenshots at the end of each test (asked by
 the user on 2026-12-20): working copies (`/tmp`…), test screenshots, test

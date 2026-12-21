@@ -24,6 +24,9 @@ public/jmdict/
 *.y4m
 *.mp4
 *.mov
+*.m4v
+*.webm
+*.avif
 !public/icon-*.png
 captures/
 test-images/
