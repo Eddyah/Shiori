@@ -10,6 +10,7 @@ const rss = () => { const out = execSync("ps -eo rss,args | grep -E 'chrom' | gr
   const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   const ctx = await b.newContext({ viewport: { width: 440, height: 956 } });
   const p = await ctx.newPage();
+  await p.addInitScript(() => localStorage.setItem('shiori1.onboarded', '1')) // skip the first-launch presentation
   p.on('pageerror', e => console.log('PAGEERROR', e.message));
   await p.addInitScript(() => localStorage.setItem('toumei-proto', JSON.stringify({ model: 'v6-small', res: 1280, backend: 'wasm', interval: -1, boxes: false, known: 0 })));
   await p.goto(process.env.URL || 'http://localhost:5199/');

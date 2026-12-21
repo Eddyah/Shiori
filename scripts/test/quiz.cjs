@@ -30,6 +30,7 @@ const kun = (r) => r.replace(/-/g, '').replace(/\.(.+)$/, '($1)')
   const b = await chromium.launch()
   const ctx = await b.newContext({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 2, hasTouch: true })
   const p = await ctx.newPage()
+  await p.addInitScript(() => localStorage.setItem('shiori1.onboarded', '1')) // skip the first-launch presentation
   p.on('pageerror', (e) => { bad++; console.log('PAGEERROR', e.message) })
   p.on('console', (m) => { if (m.type() === 'error') console.log('CONSOLE', m.text()) })
   await p.addInitScript((theme) => localStorage.setItem('shiori1.settings', JSON.stringify({ theme, quizWords: 5, quizKanji: 5, quizMode: 'choice' })), theme)

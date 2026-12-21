@@ -6,7 +6,7 @@
   import { scanner } from '../scan/bridge'
   import Licences from './Licences.svelte'
 
-  let { onclose }: { onclose: () => void } = $props()
+  let { onclose, onintro }: { onclose: () => void; onintro: () => void } = $props()
 
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) => settings.update((s) => ({ ...s, [key]: value }))
   const THEMES: { id: Theme; label: string }[] = [
@@ -155,6 +155,9 @@
     <p>Sens des mots et kanji : JMdict et KANJIDIC2 (EDRDG, CC BY-SA 4.0), ordre des traits : KanjiVG (CC BY-SA 3.0). Shiori © 2026 Eddyah, tous droits réservés.</p>
     <button type="button" class="row-link" onclick={() => (licencesOpen = true)}>
       <span>Licences et sources</span><Icon name="chevron" size={16} />
+    </button>
+    <button type="button" class="row-link" onclick={onintro}>
+      <span>Revoir la présentation</span><Icon name="chevron" size={16} />
     </button>
     {#if prototype}
       <p><a href={prototype}>Ouvrir le prototype</a> (l'ancienne version, toujours en ligne pendant les essais).</p>

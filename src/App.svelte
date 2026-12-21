@@ -9,6 +9,7 @@
   import Quiz from './screens/Quiz.svelte'
   import History from './screens/History.svelte'
   import Settings from './screens/Settings.svelte'
+  import Onboarding from './screens/Onboarding.svelte'
   import Sheets from './lib/sheets/Sheets.svelte'
   import { viewIn, viewOut } from './lib/motion'
 
@@ -38,6 +39,17 @@
   })
 
   const openSettings = () => (settingsOpen = true)
+
+  // First launch: the three-screen presentation, once (see Onboarding.svelte).
+  const ONBOARDED = 'shiori1.onboarded'
+  let onboarding = $state(!seen())
+  function seen() {
+    try { return localStorage.getItem(ONBOARDED) === '1' } catch { return true }
+  }
+  function endOnboarding() {
+    onboarding = false
+    try { localStorage.setItem(ONBOARDED, '1') } catch { /* storage unavailable */ }
+  }
   // A scan of the history opens on the Scanner; its ✕ comes back here.
   void scanner.then((api) => api.onLeave(() => (tab = 'history')))
   function openScan(e: ScanEntry) {
@@ -66,7 +78,7 @@
 {/if}
 
 {#if settingsOpen}
-  <Settings onclose={() => (settingsOpen = false)} />
+  <Settings onclose={() => (settingsOpen = false)} onintro={() => (onboarding = true)} />
 {/if}
 
 {#if !immersive && !settingsOpen}
@@ -74,6 +86,10 @@
 {/if}
 
 <Sheets />
+
+{#if onboarding}
+  <Onboarding onclose={endOnboarding} />
+{/if}
 
 <style>
   /* The screens inside are fixed to the viewport: the view covers it too, so

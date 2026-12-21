@@ -20,6 +20,7 @@ const URL = process.argv[2]
       const tag = `${theme}-${vp}`
       const ctx = await b.newContext({ viewport: { width: 430, height: h }, screen: { width: 430, height: 932 }, deviceScaleFactor: 1, hasTouch: true, permissions: ['camera'] })
       const p = await ctx.newPage()
+      await p.addInitScript(() => localStorage.setItem('shiori1.onboarded', '1')) // skip the first-launch presentation
       p.on('pageerror', (e) => { bad++; console.log('PAGEERROR', e.message) })
       await p.addInitScript(([s, theme]) => {
         if (s) Object.defineProperty(navigator, 'standalone', { get: () => true })

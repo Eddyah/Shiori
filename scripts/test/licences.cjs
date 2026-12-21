@@ -14,6 +14,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   for (const theme of ['dark', 'light']) {
     const ctx = await b.newContext({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 1, hasTouch: true })
     const p = await ctx.newPage()
+    await p.addInitScript(() => localStorage.setItem('shiori1.onboarded', '1')) // skip the first-launch presentation
     p.on('pageerror', (e) => { bad++; console.log('PAGEERROR', e.message) })
     await p.addInitScript((t) => localStorage.setItem('shiori1.settings', JSON.stringify({ theme: t })), theme)
     await p.goto(URL)

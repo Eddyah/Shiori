@@ -194,6 +194,20 @@ This file guides Claude when working in this repo.
   those already here, takes the file's settings; a scan exported without
   its image gets its thumbnail as image (blurry, furigana still in place).
   Test: `scripts/test/history.cjs` (both themes).
+- First-launch presentation (milestone 5, 2026-12-21; content agreed with
+  the user): `src/screens/Onboarding.svelte`, three screens over everything,
+  « Scanner » (aim, keep still, furigana appear; photo too), « Toucher »
+  (tap a word or bubble, panel, word sheet, kanji sheet), « Garder »
+  (Carnet, quiz, mastery, all on the phone), each with a small mock-up in
+  the app's colours (pages drawn character by character, not with vertical
+  `<ruby>`, which browsers draw differently). « Suivant », swipe or dots
+  between screens, « Passer » (not on the last one), « Commencer ». Shown
+  once: localStorage `shiori1.onboarded` (not in the settings, so a
+  backup does not carry it); « Revoir la présentation » in Réglages, À
+  propos. The camera is not asked while it shows: the home screen and its
+  « Démarrer la caméra » come after. Every test script sets
+  `shiori1.onboarded` so the presentation does not cover the app. Test:
+  `scripts/test/onboarding.cjs` (both themes, a 375×667 screen too).
 - Journal: steps logged before `startJournal` (main.ts logs the viewport on
   resize, which iOS fires early in the home-screen app) are kept aside until
   it starts; written directly, they were taken for an unfinished previous
@@ -236,7 +250,8 @@ Built from scratch.
 - No haptic feedback (dropped by the user on 2026-12-20).
 - Add a word to the dictionary: tap its line in the bottom panel, then
   « Ajouter au carnet » on its sheet (long press dropped on 2026-12-20).
-- Guided first launch in three screens: aim, freeze, tap a word.
+- Guided first launch in three screens (built 2026-12-21: Scanner,
+  Toucher, Garder).
 - Technical settings (resolution, model) in an advanced menu.
 - Do not heat the phone (asked 2026-12-19): read the text again only after
   the camera moved and then settled, nothing while the image is frozen,
@@ -648,7 +663,7 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     themes). Transitions and swipe down: `scripts/test/motion.cjs`.
     History, reopening, export and import: `scripts/test/history.cjs`
     (both themes). Licences screen: `scripts/test/licences.cjs` (both
-    themes).
+    themes). First-launch presentation: `scripts/test/onboarding.cjs`.
 11. **Layout of every scan screen** (asked by the user on 2026-12-21, after
     the bottom strip was fixed for the camera but still there on an imported
     photo): check the bottom bar, the panel and the edges of the screen on an

@@ -14,6 +14,7 @@ const pages = (process.env.PAGES || 'packed,manga1,manga2,v1,h1,a4vert').split('
   const b = await chromium.launch()
   const ctx = await b.newContext({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 2 })
   const p = await ctx.newPage()
+  await p.addInitScript(() => localStorage.setItem('shiori1.onboarded', '1')) // skip the first-launch presentation
   p.on('pageerror', (e) => console.log('PAGEERROR', e.message))
   await p.addInitScript(() => localStorage.setItem('toumei-proto', JSON.stringify({ model: 'v6-small', res: 1280, backend: 'wasm', interval: -1, boxes: false, known: 0 })))
   await p.goto(URL)
