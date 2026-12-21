@@ -12,6 +12,8 @@ import type { Backend, ModelId } from '../protocol'
 // and kanji mastered (quiz) at that percentage or more. hideMasteredWords /
 // hideMasteredWordsAt: those words leave the panel's word list. Both off by
 // default (asked by the user on 2026-12-21).
+// motion: transitions and small animations (asked by the user on 2026-12-21);
+// off, or when the iPhone asks for reduced motion, nothing moves (src/lib/motion.ts).
 export type Theme = 'auto' | 'light' | 'dark'
 export type Settings = {
   model: ModelId
@@ -29,9 +31,10 @@ export type Settings = {
   hideMasteredRubyAt: number
   hideMasteredWords: boolean
   hideMasteredWordsAt: number
+  motion: boolean
 }
 
-export const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false, known: 0, lens: 'macro', theme: 'dark', quizWords: 10, quizKanji: 5, quizMode: 'mix', hideMasteredRuby: false, hideMasteredRubyAt: 80, hideMasteredWords: false, hideMasteredWordsAt: 80 }
+export const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false, known: 0, lens: 'macro', theme: 'dark', quizWords: 10, quizKanji: 5, quizMode: 'mix', hideMasteredRuby: false, hideMasteredRubyAt: 80, hideMasteredWords: false, hideMasteredWordsAt: 80, motion: true }
 
 const KEY = 'shiori1.settings'
 // Key of the prototype's settings: read once, at the first launch of this version.

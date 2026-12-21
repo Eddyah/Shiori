@@ -10,7 +10,8 @@
   import Icon from '../lib/Icon.svelte'
   import { firstLine, historyError, loadScans, removeScans, scans, type ScanEntry } from '../history'
   import { loadMyWords, myWords } from '../mywords'
-  import { exportBlob, exportName, exportSize, importFile, saveFile } from '../backup'
+  import { exportSize } from '../backup'
+  import { mb, plural, runExport, runImport } from '../lib/backupText'
   import { kataToHira } from '../kana'
   import BookPicker from '../lib/BookPicker.svelte'
   import { addBook, books, currentBook, loadBooks, removeBook, renameBook, setScansBook, type Book } from '../books'
@@ -117,7 +118,6 @@
     return n
   }
   const KIND = { livre: 'Livre', manga: 'Manga', texte: 'Texte' }
-  const plural = (n: number, w: string) => `${n} ${w}${n > 1 ? 's' : ''}`
   function meta(e: ScanEntry) {
     const parts = [KIND[e.kind], e.kind === 'manga' ? plural(e.count, 'bulle') : plural(e.count, 'mot')]
     const a = addedFrom(e)
@@ -150,20 +150,18 @@
     if (!$scans.length) editing = false
   }
 
-  const mb = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} Ko` : `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0).replace('.', ',')} Mo`)
   async function doExport(images: boolean) {
     busy = 'export'
     error = ''
     message = ''
     try {
-      const blob = await exportBlob(images)
-      const how = await saveFile(blob, exportName())
-      if (how !== 'cancelled') {
-        message = `Export prêt (${mb(blob.size)}) : ${$myWords.size} mots, ${$scans.length} scans${images ? ' avec leurs images' : ', miniatures seulement'}.`
+      const m = await runExport(images)
+      if (m) {
+        message = m
         exporting = false
       }
     } catch (e) {
-      error = `Export impossible : ${e instanceof Error ? e.message : String(e)}`
+      error = e instanceof Error ? e.message : String(e)
     } finally {
       busy = ''
     }
@@ -177,11 +175,9 @@
     error = ''
     message = ''
     try {
-      const r = await importFile(file)
-      const bits = [plural(r.words, 'mot'), `${r.kanji} kanji`, plural(r.scans, 'scan'), ...(r.books ? [plural(r.books, 'livre')] : [])]
-      message = `Importé : ${bits.join(', ')}.${r.known ? ` ${plural(r.known, 'scan')} déjà là.` : ''}${r.settings ? ' Réglages repris.' : ''}`
+      message = await runImport(file)
     } catch (e) {
-      error = `Import impossible : ${e instanceof Error ? e.message : String(e)}`
+      error = e instanceof Error ? e.message : String(e)
     } finally {
       busy = ''
     }

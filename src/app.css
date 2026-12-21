@@ -19,6 +19,8 @@
   color-scheme: dark;
   --bg: #1c1c1c;
   --deep: #121212;
+  --off: #56514a; /* switch off */
+  --sel: #3e3b37; /* selected segment */
   --card: #2a2927;
   --line: #3e3b37;
   --chip: #33312e;
@@ -36,6 +38,8 @@
   color-scheme: light;
   --bg: #f4eee1;
   --deep: #ebe3d3;
+  --off: #b9ad99;
+  --sel: #fbf8f1;
   --card: #fbf8f1;
   --line: #ddd3c1;
   --chip: #e4dccb;
@@ -88,3 +92,12 @@ a { color: var(--shu); }
 .small { font-size: 13px; color: var(--mute); }
 .error { color: #ff8a75; }
 :root[data-theme='light'] .error { color: #a3261a; }
+
+/* « Animations » off, or reduced motion asked by the iPhone (src/lib/motion.ts):
+   nothing moves. The stroke order (« Animer ») is asked for, so it stays. */
+html.still *:not(.draw path), html.still *::before, html.still *::after {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+}

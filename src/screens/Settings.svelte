@@ -1,234 +1,289 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  // Réglages, redesigned with the user on 2026-12-21 (mockup version A,
+  // /mnt/project-files/design/reglages/): Furigana, Caméra, Apparence, Mes
+  // données, Plus. The technical settings are on their own page (Avancé).
+  // Setting keys and defaults are those of src/lib/settings.ts.
   import Icon from '../lib/Icon.svelte'
   import { push } from '../lib/motion'
   import { settings, type Settings, type Theme } from '../lib/settings'
-  import { scanner } from '../scan/bridge'
+  import { exportSize } from '../backup'
+  import { mb, runExport, runImport } from '../lib/backupText'
+  import { loadScans } from '../history'
+  import { loadMyWords } from '../mywords'
   import Licences from './Licences.svelte'
+  import Advanced from './Advanced.svelte'
 
   let { onclose, onintro }: { onclose: () => void; onintro: () => void } = $props()
 
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) => settings.update((s) => ({ ...s, [key]: value }))
-  // Mastery thresholds (quiz), in %.
-  const LEVELS = [50, 60, 70, 80, 90, 100]
-  const THEMES: { id: Theme; label: string }[] = [
-    { id: 'auto', label: 'Suivre l’iPhone' },
-    { id: 'light', label: 'Clair' },
-    { id: 'dark', label: 'Sombre' },
+  const version = __APP_VERSION__
+  const logo = `${import.meta.env.BASE_URL}logo.svg`
+
+  // Known kanji: N3 lights N5, N4 and N3; the current level again goes one
+  // level back (N5 again = none).
+  const LEVELS = [5, 4, 3, 2, 1]
+  const KNOWN: Record<number, string> = { 5: 'N5', 4: 'N5 et N4', 3: 'N5 à N3', 2: 'N5 à N2', 1: 'N5 à N1' }
+  const pickLevel = (n: number) => set('known', $settings.known === n ? (n === 5 ? 0 : n + 1) : n)
+
+  // Mastery thresholds, 50 to 100 % by 10.
+  const step = (key: 'hideMasteredRubyAt' | 'hideMasteredWordsAt', d: number) => set(key, Math.min(100, Math.max(50, $settings[key] + d)))
+
+  const THEMES: { id: Theme; label: string; fill: string; half?: boolean }[] = [
+    { id: 'auto', label: 'iPhone', fill: '#f4eee1', half: true },
+    { id: 'light', label: 'Clair', fill: '#f4eee1' },
+    { id: 'dark', label: 'Sombre', fill: '#1c1c1c' },
+  ]
+  const LENSES: { id: Settings['lens']; label: string; sub: string; icon: string }[] = [
+    { id: 'macro', label: 'Avec macro', sub: 'Petits textes, de près', icon: 'flower' },
+    { id: 'main', label: 'Sans macro', sub: 'Grandes pages, de plus loin', icon: 'openbook' },
   ]
 
-  let rows = $state<[string, string][]>([])
-  let lastText = $state('')
-  let licencesOpen = $state(false)
-  let copied = $state('Copier les mesures')
-  const version = __APP_VERSION__
-  // During the tests, v1 is published at /v1/ next to the prototype.
-  const prototype = location.pathname.includes('/v1/') ? '../' : ''
-
-  const refresh = () =>
-    scanner.then((api) => {
-      rows = api.metrics()
-      lastText = api.lastText()
-    })
-
-  onMount(() => {
-    void refresh()
-  })
-
-  async function copy() {
-    try {
-      const api = await scanner
-      await navigator.clipboard.writeText(api.report())
-      copied = 'Copié'
-    } catch {
-      copied = 'Copie impossible'
-    }
-    setTimeout(() => (copied = 'Copier les mesures'), 1800)
+  /** Arrow keys move the choice of a radio group, as on iOS. */
+  function arrows(e: KeyboardEvent) {
+    const d = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[e.key]
+    if (!d) return
+    e.preventDefault()
+    const all = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role="radio"]')]
+    const next = all[(all.indexOf(document.activeElement as HTMLElement) + d + all.length) % all.length]
+    next.focus()
+    next.click()
   }
+
+  // Mes données: the same export and import as Historique.
+  let exporting = $state(false)
+  let busy = $state('')
+  let message = $state('')
+  let error = $state('')
+  void loadScans()
+  void loadMyWords()
+  async function doExport(images: boolean) {
+    busy = 'export'
+    error = ''
+    message = ''
+    try {
+      const m = await runExport(images)
+      if (m) {
+        message = m
+        exporting = false
+      }
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e)
+    } finally {
+      busy = ''
+    }
+  }
+  async function doImport(ev: Event) {
+    const input = ev.currentTarget as HTMLInputElement
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file) return
+    busy = 'import'
+    error = ''
+    message = ''
+    try {
+      message = await runImport(file)
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e)
+    } finally {
+      busy = ''
+    }
+  }
+
+  let advancedOpen = $state(false)
+  let licencesOpen = $state(false)
 </script>
 
 <section class="screen settings" aria-labelledby="settings-title" transition:push|global>
-  <div class="top">
+  <header class="top">
     <button type="button" class="round" aria-label="Retour" onclick={onclose}><Icon name="back" /></button>
     <h2 id="settings-title">Réglages</h2>
-  </div>
+  </header>
 
-  <h3 class="lbl">Apparence</h3>
-  <div class="card group">
-    <div class="field">
-      <span>Thème</span>
-      <div class="seg" role="radiogroup" aria-label="Thème">
-        {#each THEMES as t (t.id)}
-          <button type="button" role="radio" aria-checked={$settings.theme === t.id} onclick={() => set('theme', t.id)}>{t.label}</button>
+  <h3 class="first">Furigana</h3>
+  <div class="card">
+    <div class="block">
+      <b id="known-label">Kanji que je connais déjà</b>
+      <small>{$settings.known ? `Pas de furigana sur les kanji ${KNOWN[$settings.known]}` : 'Touche ton niveau pour alléger la page'}</small>
+      <div class="lv" role="group" aria-labelledby="known-label">
+        {#each LEVELS as n (n)}
+          <button type="button" aria-pressed={$settings.known > 0 && n >= $settings.known} onclick={() => pickLevel(n)}>N{n}</button>
         {/each}
       </div>
     </div>
-  </div>
-
-  <h3 class="lbl">Lecture</h3>
-  <div class="card group">
-    <label class="field">
-      <span>Kanji que je connais <small>(sans furigana)</small></span>
-      <select value={String($settings.known)} onchange={(e) => set('known', Number(e.currentTarget.value))}>
-        <option value="0">Aucun : furigana partout</option>
-        <option value="5">N5</option>
-        <option value="4">N5 et N4</option>
-        <option value="3">N5 à N3</option>
-        <option value="2">N5 à N2</option>
-        <option value="1">Tous ceux du JLPT (N5 à N1)</option>
-      </select>
-    </label>
-    <label class="field check">
-      <input type="checkbox" checked={$settings.hideMasteredRuby} onchange={(e) => set('hideMasteredRuby', e.currentTarget.checked)} />
-      <span>Pas de furigana pour ce que je maîtrise <small>(mots et kanji du carnet, d’après le quiz)</small></span>
-    </label>
+    <button type="button" class="row" role="switch" aria-checked={$settings.hideMasteredRuby} onclick={() => set('hideMasteredRuby', !$settings.hideMasteredRuby)}>
+      <span><b>Masquer les furigana maîtrisés</b><small>Mots et kanji du carnet, d’après le quiz</small></span><i class="sw" aria-hidden="true"></i>
+    </button>
     {#if $settings.hideMasteredRuby}
-      <label class="field sub">
-        <span>Maîtrisé à partir de</span>
-        <select value={String($settings.hideMasteredRubyAt)} onchange={(e) => set('hideMasteredRubyAt', Number(e.currentTarget.value))}>
-          {#each LEVELS as l (l)}<option value={String(l)}>{l} %</option>{/each}
-        </select>
-      </label>
+      {@render threshold('hideMasteredRubyAt', 'furigana')}
     {/if}
-    <label class="field check">
-      <input type="checkbox" checked={$settings.hideMasteredWords} onchange={(e) => set('hideMasteredWords', e.currentTarget.checked)} />
-      <span>Retirer du panneau les mots que je maîtrise <small>(liste sous le texte)</small></span>
-    </label>
+    <button type="button" class="row" role="switch" aria-checked={$settings.hideMasteredWords} onclick={() => set('hideMasteredWords', !$settings.hideMasteredWords)}>
+      <span><b>Retirer les mots maîtrisés de la liste</b><small>Celle du panneau, sous le texte</small></span><i class="sw" aria-hidden="true"></i>
+    </button>
     {#if $settings.hideMasteredWords}
-      <label class="field sub">
-        <span>Maîtrisé à partir de</span>
-        <select value={String($settings.hideMasteredWordsAt)} onchange={(e) => set('hideMasteredWordsAt', Number(e.currentTarget.value))}>
-          {#each LEVELS as l (l)}<option value={String(l)}>{l} %</option>{/each}
-        </select>
-      </label>
+      {@render threshold('hideMasteredWordsAt', 'liste')}
     {/if}
-    <label class="field">
-      <span>Objectif de la caméra</span>
-      <select value={$settings.lens} onchange={(e) => set('lens', e.currentTarget.value === 'main' ? 'main' : 'macro')}>
-        <option value="macro">Auto, avec macro (petits textes de près)</option>
-        <option value="main">Principal, sans macro (grandes pages, de plus loin)</option>
-      </select>
-    </label>
   </div>
 
-  <details>
-    <summary class="lbl">Avancé <span class="chev" aria-hidden="true"><Icon name="chevron" size={16} /></span></summary>
-    <div class="card group">
-      <label class="field">
-        <span>Modèle de lecture (OCR)</span>
-        <select value={$settings.model} onchange={(e) => set('model', e.currentTarget.value as Settings['model'])}>
-          <option value="v6-small">PP-OCRv6 small (30 Mo, conseillé)</option>
-          <option value="v6-tiny">PP-OCRv6 tiny (6 Mo, rapide, lit mal les kana)</option>
-          <option value="v5-mobile">PP-OCRv5 mobile (japonais, vertical)</option>
-        </select>
-      </label>
-      <label class="field">
-        <span>Résolution de la caméra pour la lecture</span>
-        <select value={String($settings.res)} onchange={(e) => set('res', Number(e.currentTarget.value))}>
-          <option value="640">640 px (rapide)</option>
-          <option value="960">960 px</option>
-          <option value="1280">1280 px (conseillé)</option>
-          <option value="1600">1600 px</option>
-          <option value="1920">1920 px (pleine résolution)</option>
-        </select>
-      </label>
-      <label class="field">
-        <span>Quand relire le texte</span>
-        <select value={String($settings.interval)} onchange={(e) => set('interval', Number(e.currentTarget.value))}>
-          <option value="-1">Quand le téléphone s'arrête de bouger (conseillé)</option>
-          <option value="0">En continu, aussi vite que possible</option>
-          <option value="500">En continu, toutes les 0,5 s</option>
-          <option value="1000">En continu, toutes les secondes</option>
-          <option value="2000">En continu, toutes les 2 s</option>
-        </select>
-      </label>
-      <label class="field">
-        <span>Calcul</span>
-        <select value={$settings.backend} onchange={(e) => set('backend', e.currentTarget.value === 'wasm' ? 'wasm' : 'auto')}>
-          <option value="auto">WebGPU si possible</option>
-          <option value="wasm">WebAssembly seulement</option>
-        </select>
-      </label>
-      <label class="field check">
-        <input type="checkbox" checked={$settings.boxes} onchange={(e) => set('boxes', e.currentTarget.checked)} />
-        <span>Afficher les cadres de l'OCR</span>
-      </label>
-    </div>
-  </details>
+  <h3>Caméra</h3>
+  <!-- svelte-ignore a11y_interactive_supports_focus -->
+  <div class="card pick" role="radiogroup" aria-label="Objectif de la caméra" onkeydown={arrows}>
+    {#each LENSES as l (l.id)}
+      <button type="button" class="row" role="radio" aria-checked={$settings.lens === l.id} tabindex={$settings.lens === l.id ? 0 : -1} onclick={() => set('lens', l.id)}>
+        <Icon name={l.icon} />
+        <span><b>{l.label}</b><small>{l.sub}</small></span>
+        <span class="ok"><Icon name="check" /></span>
+      </button>
+    {/each}
+  </div>
 
-  <details ontoggle={refresh}>
-    <summary class="lbl">Mesures et journal <span class="chev" aria-hidden="true"><Icon name="chevron" size={16} /></span></summary>
-    <div class="card group">
-      <table class="metrics">
-        <tbody>
-          {#each rows as [k, v] (k)}
-            <tr><td>{k}</td><td>{v}</td></tr>
-          {/each}
-        </tbody>
-      </table>
-      <button type="button" class="btn strong" onclick={copy}>{copied}</button>
-      <div class="field">
-        <span>Dernier texte lu</span>
-        <p class="last-text" lang="ja">{lastText || '—'}</p>
+  <h3>Apparence</h3>
+  <div class="card">
+    <div class="block">
+      <b id="theme-label">Thème</b>
+      <!-- svelte-ignore a11y_interactive_supports_focus -->
+      <div class="seg" role="radiogroup" aria-labelledby="theme-label" onkeydown={arrows}>
+        {#each THEMES as t (t.id)}
+          <button type="button" role="radio" aria-checked={$settings.theme === t.id} tabindex={$settings.theme === t.id ? 0 : -1} onclick={() => set('theme', t.id)}>
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" fill={t.fill} stroke="#8b8478" stroke-width="1.5" />
+              {#if t.half}<path d="M19 5A10 10 0 0 1 5 19z" fill="#1c1c1c" />{/if}
+            </svg>
+            {t.label}
+          </button>
+        {/each}
       </div>
     </div>
-  </details>
+    <button type="button" class="row" role="switch" aria-checked={$settings.motion} onclick={() => set('motion', !$settings.motion)}>
+      <span><b>Animations</b><small>Ouverture de l’app et passages entre les écrans</small></span><i class="sw" aria-hidden="true"></i>
+    </button>
+  </div>
 
-  <h3 class="lbl">À propos</h3>
-  <div class="card group about">
-    <p>Shiori, version {version}.</p>
-    <p>Tout se passe sur ce téléphone : aucune image ni aucun texte n'est envoyé.</p>
-    <p>Sens des mots et kanji : JMdict et KANJIDIC2 (EDRDG, CC BY-SA 4.0), ordre des traits : KanjiVG (CC BY-SA 3.0). Shiori © 2026 Eddyah, tous droits réservés.</p>
-    <button type="button" class="row-link" onclick={() => (licencesOpen = true)}>
-      <span>Licences et sources</span><Icon name="chevron" size={16} />
+  <h3>Mes données</h3>
+  <div class="card">
+    <button type="button" class="row" aria-expanded={exporting} disabled={!!busy} onclick={() => (exporting = !exporting)}>
+      <Icon name="upload" />
+      <span><b>Exporter</b><small>Carnet, quiz, historique et réglages</small></span>
+      <span class="chev"><Icon name="chevron" size={16} /></span>
     </button>
-    <button type="button" class="row-link" onclick={onintro}>
-      <span>Revoir la présentation</span><Icon name="chevron" size={16} />
-    </button>
-    {#if prototype}
-      <p><a href={prototype}>Ouvrir le prototype</a> (l'ancienne version, toujours en ligne pendant les essais).</p>
+    {#if exporting}
+      <div class="exp">
+        <button type="button" class="btn strong" disabled={!!busy} onclick={() => doExport(true)}>
+          {busy === 'export' ? 'Préparation…' : `Avec les images (${mb(exportSize(true))})`}
+        </button>
+        <button type="button" class="btn ghost" disabled={!!busy} onclick={() => doExport(false)}>Sans les images ({mb(exportSize(false))})</button>
+      </div>
     {/if}
+    <label class={['row', { dis: !!busy }]}>
+      <Icon name="download" />
+      <span><b>{busy === 'import' ? 'Import…' : 'Importer'}</b><small>Ajoute sans effacer ce qui est déjà là</small></span>
+      <span class="chev"><Icon name="chevron" size={16} /></span>
+      <input type="file" accept=".json,application/json" hidden disabled={!!busy} onchange={doImport} />
+    </label>
+  </div>
+  {#if message}<p class="note" role="status">{message}</p>{/if}
+  {#if error}<p class="note error" role="alert">{error}</p>{/if}
+  <p class="note">Aucune image ni aucun texte ne quitte ce téléphone.</p>
+
+  <h3>Plus</h3>
+  <div class="card">
+    <button type="button" class="row" onclick={() => (advancedOpen = true)}>
+      <Icon name="gear" />
+      <span><b>Réglages avancés</b><small>Lecture du texte, mesures et journal</small></span>
+      <span class="chev"><Icon name="chevron" size={16} /></span>
+    </button>
+    <button type="button" class="row" onclick={onintro}>
+      <Icon name="cards" />
+      <span><b>Revoir la présentation</b></span>
+      <span class="chev"><Icon name="chevron" size={16} /></span>
+    </button>
+    <button type="button" class="row" onclick={() => (licencesOpen = true)}>
+      <Icon name="bookmark" />
+      <span><b>Licences et sources</b><small>JMdict, KANJIDIC2, KanjiVG, Tatoeba…</small></span>
+      <span class="chev"><Icon name="chevron" size={16} /></span>
+    </button>
+    <div class="row id">
+      <img src={logo} alt="" width="44" height="44" />
+      <span><b>Shiori</b><small>Version {version}<br />© 2026 Eddyah, tous droits réservés</small></span>
+    </div>
   </div>
 </section>
+
+{#snippet threshold(key: 'hideMasteredRubyAt' | 'hideMasteredWordsAt', what: string)}
+  <div class="at">
+    <span>Maîtrisé à partir de</span>
+    <div class="step">
+      <button type="button" aria-label="Baisser le seuil ({what})" disabled={$settings[key] <= 50} onclick={() => step(key, -10)}><span>−</span></button>
+      <output aria-live="polite">{$settings[key]} %</output>
+      <button type="button" aria-label="Monter le seuil ({what})" disabled={$settings[key] >= 100} onclick={() => step(key, 10)}><span>+</span></button>
+    </div>
+  </div>
+{/snippet}
+
+{#if advancedOpen}
+  <Advanced onclose={() => (advancedOpen = false)} />
+{/if}
 
 {#if licencesOpen}
   <Licences onclose={() => (licencesOpen = false)} />
 {/if}
 
 <style>
-  .settings { z-index: 25; padding-bottom: max(32px, var(--safe-bottom)); }
-  .top { display: flex; align-items: center; gap: 14px; margin: 4px 0 20px; }
+  .settings { z-index: 25; padding-bottom: max(40px, var(--safe-bottom)); }
+  .top { display: flex; align-items: center; gap: 14px; min-height: 60px; }
   .top h2 { margin: 0; font: 800 28px/1.1 var(--title); }
-  h3.lbl, summary.lbl { margin: 22px 2px 8px; }
-  summary.lbl { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
-  summary.lbl { list-style: none; gap: 6px; }
-  summary.lbl::-webkit-details-marker { display: none; }
-  .chev { display: inline-flex; transition: transform 0.15s ease; }
-  details[open] .chev { transform: rotate(90deg); }
-  .group { padding: 4px 16px; }
-  .field { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 15px; }
-  .field:first-child { border-top: 0; }
-  .field small { color: var(--mute); font-size: 13px; }
-  .field.check { display: flex; align-items: center; gap: 12px; min-height: 48px; }
-  .field.check input { width: 22px; height: 22px; flex: none; accent-color: var(--seal); }
-  .field.check small { display: block; }
-  .field.sub { border-top: 0; padding-top: 0; padding-left: 34px; grid-template-columns: 1fr auto; align-items: center; }
-  select {
-    min-height: 44px; font-size: 16px; border-radius: 10px; padding: 0 10px; background: var(--deep);
-    border: 1px solid var(--line); color: var(--ink);
+  h3 { font: 800 18px/1.2 var(--title); margin: 24px 2px 8px; }
+  h3.first { margin-top: 8px; }
+  .card { border-radius: 16px; }
+  .row {
+    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 8px 16px; border: 0;
+    border-top: 1px solid var(--line); background: none; color: var(--ink); text-align: left; position: relative; cursor: pointer;
   }
-  .seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--deep); }
-  .seg button { flex: 1; min-height: 38px; border: 0; border-radius: 9px; background: transparent; color: var(--mute); font-size: 14px; font-weight: 700; }
-  .seg button[aria-checked='true'] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
-  .metrics { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0 12px; }
-  .metrics td { padding: 6px 0; border-top: 1px solid var(--line); vertical-align: top; color: var(--ink2); }
-  .metrics td:last-child { text-align: right; font-variant-numeric: tabular-nums; padding-left: 12px; color: var(--ink); }
-  .last-text { margin: 0; white-space: pre-wrap; font-size: 15px; color: var(--ink2); }
-  .about { font-size: 14px; color: var(--ink2); padding: 8px 16px; }
-  .about p { margin: 8px 0; }
-  .row-link {
-    display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 48px;
-    margin: 4px 0; padding: 0; border: 0; border-top: 1px solid var(--line); background: none;
-    color: var(--ink); font: inherit; font-size: 15px; font-weight: 700; text-align: left;
+  .card > :first-child { border-top: 0; }
+  .row > span:not(.chev):not(.ok) { flex: 1; min-width: 0; }
+  .row b, .block > b { display: block; font-weight: 500; font-size: 16px; }
+  small { display: block; font-size: 13px; line-height: 1.4; color: var(--mute); margin-top: 2px; }
+  .row :global(svg) { flex: none; }
+  .chev { display: inline-flex; color: var(--mute); }
+  .row:disabled, .row.dis { opacity: 0.5; cursor: default; }
+  .block { padding: 12px 16px 14px; border-top: 1px solid var(--line); }
+  .lv { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 12px; }
+  .lv button {
+    height: 46px; border: 0; border-radius: 12px; background: none; box-shadow: inset 0 0 0 1.5px var(--line);
+    font-weight: 700; font-size: 15px; color: var(--mute); transition: background 0.18s, color 0.18s, box-shadow 0.18s;
   }
+  .lv button[aria-pressed='true'] { background: var(--seal); color: #f4eee1; box-shadow: none; }
+  .sw { width: 52px; height: 32px; border-radius: 16px; background: var(--off); flex: none; position: relative; transition: background 0.18s; }
+  .sw::after {
+    content: ''; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 13px; background: #fbf8f1;
+    box-shadow: 0 1px 3px #0006; transition: transform 0.18s;
+  }
+  [aria-checked='true'] > .sw { background: var(--seal); }
+  [aria-checked='true'] > .sw::after { transform: translateX(20px); }
+  .at { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 8px 16px; margin-top: -4px; font-size: 14px; color: var(--ink2); }
+  .step { display: flex; align-items: center; }
+  .step button { width: 44px; height: 44px; border: 0; background: none; padding: 6px; color: var(--ink); }
+  .step button span { display: grid; place-items: center; height: 32px; border-radius: 16px; background: var(--sel); font-size: 20px; line-height: 1; }
+  :global(:root[data-theme='light']) .step button span { background: var(--deep); }
+  .step button:disabled { opacity: 0.35; cursor: default; }
+  .step output { width: 56px; text-align: center; font-weight: 700; font-size: 15px; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .pick .row > :global(svg:first-child) { color: var(--mute); }
+  .pick [aria-checked='true'] > :global(svg:first-child) { color: var(--shu); }
+  .pick .ok { display: inline-flex; color: var(--shu); visibility: hidden; }
+  .pick [aria-checked='true'] .ok { visibility: visible; }
+  .pick [aria-checked='true'] b { font-weight: 700; }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; margin-top: 10px; padding: 4px; border-radius: 12px; background: var(--deep); }
+  .seg button {
+    display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border: 0; border-radius: 9px;
+    background: none; padding: 0 4px; font-size: 15px; font-weight: 500; color: var(--mute); transition: background 0.18s, color 0.18s;
+  }
+  .seg button[aria-checked='true'] { background: var(--sel); color: var(--ink); font-weight: 700; }
+  .exp { display: grid; gap: 10px; padding: 0 16px 16px; }
+  .exp .btn { width: 100%; }
+  .note { font-size: 14px; color: var(--mute); margin: 8px 4px 0; }
+  .note.error { color: #ff8a75; }
+  :global(:root[data-theme='light']) .note.error { color: #a3261a; }
+  .id { cursor: default; padding: 16px; gap: 16px; }
+  .id img { border-radius: 10px; flex: none; }
+  .id b { font: 800 18px/1.2 var(--title); }
+  :focus-visible { outline: 2px solid var(--shu); outline-offset: 2px; }
 </style>

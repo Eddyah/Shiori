@@ -10,6 +10,7 @@
   import History from './screens/History.svelte'
   import Settings from './screens/Settings.svelte'
   import Onboarding from './screens/Onboarding.svelte'
+  import Launch from './lib/Launch.svelte'
   import Sheets from './lib/sheets/Sheets.svelte'
   import { viewIn, viewOut } from './lib/motion'
 
@@ -50,6 +51,17 @@
     onboarding = false
     try { localStorage.setItem(ONBOARDED, '1') } catch { /* storage unavailable */ }
   }
+  // Launch screen, at a cold launch only: a reload for a new version keeps
+  // the session and goes straight to the app (see Launch.svelte).
+  const LAUNCHED = 'shiori1.launched'
+  let launching = $state(firstOfSession())
+  function firstOfSession() {
+    try {
+      if (sessionStorage.getItem(LAUNCHED)) return false
+      sessionStorage.setItem(LAUNCHED, '1')
+      return true
+    } catch { return false }
+  }
   // A scan of the history opens on the Scanner; its ✕ comes back here.
   void scanner.then((api) => api.onLeave(() => (tab = 'history')))
   function openScan(e: ScanEntry) {
@@ -89,6 +101,10 @@
 
 {#if onboarding}
   <Onboarding onclose={endOnboarding} />
+{/if}
+
+{#if launching}
+  <Launch home={() => tab === 'scan' && !onboarding && !settingsOpen} onend={() => (launching = false)} />
 {/if}
 
 <style>

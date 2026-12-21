@@ -1,0 +1,119 @@
+// Launch screen « Le marque-page » and the « Animations » setting. Usage,
+// after a build and npx vite preview --port 5200:
+//   node scripts/test/launch.cjs http://localhost:5200/
+// Played at a cold launch (dev.launch: test scripts skip it otherwise), ends
+// in about 2.6 s with logo and name exactly on the home screen's, both
+// themes; not after a reload in the same session; never with « Animations »
+// off or reduced motion; a tap skips to the end; at the very first launch it
+// fades over the presentation. Réglages → Animations sets class `still`.
+// Screenshots in /tmp/shots/launch-*.png.
+const { chromium } = require('playwright')
+const URL = process.argv[2]
+let bad = 0
+const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(66), ok ? 'ok' : 'FAIL') }
+
+async function open(b, { theme = 'dark', motion = true, reduce = false, onboarded = true, launch = true } = {}) {
+  const ctx = await b.newContext({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 1, hasTouch: true, reducedMotion: reduce ? 'reduce' : 'no-preference' })
+  const p = await ctx.newPage()
+  p.on('pageerror', (e) => { bad++; console.log('PAGEERROR', e.message) })
+  p.on('console', (m) => { if (/Content.Security.Policy/i.test(m.text())) { bad++; console.log('CSP FAIL', m.text()) } })
+  await p.addInitScript(({ theme, motion, onboarded, launch }) => {
+    localStorage.setItem('shiori1.settings', JSON.stringify({ theme, motion }))
+    if (onboarded) localStorage.setItem('shiori1.onboarded', '1')
+    if (launch) localStorage.setItem('dev.launch', '1')
+    // Last place of the launch logo and name, frame by frame.
+    window.__launch = { seen: false, end: 0 }
+    const t0 = performance.now()
+    const spy = () => {
+      const l = document.querySelector('.launch')
+      if (l) {
+        const r = l.querySelector('.box').getBoundingClientRect()
+        const n = l.querySelector('.name').getBoundingClientRect()
+        window.__launch = { seen: true, end: 0, box: [r.left, r.top, r.width], name: [n.left + n.width / 2, n.top + n.height / 2] }
+      } else if (window.__launch.seen && !window.__launch.end) window.__launch.end = performance.now() - t0
+      requestAnimationFrame(spy)
+    }
+    requestAnimationFrame(spy)
+  }, { theme, motion, onboarded, launch })
+  await p.goto(URL)
+  return { ctx, p }
+}
+
+;(async () => {
+  const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] })
+  for (const theme of ['dark', 'light']) {
+    const { ctx, p } = await open(b, { theme })
+    check(`${theme}: launch screen shown`, (await p.locator('.launch').count()) === 1)
+    for (const at of [450, 1000, 1500, 2150]) {
+      await p.waitForTimeout(at - (at === 450 ? 0 : [450, 1000, 1500, 2150][[450, 1000, 1500, 2150].indexOf(at) - 1]))
+      await p.screenshot({ path: `/tmp/shots/launch-${theme}-${at}.png` })
+    }
+    await p.locator('.launch').waitFor({ state: 'detached', timeout: 4000 }).catch(() => {})
+    const L = await p.evaluate(() => window.__launch)
+    check(`${theme}: gone after ${Math.round(L.end)} ms (2.4 to 3.4 s)`, L.end > 2400 && L.end < 3400)
+    const home = await p.evaluate(() => {
+      const r = document.querySelector('#intro .logo').getBoundingClientRect()
+      const n = document.querySelector('#intro h1').getBoundingClientRect()
+      return { box: [r.left, r.top, r.width], name: [n.left + n.width / 2, n.top + n.height / 2] }
+    })
+    const near = (a, c, d = 2) => a.every((v, i) => Math.abs(v - c[i]) <= d)
+    check(`${theme}: logo ends on the home logo ${L.box.map(Math.round)} / ${home.box.map(Math.round)}`, near(L.box, home.box))
+    check(`${theme}: name ends on the home title ${L.name.map(Math.round)} / ${home.name.map(Math.round)}`, near(L.name, home.name, 3))
+    await p.screenshot({ path: `/tmp/shots/launch-${theme}-home.png` })
+    await p.reload()
+    await p.waitForTimeout(300)
+    check(`${theme}: not again after a reload (same session)`, (await p.locator('.launch').count()) === 0)
+    await ctx.close()
+  }
+
+  {
+    const { ctx, p } = await open(b, { motion: false })
+    await p.waitForTimeout(200)
+    check('Animations off: no launch screen', (await p.locator('.launch').count()) === 0)
+    check('Animations off: root has class still', await p.evaluate(() => document.documentElement.classList.contains('still')))
+    await ctx.close()
+  }
+  {
+    const { ctx, p } = await open(b, { reduce: true })
+    await p.waitForTimeout(200)
+    check('reduced motion: no launch screen, class still', (await p.locator('.launch').count()) === 0 && await p.evaluate(() => document.documentElement.classList.contains('still')))
+    await ctx.close()
+  }
+  {
+    const { ctx, p } = await open(b, { launch: false })
+    await p.waitForTimeout(200)
+    check('test scripts (webdriver, no dev.launch): no launch screen', (await p.locator('.launch').count()) === 0)
+    await ctx.close()
+  }
+  {
+    const { ctx, p } = await open(b)
+    await p.waitForTimeout(500)
+    await p.mouse.click(215, 700)
+    await p.locator('.launch').waitFor({ state: 'detached', timeout: 2000 }).catch(() => {})
+    const L = await p.evaluate(() => window.__launch)
+    check(`a tap skips to the end (gone at ${Math.round(L.end)} ms)`, L.end > 0 && L.end < 1500)
+    // The setting in Réglages.
+    check('animations on by default: no class still', !(await p.evaluate(() => document.documentElement.classList.contains('still'))))
+    await p.locator('.tabbar button', { hasText: 'Carnet' }).click()
+    await p.locator('button[aria-label="Réglages"]').first().click()
+    const box = p.getByRole('switch', { name: /Animations/ })
+    await box.waitFor({ timeout: 3000 })
+    check('Réglages: « Animations » on', (await box.getAttribute('aria-checked')) === 'true')
+    await box.click()
+    check('switched off: class still, saved', await p.evaluate(() => document.documentElement.classList.contains('still') && JSON.parse(localStorage.getItem('shiori1.settings')).motion === false))
+    await p.screenshot({ path: '/tmp/shots/launch-setting.png' })
+    await box.click()
+    check('checked again: class still gone', !(await p.evaluate(() => document.documentElement.classList.contains('still'))))
+    await ctx.close()
+  }
+  {
+    const { ctx, p } = await open(b, { onboarded: false })
+    await p.locator('.launch').waitFor({ state: 'detached', timeout: 4000 }).catch(() => {})
+    const L = await p.evaluate(() => window.__launch)
+    check(`first launch: fades over the presentation (${Math.round(L.end)} ms)`, L.seen && L.end > 2000 && (await p.locator('.onboarding').count()) === 1)
+    await ctx.close()
+  }
+  await b.close()
+  console.log(bad ? `${bad} FAIL` : 'ALL OK')
+  process.exit(bad ? 1 : 0)
+})()

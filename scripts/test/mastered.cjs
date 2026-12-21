@@ -4,7 +4,7 @@
 //   node scripts/test/mastered.cjs http://localhost:5200/
 // Carnet seeded with quiz results: 駅前 (100 %), 学校 (30 %), kanji 会 (100 %).
 // Settings off: every furigana and every panel word as before. Then, in
-// Réglages, « Pas de furigana pour ce que je maîtrise » and « Retirer du
+// Réglages, « Masquer les furigana maîtrisés » and « Retirer les mots maîtrisés de la liste » (formerly « Pas de furigana… » / « Retirer du
 // panneau les mots que je maîtrise » at 80 %; the scan reopened from the
 // history: no furigana on 駅前 nor on 会 (image and panel text), 学校 keeps
 // them; 駅前 left out of the panel's word list, 学校 still there. At 100 %
@@ -71,13 +71,22 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(64), ok ? 
   await p.locator('#close').click(); await p.waitForTimeout(600)
   await p.locator('.tabbar .tab', { hasText: 'Carnet' }).click(); await p.waitForTimeout(500)
   await p.getByRole('button', { name: 'Réglages' }).click(); await p.waitForTimeout(500)
-  const ruby = p.getByRole('checkbox', { name: /Pas de furigana pour ce que je maîtrise/ })
-  const words = p.getByRole('checkbox', { name: /Retirer du panneau les mots que je maîtrise/ })
-  check('Réglages: both settings, off by default', (await ruby.count()) === 1 && (await words.count()) === 1 && !(await ruby.isChecked()) && !(await words.isChecked()))
-  check('Réglages: no threshold shown while off', (await p.getByLabel('Maîtrisé à partir de').count()) === 0)
-  await ruby.check(); await words.check(); await p.waitForTimeout(300)
-  const sel = p.getByLabel('Maîtrisé à partir de')
-  check(`Réglages: one threshold each (${await sel.count()}), 80 % by default`, (await sel.count()) === 2 && (await sel.nth(0).inputValue()) === '80' && (await sel.nth(1).inputValue()) === '80')
+  const ruby = p.getByRole('switch', { name: /Masquer les furigana maîtrisés/ })
+  const words = p.getByRole('switch', { name: /Retirer les mots maîtrisés de la liste/ })
+  const on = async (l) => (await l.getAttribute('aria-checked')) === 'true'
+  check('Réglages: both settings, off by default', (await ruby.count()) === 1 && (await words.count()) === 1 && !(await on(ruby)) && !(await on(words)))
+  check('Réglages: no threshold shown while off', (await p.locator('.settings output').count()) === 0)
+  await ruby.click(); await words.click(); await p.waitForTimeout(300)
+  const out = p.locator('.settings .at output')
+  check(`Réglages: one threshold each (${await out.count()}), 80 % by default`, (await out.count()) === 2 && (await out.nth(0).innerText()) === '80 %' && (await out.nth(1).innerText()) === '80 %')
+  // Steppers: + and − by 10, the two thresholds independent, 100 % at most.
+  await p.getByRole('button', { name: 'Monter le seuil (furigana)' }).click()
+  await p.getByRole('button', { name: 'Monter le seuil (furigana)' }).click()
+  const up = p.getByRole('button', { name: 'Monter le seuil (furigana)' })
+  const st0 = await p.evaluate(() => JSON.parse(localStorage.getItem('shiori1.settings')))
+  check(`Réglages: stepper 80 → 100 %, + then disabled, list still 80 % (${st0.hideMasteredRubyAt}/${st0.hideMasteredWordsAt})`, st0.hideMasteredRubyAt === 100 && st0.hideMasteredWordsAt === 80 && (await up.isDisabled()))
+  await p.getByRole('button', { name: 'Baisser le seuil (furigana)' }).click()
+  await p.getByRole('button', { name: 'Baisser le seuil (furigana)' }).click()
   await p.screenshot({ path: '/tmp/shots/ms-settings.png' })
   await p.getByRole('button', { name: 'Retour', exact: true }).click(); await p.waitForTimeout(500)
 

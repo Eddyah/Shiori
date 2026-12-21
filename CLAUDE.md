@@ -184,9 +184,59 @@ This file guides Claude when working in this repo.
   content once scrolled to the top; past a fifth of its height (160 pt at
   most) or flicked, it closes from where the finger left it, else springs
   back. Test: `scripts/test/motion.cjs`.
+- « Animations » setting (asked by the user on 2026-12-21, Réglages →
+  Apparence, on by default, `motion`): off, or when the iPhone asks for
+  reduced motion, `src/lib/motion.ts` gives 0 to every transition and puts
+  class `still` on the root, which cuts every CSS transition and animation
+  (`app.css`; the stroke order « Animer » stays). Code that animates by
+  hand checks `moving()`.
+- Réglages (redesigned with the user on 2026-12-21, mockup version A,
+  `/mnt/project-files/design/reglages/`; keys and defaults unchanged):
+  `src/screens/Settings.svelte`, in this order: Furigana (« Kanji que je
+  connais déjà »: N5–N1 buttons, N3 lights N5 to N3, the same level again
+  goes one back, N5 again = none; « Masquer les furigana maîtrisés » and
+  « Retirer les mots maîtrisés de la liste » switches, each with its − / +
+  stepper by 10, 50 to 100 %), Caméra (« Avec macro » / « Sans macro »),
+  Apparence (theme iPhone / Clair / Sombre, « Animations »), Mes données
+  (Exporter, Importer: the same as Historique, `src/lib/backupText.ts`),
+  Plus (Réglages avancés, Revoir la présentation, Licences et sources, logo,
+  version, copyright; the data credits are on the Licences screen).
+  `src/screens/Advanced.svelte`, pushed from the right: model, resolution,
+  when to read again, compute (each row opens the native picker, a
+  transparent select; values changed from `DEFAULTS` in vermilion, « N
+  réglages modifiés »), « Afficher les cadres de lecture », « Revenir aux
+  valeurs conseillées » (those 5 only), metrics, « Copier les mesures »,
+  last text read. Rejected by the user: example sentences or word lists in
+  Réglages, large theme thumbnails, large camera drawings. Test:
+  `scripts/test/settings.cjs`.
+- Launch screen « Le marque-page » (chosen by the user on 2026-12-21 among
+  three filmed mockups, `/mnt/project-files/design/ouverture/`, sumi
+  background in both themes): `src/lib/Launch.svelte`, over everything. The
+  logo (`public/logo.svg` split into book, bookmark strip and tassel) opens,
+  the bookmark drops in and its tassel swings, the name fades in (1.6 s);
+  0.35 s still; then logo and name slide to the home screen's (`#intro`,
+  measured then) and the screen fades (about 0.7 s). Over the presentation
+  or another screen it only fades. Only at a cold launch: a version reload
+  keeps the session (`sessionStorage` `shiori1.launched`). Never with
+  animations off; a tap skips to the slide. Test scripts (webdriver) skip
+  it unless `localStorage` `dev.launch` is set. Test:
+  `scripts/test/launch.cjs`.
+- Micro-animations (asked by the user on 2026-12-21, each about 0.3 s at
+  most, never delaying a read, all off with the setting): a cream flash
+  when the page freezes (`flash`, held frame or « Figer »); a thin glow
+  sweeping a still image while it is read (`#sweep`, class `reading` on
+  `#stage`); after a new read of a still image, furigana and marks appear
+  bubble by bubble, numbers popping (`startReveal`, redraws of the
+  overlay); a touched bubble pulses once (`pulse`); « Ajouter au carnet »
+  drops a small bookmark into the Carnet tab (`dropBookmark`); the panel
+  rises with a slight bounce, follows the finger and springs back, its word
+  lines come in one after the other; quiz: the right answer glows, a wrong
+  one shakes, the mastery bar fills from before to after. Not done, on
+  purpose: strokes drawn by themselves when the kanji sheet opens
+  (« Animer » does it on demand). Test: `scripts/test/anim.cjs`.
 - History (milestone 4, 2026-12-21; spec = the plan's « Historique » and the
   validated mockup): `src/history.ts`, IndexedDB store `scans` (database
-  version 2, opened in `src/db.ts`, shared with the Carnet). Each read of a
+  version 2, now 3, opened in `src/db.ts`, shared with the Carnet). Each read of a
   photo, a frozen image or a held still moment of the camera
   (`keepScan` in `scanner.ts`, after `draw`) keeps a JPEG of the image
   (1600 px at most, quality 0.72, about 50 to 220 KB on the test pages), a
@@ -223,6 +273,39 @@ This file guides Claude when working in this repo.
   those already here, takes the file's settings; a scan exported without
   its image gets its thumbnail as image (blurry, furigana still in place).
   Test: `scripts/test/history.cjs` (both themes).
+- Carnet search (asked by the user on 2026-12-21, plan validated): the
+  search field of « Mon carnet » finds the Carnet's words (spelling, kana
+  or romaji turned into kana, English) under « Dans ton carnet », then the
+  whole dictionary under « Dans le dictionnaire » (words not in the Carnet;
+  tap → word sheet, with « Ajouter au carnet »). Dictionary search
+  (`searchJapanese`, `searchEnglish` in `src/dict.ts`): kanji through the
+  main shards (prefix), kana through `public/jmdict/r/N.json` (256 buckets
+  by the first 2 hiragana of the reading), English through
+  `public/jmdict/en/N.json` (1024 buckets by the first 3 letters of each
+  gloss word, 50 entries per word at most). Both indexes are written by
+  `scripts/build-search.mjs` (called by `build-jmdict.mjs`, `FORMAT` 3;
+  the build fails under 100,000 readings or 20,000 English words); the
+  bucket function is the same in both files. Ranking: JLPT level (N5
+  first, `data/jlpt-words.json`), then JMdict priority (`ke_pri`), then
+  length; for English, the word in the first gloss first. Kana-only words
+  are not found by kanji, only by reading. Kanji tab: a typed kanji lists
+  its kanji sheet under « Dans le dictionnaire ». Local tests: generate the
+  indexes from the copied shards (`writeSearchIndex`). Test:
+  `scripts/test/search.cjs`.
+- Books (asked by the user on 2026-12-21, plan validated): `src/books.ts`,
+  IndexedDB store `books` (database version 3), a book is only a title. The
+  « livre en cours » (localStorage `shiori1.book`) shows as a chip on the
+  scan screen (under the status live, next to the « Photo » pill on a photo
+  or frozen image; tap → `BookPicker.svelte`: « Aucun livre », the books,
+  create one). Every new scan takes it (`keepScan`; a page already in the
+  history keeps its book, or takes this one if it had none); picking a book
+  while a new scan without a book is on screen puts it in. Words and kanji
+  saved from a scan keep its book (`book` on the sheets' refs). Historique:
+  « Par jour / Par livre »; a book's page (« Livre en cours », Renommer,
+  Supprimer: its scans and words stay, without a book); « Modifier » →
+  « Ranger » files the selected scans in a book or takes them out. Carnet:
+  « Tous les livres » filter. Books go into the export (`books`) and come
+  back with an import. Test: `scripts/test/books.cjs`.
 - First-launch presentation (milestone 5, 2026-12-21; content agreed with
   the user): `src/screens/Onboarding.svelte`, three screens over everything,
   « Scanner » (aim, keep still, furigana appear; photo too), « Toucher »
@@ -232,20 +315,21 @@ This file guides Claude when working in this repo.
   `<ruby>`, which browsers draw differently). « Suivant », swipe or dots
   between screens, « Passer » (not on the last one), « Commencer ». Shown
   once: localStorage `shiori1.onboarded` (not in the settings, so a
-  backup does not carry it); « Revoir la présentation » in Réglages, À
-  propos. The camera is not asked while it shows: the home screen and its
+  backup does not carry it); « Revoir la présentation » in Réglages, Plus
+  (formerly À propos). The camera is not asked while it shows: the home screen and its
   « Démarrer la caméra » come after. Every test script sets
   `shiori1.onboarded` so the presentation does not cover the app. Test:
   `scripts/test/onboarding.cjs` (both themes, a 375×667 screen too).
 - Hiding what is mastered (asked by the user on 2026-12-21, both off by
   default, each with its own threshold, 50 to 100 %, default 80 %):
-  « Pas de furigana pour ce que je maîtrise » (`hideMasteredRuby`,
+  « Masquer les furigana maîtrisés » (formerly « Pas de furigana pour ce
+  que je maîtrise », `hideMasteredRuby`,
   `hideMasteredRubyAt`): no furigana, on the image and in the panel text,
   for a Carnet word mastered at the threshold (found as written, its
   reading checked when the tokens give one, or as the dictionary form of a
   conjugated token) or for a kanji group whose kanji are all mastered
   Carnet kanji; the word stays in the panel's list and can still be tapped.
-  « Retirer du panneau les mots que je maîtrise » (`hideMasteredWords`,
+  « Retirer les mots maîtrisés de la liste » (`hideMasteredWords`,
   `hideMasteredWordsAt`): those words leave the panel's word list. Logic in
   `src/scan/mastered.ts` (mastery from `src/quiz.ts`); the page is redrawn
   only when what is hidden changes (`masterySig`). Test:
@@ -708,7 +792,10 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     (both themes). Licences screen: `scripts/test/licences.cjs` (both
     themes). First-launch presentation: `scripts/test/onboarding.cjs`. Hiding
     what is mastered: `scripts/test/mastered.cjs`. Examples on the word
-    sheet: `scripts/test/examples.cjs` (both themes).
+    sheet: `scripts/test/examples.cjs` (both themes). Carnet and
+    dictionary search: `scripts/test/search.cjs`. Books:
+    `scripts/test/books.cjs`. Launch screen and « Animations »:
+    `scripts/test/launch.cjs`. Réglages: `scripts/test/settings.cjs`. Micro-animations: `scripts/test/anim.cjs`.
 11. **Layout of every scan screen** (asked by the user on 2026-12-21, after
     the bottom strip was fixed for the camera but still there on an imported
     photo): check the bottom bar, the panel and the edges of the screen on an
@@ -833,7 +920,7 @@ Report (not legal advice): https://claude.ai/artifact/9afvQ6yEbvYuwtCM3jMify
   section), so the list follows the dependencies; `LIBS_FR` only adds a
   French description. When a data source or model is added, add its card
   to `data` in that screen as well as to `DATA`. The « À propos » card of
-  Réglages keeps a one-line credit. Data derived from these sources stays
+  Réglages no longer carries a credit (redesign of 2026-12-21). Data derived from these sources stays
   under the same licence.
 
 ### Kanji data (v1, milestone 2)

@@ -248,6 +248,7 @@
               {#if last?.ok}<Icon name="check" size={18} /> Bonne réponse{:else}<Icon name="close" size={18} /> Pas cette fois{/if}
             </span>
             <span class="level">{pct(last?.before ?? null)} → <b>{pct(last?.after ?? null)}</b></span>
+            <span class="gauge" aria-hidden="true"><span style:width="{Math.round(((flipped ? last?.after : last?.before) ?? 0) * 100)}%"></span></span>
             {#if q.item.kind === 'word'}
               <span class="reading" lang="ja">{q.item.w.reading}</span>
               <span class="mid" lang="ja">{q.item.w.word}</span>
@@ -401,6 +402,9 @@
   .verdict.ok { color: var(--ok); }
   .back .level { position: absolute; top: 16px; right: 18px; font-size: 13px; color: var(--mute); }
   .back .level b { color: var(--ink); }
+  /* Mastery bar: fills from before to after once the card has turned. */
+  .gauge { position: absolute; top: 38px; right: 18px; width: 72px; height: 5px; border-radius: 3px; background: var(--deep); overflow: hidden; }
+  .gauge span { display: block; height: 100%; background: var(--ok); transition: width 0.3s ease-out 0.2s; }
   .reading { font: 700 18px var(--jp); color: var(--shu); letter-spacing: 0.12em; }
   .mid { font: 800 56px/1.05 var(--jp); word-break: break-all; }
   .sense { font-size: 18px; line-height: 1.35; }
@@ -419,6 +423,11 @@
   .choice.right { background: var(--ok); color: #fff; box-shadow: none; }
   .choice.wrong { background: var(--seal); color: var(--on-seal); box-shadow: none; }
   .choice.dim { opacity: 0.45; }
+  /* Micro-animations (off with « Animations »): the right answer glows, a wrong one shakes. */
+  .choice.right, .typed input.right { animation: glow 0.3s ease-out; }
+  .choice.wrong, .typed input.wrong { animation: shake 0.3s ease-in-out; }
+  @keyframes glow { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 70%, transparent); } to { box-shadow: 0 0 0 9px transparent; } }
+  @keyframes shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
   .typed { display: flex; flex-direction: column; gap: 10px; }
   .typed input {
     height: 56px; padding: 0 16px; border: 0; border-radius: 14px; background: var(--card); color: var(--ink);
@@ -444,7 +453,7 @@
   .what { flex: 1; font-size: 13px; color: var(--mute); }
   .m { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; min-width: 104px; justify-content: flex-end; }
   .meter { width: 56px; height: 6px; border-radius: 3px; background: var(--deep); overflow: hidden; }
-  .meter span { display: block; height: 100%; background: var(--ok); }
+  .meter span { display: block; height: 100%; background: var(--ok); animation: fill 0.3s ease-out both; }
+  @keyframes fill { from { width: 0; } }
   .ends { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
-  @media (prefers-reduced-motion: reduce) { .inner { transition: none; } }
 </style>

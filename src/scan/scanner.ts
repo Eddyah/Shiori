@@ -15,6 +15,7 @@ import { loadMyWords, myKanji, myWords, wordId } from '../mywords'
 import { masteredFrom, masteredMask, rubyMastered, signature, type Mastered } from './mastered'
 import { IMAGE_SIDE, THUMB_SIDE, japaneseCount, jpeg, loadScans, newScanId, putScan, samePage, scans, type ScanEntry } from '../history'
 import { currentBook, setScansBook } from '../books'
+import { moving } from '../lib/motion'
 
 // First of all: report of the previous crash, if there was one.
 const crash = startJournal()
@@ -1206,6 +1207,38 @@ function bubbleAt(x: number, y: number) {
   return hits.sort((a, b) => a.r.w * a.r.h - b.r.w * b.r.h)[0] ?? null
 }
 
+// Micro-animations (asked by the user on 2026-12-21, all off with the
+// « Animations » setting): after a new read of a still image, the furigana
+// and the marks appear bubble by bubble, numbers popping (about 0.3 s in
+// all); a bubble touched pulses once. Only redraws of the overlay.
+const REVEAL_FADE = 140
+const PULSE_MS = 320
+let reveal: { t0: number; idx: Map<Bubble, number>; step: number } | null = null
+let pulse: { b: Bubble; t0: number } | null = null
+let pulsedFocus: Bubble | null = null
+let drawA = 1 // reveal of the bubble being drawn, 0 to 1
+let animFrame = 0
+function revealOf(b: Bubble, now: number) {
+  const i = reveal?.idx.get(b)
+  if (!reveal || i === undefined) return 1
+  return Math.min(1, Math.max(0, (now - reveal.t0 - i * reveal.step) / REVEAL_FADE))
+}
+/** Scale of a number popping in: 0.4 → slightly over 1 → 1. */
+function pop(a: number) {
+  if (a >= 1) return 1
+  const c = 1.70158
+  const u = a - 1
+  return 0.4 + 0.6 * (1 + (c + 1) * u * u * u + c * u * u)
+}
+function startReveal() {
+  if (!moving()) return
+  const list = [...bubbles, ...tightBubbles.filter((s) => s.spans)]
+  const order = list.map((b, i) => ({ b, i })).sort((p, q) => (p.b.num ?? 1e9) - (q.b.num ?? 1e9) || p.i - q.i)
+  const idx = new Map<Bubble, number>()
+  order.forEach(({ b }, k) => idx.set(b, k))
+  reveal = { t0: performance.now(), idx, step: Math.min(45, 180 / Math.max(1, list.length - 1)) }
+}
+
 function draw() {
   const ctx = sizeCanvas(overlay)
   const W = overlay.clientWidth
@@ -1232,7 +1265,11 @@ function draw() {
     }
     bubbles = layoutBubbles(placed, sc.items)
     planBubbles(sc)
+    const fresh = layoutKey?.scene !== sc
     layoutKey = { scene: sc, w: W, h: H, z: still_ }
+    // A new read of a still image (not a resize, not continuous reading).
+    if (fresh && (mode !== 'live' || hold)) startReveal()
+    else if (fresh) reveal = null
     if (touched && !placed.includes(touched.p)) touched = null
     afterLayout()
   }
@@ -1244,6 +1281,11 @@ function draw() {
   ctx.translate(-c.x, -c.y)
 
   const focus = sheet.hidden ? null : focusedBubble()
+  const now = performance.now()
+  if (focus !== pulsedFocus) {
+    pulsedFocus = focus
+    pulse = focus && moving() ? { b: focus, t0: now } : null
+  }
   drawTouched(ctx)
   // Numbers already drawn: bubbles and sentences keep away from each other.
   const taken: { x: number; y: number }[] = []
@@ -1253,6 +1295,8 @@ function draw() {
       ctx.lineWidth = 1
       for (const p of b.members) ctx.strokeRect(p.r.x, p.r.y, p.r.w, p.r.h)
     }
+    drawA = revealOf(b, now)
+    ctx.globalAlpha = drawA
     if (!b.sentences && (b.tight || b === focus)) drawMark(ctx, b, b === focus, taken)
     if (b.tight) continue
     ctx.font = `600 ${b.size}px "Hiragino Sans", system-ui, sans-serif`
@@ -1282,9 +1326,23 @@ function draw() {
     }
   }
   lastBubbleBadges = taken.length
-  for (const s of tightBubbles) if (s.spans) drawSentence(ctx, s, s === focus && !peeking(), taken)
+  for (const s of tightBubbles) {
+    if (!s.spans) continue
+    drawA = revealOf(s, now)
+    ctx.globalAlpha = drawA
+    drawSentence(ctx, s, s === focus && !peeking(), taken)
+  }
+  ctx.globalAlpha = 1
+  drawA = 1
   lastBadges = taken
   updateShift()
+  // Still appearing or pulsing: draw again at the next frame.
+  if (reveal && now - reveal.t0 > (reveal.idx.size - 1) * reveal.step + REVEAL_FADE) reveal = null
+  if (pulse && now - pulse.t0 > PULSE_MS) pulse = null
+  if ((reveal || pulse) && !animFrame) animFrame = requestAnimationFrame(() => {
+    animFrame = 0
+    draw()
+  })
 }
 
 // Tight bubble: underlined in vermilion with its number (the panel's).
@@ -1335,15 +1393,29 @@ function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean, ta
     ctx.closePath()
   } else ctx.roundRect(b.r.x - pad, b.r.y - pad, b.r.w + 2 * pad, b.r.h + 2 * pad, 8)
   ctx.stroke()
+  // Touched: a halo that widens and fades, once.
+  if (focused && pulse?.b === b) {
+    const k = Math.min(1, (performance.now() - pulse.t0) / PULSE_MS)
+    const e = 1 - (1 - k) ** 2
+    const grow = pad + 2 + 9 * e
+    ctx.save()
+    ctx.globalAlpha = 0.55 * (1 - k)
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.roundRect(b.r.x - grow, b.r.y - grow, b.r.w + 2 * grow, b.r.h + 2 * grow, 8 + 9 * e)
+    ctx.stroke()
+    ctx.restore()
+  }
   // Its number; hidden once the bubble is touched (its text is in the panel),
   // so that it never hides the text being read.
   if (b.num && !focused) {
     const dpr = devicePixelRatio || 1
     const { x: cx, y: cy, rad, alpha } = badgeSpot(ctx, b, bent, pad, taken)
     taken.push({ x: cx, y: cy })
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    const k = pop(drawA)
+    ctx.setTransform(dpr * k, 0, 0, dpr * k, cx * dpr * (1 - k), cy * dpr * (1 - k))
     ctx.setLineDash([])
-    ctx.globalAlpha = alpha
+    ctx.globalAlpha = alpha * drawA
     ctx.fillStyle = '#e8543a'
     ctx.beginPath()
     ctx.arc(cx, cy, rad, 0, Math.PI * 2)
@@ -1489,7 +1561,9 @@ function drawSentence(ctx: CanvasRenderingContext2D, s: Bubble, focused: boolean
   const cx = Math.min(overlay.clientWidth - rad - 1, Math.max(rad + 1, spot.x))
   const cy = Math.min(overlay.clientHeight - rad - 1, Math.max(rad + 1, spot.y))
   ctx.save()
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  const k = pop(drawA)
+  ctx.setTransform(dpr * k, 0, 0, dpr * k, cx * dpr * (1 - k), cy * dpr * (1 - k))
+  ctx.globalAlpha = drawA
   ctx.fillStyle = focused ? '#e8543a' : 'rgba(232, 84, 58, 0.78)'
   if (tick) ctx.fillRect(tick.x - 1, tick.y, 2, tick.h)
   ctx.beginPath()
@@ -1564,6 +1638,12 @@ function refreshSheet() {
   const list = sheetMode === 'auto' ? tightBubbles : [focusedBubble()].filter((b): b is Bubble => !!b)
   if (!list.length) return closeSheet(false)
   const key = list.map((b) => `${b.num}:${b.text}`).join('|') + `#${settings.known}#${masteredSig}`
+  // Opening: rises with a slight bounce (micro-animation).
+  if (sheet.hidden && moving())
+    sheet.animate(
+      [{ transform: 'translateY(48px)', opacity: 0 }, { transform: 'translateY(-5px)', opacity: 1, offset: 0.65 }, { transform: 'translateY(0)', opacity: 1 }],
+      { duration: 280, easing: 'cubic-bezier(0.25, 0.8, 0.35, 1)' },
+    )
   sheet.hidden = false
   sheet.classList.toggle('peek', peeking())
   sheetTitle.textContent = sheetMode !== 'auto' ? 'Texte de la bulle' : sheetLabel(list)
@@ -1641,6 +1721,14 @@ async function fillSheet(list: Bubble[]) {
       if (ws.length) entry.append(wordList(ws, texts[i]))
       sheetText.append(entry)
     })
+    // The word lines come in one after the other (micro-animation).
+    if (words && moving()) {
+      let k = 0
+      for (const li of sheetText.querySelectorAll<HTMLElement>('.words li')) {
+        li.style.animationDelay = `${Math.min(k++, 6) * 22}ms`
+        li.classList.add('rise')
+      }
+    }
     markFocus(!!words)
     if (sheetMode !== 'auto') markTouched()
   }
@@ -1877,8 +1965,10 @@ sheet.addEventListener('touchstart', (e) => {
 sheet.addEventListener('touchmove', (e) => {
   if (dragY === null) return
   dragDy = e.touches[0].clientY - dragY
+  // It follows the finger at once; pulled up, it only gives a little.
+  sheet.style.transition = 'none'
   if (dragDy <= 0) {
-    sheet.style.transform = ''
+    sheet.style.transform = moving() && dragDy < 0 ? `translateY(${Math.max(-14, dragDy * 0.15)}px)` : ''
     return
   }
   e.preventDefault()
@@ -1887,8 +1977,14 @@ sheet.addEventListener('touchmove', (e) => {
 sheet.addEventListener('touchend', () => {
   if (dragY === null) return
   dragY = null
-  if (dragDy > 70) closeSheet()
-  else sheet.style.transform = ''
+  if (dragDy > 70) {
+    sheet.style.transition = ''
+    return closeSheet()
+  }
+  // Let go: back in place with a slight bounce.
+  sheet.style.transition = moving() ? 'transform 0.28s cubic-bezier(0.34, 1.45, 0.64, 1)' : ''
+  sheet.style.transform = ''
+  setTimeout(() => dragY === null && (sheet.style.transition = ''), 300)
 })
 
 // ---------- Motion tracking ----------
@@ -2157,6 +2253,8 @@ async function processOnce(maxSide: number) {
   let src = currentSource()
   if (!src || busy) return
   busy = true
+  // A still image being read: a thin glow sweeps it (CSS, #sweep).
+  if (mode !== 'live' || hold) stageEl_.classList.add('reading')
   let bitmap: ImageBitmap | null = null
   try {
     await straighten()
@@ -2231,6 +2329,7 @@ async function processOnce(maxSide: number) {
   } finally {
     bitmap?.close()
     busy = false
+    stageEl_.classList.remove('reading')
   }
 }
 
@@ -2279,6 +2378,15 @@ function holdWatch() {
   if (!step || step.lost || Math.hypot(step.dx, step.dy) > 0.5 || Math.abs(step.s - 1) > 0.005) lastMotionAt = performance.now()
 }
 
+// The page freezes: a light cream flash over it (CSS, #flash).
+const flashEl = $('flash')
+function flash() {
+  if (!moving()) return
+  flashEl.classList.remove('go')
+  void flashEl.offsetWidth
+  flashEl.classList.add('go')
+}
+
 async function holdFrame() {
   const t0 = lastMotionAt
   const vw = video.videoWidth
@@ -2298,6 +2406,7 @@ async function holdFrame() {
   frameCount = 0
   showStill()
   drawStill()
+  flash()
   while (busy) await new Promise((r) => setTimeout(r, 30))
   if (hold?.bitmap !== bitmap) return
   await processOnce(stillSide())
@@ -2845,6 +2954,7 @@ function freezeFrame(): 'held' | 'new' | undefined {
     })
     // While waiting for the bitmap, the canvas serves as the frozen image.
     showStill()
+    flash()
     const ctx = sizeCanvas(still)
     const m = mapper({ el: keep, w: keep.width, h: keep.height, fit: 'cover' })
     ctx.drawImage(keep, m.x(0), m.y(0), keep.width * m.scale, keep.height * m.scale)
