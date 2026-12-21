@@ -357,7 +357,7 @@ const runLang = (texts: string[]) =>
 // ---------- Image source and mapping to the screen ----------
 type Source = { el: CanvasImageSource; w: number; h: number; fit: 'cover' | 'contain' }
 // intro: home screen; live: live camera; frozen: frozen image
-// (camera off); photo; picking: iOS photo picker open;
+// (camera parked); photo; picking: iOS photo picker open;
 // off: camera off after an error.
 type Mode = ScanMode
 let mode: Mode = 'intro'
@@ -2016,7 +2016,7 @@ async function openScan(e: ScanEntry) {
   setMode('photo')
   setFromHistory(true)
   dropHold()
-  stopCamera()
+  parkCamera()
   releaseStill()
   closeSheet(false)
   scene = null
@@ -2148,7 +2148,7 @@ async function processOnce(maxSide: number) {
 // Economical reading: the OCR is what heats the phone. It only
 // runs once per still moment (auto freeze below). Without
 // motion for 90 s, the app goes to sleep (image frozen, camera
-// off) until Reprendre is tapped.
+// parked) until Reprendre is tapped.
 const SLEEP_MS = 90_000
 let lastReadAt = 0
 
@@ -2158,7 +2158,7 @@ let lastReadAt = 0
 // and the furigana settle on it. The camera keeps running behind: when
 // the phone moves again, the held image fades out and we wait for
 // the next still moment. No camera cut, so neither blur nor zoom
-// jump at each resume. "Figer" keeps the held image and stops the camera.
+// jump at each resume. "Figer" keeps the held image and parks the camera.
 type Hold = { bitmap: ImageBitmap; ref: Pyramid; lost: number }
 let hold: Hold | null = null
 const HOLD_MS = 500
@@ -2315,6 +2315,61 @@ function stopCamera() {
   const stream = video.srcObject as MediaStream | null
   stream?.getTracks().forEach((t) => t.stop())
   video.srcObject = null
+  stopParked()
+}
+
+// Parked camera (2026-12-21). In a home-screen app, iOS forgets the camera
+// permission as soon as capture stops, and asks again at the next start
+// (seen on the user's iPhone after each frozen image, photo or tab change).
+// So leaving the live view keeps the stream open, detached from the video
+// (nothing is read or drawn), and going back takes it again. It really
+// stops after PARK_MS (10 min), before the iOS camera opens
+// for a photo (else black screen), and when the lens setting changes.
+const PARK_MS = 10 * 60_000
+let parked: { stream: MediaStream; label: string; timer: ReturnType<typeof setTimeout> } | null = null
+let liveLabel = ''
+
+function parkCamera() {
+  const stream = video.srcObject as MediaStream | null
+  const track = stream?.getVideoTracks()[0]
+  // Nothing on the video (camera already parked, or still opening: that
+  // start is abandoned): a parked camera stays parked.
+  if (!stream) {
+    dropHold()
+    cameraGen++
+    liveTrack = null
+    return
+  }
+  // Camera not ready yet: stop it as before.
+  if (!track || track.readyState !== 'live' || !liveTrack) return stopCamera()
+  dropHold()
+  cameraGen++
+  liveTrack = null
+  video.srcObject = null
+  stopParked()
+  const timer = setTimeout(() => {
+    log('caméra arrêtée après 10 min de veille')
+    stopParked()
+  }, PARK_MS)
+  parked = { stream, label: liveLabel, timer }
+  log('caméra en veille')
+}
+function stopParked() {
+  if (!parked) return
+  clearTimeout(parked.timer)
+  parked.stream.getTracks().forEach((t) => t.stop())
+  parked = null
+}
+function unpark() {
+  const p = parked
+  if (!p) return null
+  clearTimeout(p.timer)
+  parked = null
+  if (!p.stream.getVideoTracks().some((t) => t.readyState === 'live')) {
+    p.stream.getTracks().forEach((t) => t.stop())
+    return null
+  }
+  return { stream: p.stream, label: p.label }
 }
 
 const cameraLive = () => {
@@ -2334,8 +2389,9 @@ function startCamera(): Promise<void> {
 // directly on the next starts, without going through the default camera.
 const CAMERA_KEY = 'shiori1.camera'
 
-async function openCamera() {
-  const gen = cameraGen
+// Opens the camera: the saved virtual camera if any, else the default one,
+// then the virtual camera (macro) if the default one was another.
+async function acquireCamera(gen: number) {
   const stopAll = (st: MediaStream) => st.getTracks().forEach((t) => t.stop())
   const open = (video: MediaTrackConstraints) => navigator.mediaDevices.getUserMedia({ audio: false, video })
   let stream: MediaStream | null = null
@@ -2355,13 +2411,24 @@ async function openCamera() {
     // keep the default camera
     if (!stream.active) stream = await open({ facingMode: { ideal: 'environment' }, ...SIZE })
   }
+  return { stream, label }
+}
+
+async function openCamera() {
+  const gen = cameraGen
+  const stopAll = (st: MediaStream) => st.getTracks().forEach((t) => t.stop())
+  // A parked camera (left a moment ago) is taken back as it is: no new
+  // request, so iOS does not ask for the permission again.
+  const kept = unpark()
+  const { stream, label } = kept ?? (await acquireCamera(gen))
+  if (kept) log('caméra reprise de la veille')
   if (gen !== cameraGen) {
     stopAll(stream)
     return
   }
   const track = stream.getVideoTracks()[0]
   // Camera stopped by iOS (call, other app): restart it if we are live.
-  track?.addEventListener('ended', () => {
+  if (!kept) track?.addEventListener('ended', () => {
     if (mode === 'live' && document.visibilityState === 'visible') void backToLive()
   })
   // Video hidden until the right zoom: no framing jump when opening.
@@ -2378,6 +2445,7 @@ async function openCamera() {
   if (gen !== cameraGen) return
   video.style.opacity = ''
   liveTrack = track ?? null
+  liveLabel = label
   log(`caméra prête : ${label || 'par défaut'}${zoom} · nette en ${settle} ms`)
   startFrameLoop()
   const t = track?.getSettings()
@@ -2599,15 +2667,15 @@ $('close').addEventListener('click', () => {
   if (mode === 'frozen' || mode === 'photo' || mode === 'off') void backToLive()
 })
 
-// Leaving the « Scanner » tab: the camera stops (no sensor on and no
-// reading while another screen is shown). A frozen image or a photo stays.
+// Leaving the « Scanner » tab: the camera is parked (nothing read or drawn
+// while another screen is shown, see parkCamera). A frozen image or a photo stays.
 let pausedByTab = false
 function pause() {
   if (mode !== 'live') return
   log('onglet quitté')
   pausedByTab = true
   dropHold()
-  stopCamera()
+  parkCamera()
   setMode('off')
   scene = null
   draw()
@@ -2619,8 +2687,8 @@ function resume() {
   if (mode === 'off') void backToLive()
 }
 
-// Freezes the image: the last camera frame is kept and the camera stopped
-// (no sensor on and no reading while the image is frozen).
+// Freezes the image: the last camera frame is kept and the camera parked
+// (no reading while the image is frozen, see parkCamera).
 function freezeFrame(): 'held' | 'new' | undefined {
   if (mode !== 'live') return
   log('figer')
@@ -2635,7 +2703,7 @@ function freezeFrame(): 'held' | 'new' | undefined {
     hold = null
     showStill()
     drawStill()
-    stopCamera()
+    parkCamera()
     return 'held'
   }
   if (video.videoWidth) {
@@ -2660,7 +2728,7 @@ function freezeFrame(): 'held' | 'new' | undefined {
     const m = mapper({ el: keep, w: keep.width, h: keep.height, fit: 'cover' })
     ctx.drawImage(keep, m.x(0), m.y(0), keep.width * m.scale, keep.height * m.scale)
   }
-  stopCamera()
+  parkCamera()
   return 'new'
 }
 
@@ -2926,6 +2994,8 @@ let modeBeforePicking: Mode = 'intro'
 
 function startPicking() {
   note(PICKING_KEY, true)
+  // The iOS camera needs ours really stopped, parked included.
+  stopParked()
   if (mode === 'picking') return
   modeBeforePicking = mode
   if (mode === 'live' || mode === 'frozen' || mode === 'off') {
@@ -3021,7 +3091,8 @@ if (crash) {
 function onSettingsChange(next: Settings) {
   const prev = settings
   settings = next
-  // Other lens: reopen the camera if it is running.
+  // Other lens: reopen the camera if it is running; a parked one is dropped.
+  if (prev.lens !== settings.lens) stopParked()
   if (prev.lens !== settings.lens && cameraLive()) {
     stopCamera()
     void startCamera()

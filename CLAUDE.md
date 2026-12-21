@@ -52,8 +52,21 @@ This file guides Claude when working in this repo.
   (scan screen markup) and `src/scan/scanner.ts` (the prototype's engine:
   camera, auto freeze, reading, bubbles, text mode, furigana, bottom panel;
   plain TypeScript, imported once its markup is in the page; it talks to the
-  rest through `src/scan/bridge.ts`). Leaving the Scanner tab stops the
-  camera; a frozen image or a photo is full screen without the tab bar.
+  rest through `src/scan/bridge.ts`). Leaving the Scanner tab parks the
+  camera (see below); a frozen image or a photo is full screen without the
+  tab bar.
+- Parked camera (2026-12-21): in a home-screen app, iOS
+  forgets the camera permission as soon as capture stops and asks again at
+  the next `getUserMedia` (WebKit bugs 215884, 327237; she got the prompt
+  after each frozen image, photo or tab change). So a frozen image, the
+  sleep after 90 s, another tab and a scan reopened from the history park
+  the stream (`parkCamera`: kept open, detached from the video, nothing read
+  or drawn) and going back to the camera takes it again (`unpark` in
+  `openCamera`), without a new request. It really stops after 10 minutes
+  parked (`PARK_MS`), before the iOS photo picker opens (the iOS camera
+  needs ours stopped, else black screen), and when the lens setting
+  changes. Still unavoidable: a prompt after a photo, and at each launch.
+  Test: `scripts/test/camera.cjs` (counts the `getUserMedia` calls).
 - Word and kanji sheets (milestone 2): `src/lib/sheets/` (`Sheets.svelte`
   shows the top of a stack kept in `src/lib/sheets.ts`: word → kanji → word…),
   data from `src/kanji.ts`, `src/jlptWords.ts` and `lookupEntry` in
@@ -367,8 +380,8 @@ home screen again. The `toumei-proto` localStorage key keeps its old name
   or zoom jump when resuming): when the image moves more than 30 points or
   8 % zoom from the held frame, it fades out and we wait for the next still
   moment (`holdWatch`, `holdFrame`, `releaseHold`). One read per still
-  moment. "Figer" keeps the held frame (without reading it again) and stops
-  the camera. Pinching always changes the camera zoom. A plain image (blank
+  moment. "Figer" keeps the held frame (without reading it again) and parks
+  the camera (v1: see « Parked camera »). Pinching always changes the camera zoom. A plain image (blank
   page) counts as still (`flat` in `src/track.ts`). Sleep (image frozen,
   camera off) after 90 s without motion. Tracking furigana on the video
   (`trackStep`) is only used with continuous reading (advanced setting
@@ -602,7 +615,9 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
    without a crash. From a photo and from a frozen image, the bottom bar
    stays: a new photo (camera or library) and « Caméra » / « Reprendre »
    work several times in a row (`scripts/test/again.cjs`; v1 had lost these
-   buttons, reported by the user on 2026-12-20). Every control of the
+   buttons, reported by the user on 2026-12-20). Going back to the camera
+   reuses the parked stream, no new permission request
+   (`scripts/test/camera.cjs`). Every control of the
    prototype is still there and labelled (`scripts/test/controls.cjs`, which
    lists them): v1 had also hidden « Tourner » behind an unlabelled icon.
 10. **Word and kanji sheets**: tapping a kanji with furigana opens the word

@@ -1,0 +1,102 @@
+// Parked camera (2026-12-21): in a home-screen app, iOS asks for the camera
+// permission again at each new getUserMedia after the camera stopped. Leaving
+// the live view must park the stream, and going back must reuse it without a
+// new request. Usage, after a build (npm run build, npx vite preview --port
+// 5200), generated pages (python3 scripts/test/gen-pages.py /tmp/synth) and the
+// fake camera clip of again.cjs (/tmp/vid/page.mjpeg):
+//   node scripts/test/camera.cjs http://localhost:5200/
+// Counts the getUserMedia calls: Figer then Reprendre, another
+// tab and back, a scan reopened from the history then ✕ and the Scanner tab:
+// no new call, the same track comes back and frames play. Taking a photo stops
+// the camera for real (the iOS camera needs it): one new call after it.
+const { chromium } = require('playwright')
+const URL = process.argv[2]
+let bad = 0
+const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 'ok' : 'FAIL') }
+;(async () => {
+  const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=/tmp/vid/page.mjpeg'] })
+  const ctx = await b.newContext({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 1, hasTouch: true, permissions: ['camera'] })
+  const p = await ctx.newPage()
+  p.on('pageerror', (e) => { bad++; console.log('PAGEERROR', e.message) })
+  await p.addInitScript(() => {
+    localStorage.setItem('shiori1.settings', JSON.stringify({ model: 'v6-small', res: 1280, backend: 'wasm', interval: -1 }))
+    const md = navigator.mediaDevices
+    const gum = md.getUserMedia.bind(md)
+    window.__gum = 0
+    window.__tracks = []
+    md.getUserMedia = async (c) => {
+      window.__gum++
+      const s = await gum(c)
+      window.__tracks.push(s.getVideoTracks()[0])
+      return s
+    }
+  })
+  await p.goto(URL)
+  const mode = () => p.evaluate(() => document.getElementById('stage').dataset.mode)
+  const gum = () => p.evaluate(() => window.__gum)
+  // The video plays the stream again: same track as the first one opened.
+  const playing = () => p.waitForFunction(() => {
+    const v = document.getElementById('video')
+    return v.srcObject && v.videoWidth > 0 && v.style.opacity === '' && !v.paused
+  }, null, { timeout: 20000 }).then(() => true, () => false)
+  const sameTrack = () => p.evaluate(() => document.getElementById('video').srcObject?.getVideoTracks()[0] === window.__tracks[window.__tracks.length - 1])
+  const parkedLive = () => p.evaluate(() => {
+    const v = document.getElementById('video')
+    const t = window.__tracks[window.__tracks.length - 1]
+    return !v.srcObject && t.readyState === 'live'
+  })
+  const tab = (name) => p.locator('.tabbar .tab', { hasText: name }).click()
+
+  await p.click('#start')
+  check('camera opens', await playing())
+  const first = await gum()
+  check(`one or two requests to open (${first})`, first >= 1 && first <= 2)
+
+  await p.click('#freeze')
+  await p.waitForTimeout(1500)
+  check(`Figer: frozen (${await mode()})`, (await mode()) === 'frozen')
+  check('Figer: camera parked, not stopped', await parkedLive())
+  await p.click('#freeze')
+  check('Reprendre: camera plays again', await playing())
+  check('Reprendre: same stream, no new request', (await gum()) === first && (await sameTrack()))
+
+  await tab('Mots')
+  await p.waitForTimeout(800)
+  check('other tab: camera parked', await parkedLive())
+  await tab('Scanner')
+  check('back to Scanner: camera plays again', await playing())
+  check('back to Scanner: no new request', (await gum()) === first && (await sameTrack()))
+
+  // Photo: the camera really stops (iOS camera), so one new request after.
+  // (Headless, the picker is cancelled at once and the camera reopens: look
+  // at the track that was live before it.)
+  const before = await p.evaluate(() => window.__tracks.length - 1)
+  await p.dispatchEvent('#photo', 'click')
+  await p.waitForTimeout(300)
+  check('photo picker: camera stopped for real', await p.evaluate((i) => window.__tracks[i].readyState === 'ended', before))
+  const prev = await p.evaluate(() => document.getElementById('status').innerText)
+  await p.setInputFiles('#photo', '/tmp/synth/manga1.jpg')
+  await p.waitForFunction((prev) => { const s = document.getElementById('status').innerText; return /zones/.test(s) && s !== prev }, prev, { timeout: 240000 })
+  await p.waitForTimeout(1500)
+  await p.click('#close')
+  check('after a photo: camera opens again', await playing())
+  const second = await gum()
+  check(`after a photo: new request (${first} → ${second})`, second > first)
+
+  // History: reopen a scan, ✕, then the Scanner tab.
+  await tab('Historique')
+  await p.waitForTimeout(800)
+  await p.locator('.list li').first().click()
+  await p.waitForTimeout(1500)
+  check(`history scan reopened (${await mode()})`, (await mode()) === 'photo')
+  check('history scan: camera parked', await parkedLive())
+  await p.click('#close')
+  await p.waitForTimeout(800)
+  await tab('Scanner')
+  check('Scanner after history: camera plays again', await playing())
+  check('Scanner after history: no new request', (await gum()) === second && (await sameTrack()))
+
+  console.log(bad ? `${bad} FAIL` : 'ALL OK')
+  await b.close()
+  process.exit(bad ? 1 : 0)
+})()
