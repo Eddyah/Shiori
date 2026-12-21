@@ -75,7 +75,8 @@ This file guides Claude when working in this repo.
   (`touched`, `drawTouched`), kept until another tap, a new image or the
   panel closes; its line in the panel highlighted and scrolled into view
   (`markTouched`); in a tight bubble the word is only marked (its words are
-  in the panel); a panel line flashes when touched. Test:
+  in the panel); a panel line flashes when touched; closing the word sheet
+  clears the mark (asked 2026-12-21). Test:
   `scripts/test/touched.cjs`.
 - Home-screen app on iOS 26–27 (WebKit bugs 301108, 313800): the page can be
   shorter than the screen by the status bar height, leaving a strip at the
@@ -89,9 +90,25 @@ This file guides Claude when working in this repo.
   logs « écran … · page … » at launch and on resize, to check on the iPhone.
   User's choice (2026-12-20): the scan screen stays black in both themes,
   buttons as low as possible.
+- Réviser (milestone 3, 2026-12-21): `src/review.ts` wraps ts-fsrs (FSRS-7
+  defaults, no fuzz so the delays shown on the buttons are the ones applied).
+  A saved word or kanji without `card` is new; `card` = { fsrs (ts-fsrs card,
+  Date fields kept by IndexedDB), due (ms), first (first review) }. Today's
+  queue (`todayQueue`): due cards, most overdue first, then new cards, oldest
+  saved first, up to « Nouvelles cartes par jour » (setting `newPerDay`,
+  default 20) minus those first reviewed today. `src/screens/Review.svelte`:
+  front (word or kanji), touch the card or « Voir la réponse » to turn it
+  over (3D flip, asked by the user on 2026-12-21), back with reading,
+  meanings, Écouter and the sentence it came from, then À revoir / Difficile
+  / Bien / Facile with their delays; a card due again within 20 minutes comes
+  back at the end of the session. Mes mots shows a « N cartes à réviser »
+  banner. Test: `scripts/test/review.cjs`.
 - Asked by the user on 2026-12-21, still to do: swipe a word or kanji sheet
-  down to close it (later); in Réviser, the card turns over with a flip
-  animation.
+  down to close it (later).
+- Journal: steps logged before `startJournal` (main.ts logs the viewport on
+  resize, which iOS fires early in the home-screen app) are kept aside until
+  it starts; written directly, they were taken for an unfinished previous
+  launch and showed a false crash report (2026-12-21).
 - Defaults stated in the plan: Japanese text in the iPhone's Hiragino fonts
   (only the Latin letters of Shippori Mincho and Zen Kaku Gothic New are
   served, OFL-1.1); history keeps a reduced image (about 200 KB) and the
@@ -520,7 +537,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     opens the kanji sheet (meanings, readings, stroke order, « Animer »,
     words with it, previous/next kanji of the word, back, close).
     Mes mots: `scripts/test/mywords.cjs` (add, bookmark in the panel, kept
-    after a reload, search, filters, remove).
+    after a reload, search, filters, remove). Touched word:
+    `scripts/test/touched.cjs`. Reviews: `scripts/test/review.cjs`.
 11. **Layout of every scan screen** (asked by the user on 2026-12-21, after
     the bottom strip was fixed for the camera but still there on an imported
     photo): check the bottom bar, the panel and the edges of the screen on an

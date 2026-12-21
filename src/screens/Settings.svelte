@@ -87,6 +87,16 @@
     </label>
   </div>
 
+  <h3 class="lbl">Révisions</h3>
+  <div class="card group">
+    <label class="field">
+      <span>Nouvelles cartes par jour <small>(mots et kanji)</small></span>
+      <select value={String($settings.newPerDay)} onchange={(e) => set('newPerDay', Number(e.currentTarget.value))}>
+        {#each [5, 10, 15, 20, 30, 50, 100] as n (n)}<option value={String(n)}>{n}</option>{/each}
+      </select>
+    </label>
+  </div>
+
   <details>
     <summary class="lbl">Avancé <span class="chev" aria-hidden="true"><Icon name="chevron" size={16} /></span></summary>
     <div class="card group">

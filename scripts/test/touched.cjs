@@ -4,8 +4,8 @@
 //   node scripts/test/touched.cjs http://localhost:5200/
 // Imported photos: on the sparse page, touching 駅 highlights 駅前 on the
 // page (word sheet open); on a manga page, touching a kanji of a tight bubble
-// highlights it on the page and its line in the panel. Touching elsewhere
-// clears it. Screenshots in /tmp/shots/t-*.png: look at them.
+// highlights it on the page and its line in the panel. Closing the word
+// sheet or touching elsewhere clears it. Screenshots in /tmp/shots/t-*.png: look at them.
 const { chromium } = require('playwright')
 const URL = process.argv[2]
 let bad = 0
@@ -38,8 +38,11 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   check(`sparse: 駅 touched → ${JSON.stringify(t1)}`, t1 && t1.from === 0 && t1.to === 2 && t1.id === '駅前|えきまえ')
   await p.screenshot({ path: '/tmp/shots/t-sparse.png' })
   await p.locator('.sheet button[aria-label="Fermer"]').click(); await p.waitForTimeout(400)
-  check('sparse: still marked after closing the word sheet', !!(await p.evaluate(() => window.__touched())))
-  check('sparse: its panel line marked', (await p.locator('#sheet-text li.touched').count()) === 1)
+  check('sparse: cleared once the word sheet is closed', !(await p.evaluate(() => window.__touched())) && (await p.locator('#sheet-text li.touched').count()) === 0)
+  await p.locator('#sheet-text .words li').first().click(); await p.waitForTimeout(800)
+  check('sparse: panel line marked while its sheet is open', (await p.locator('#sheet-text li.touched').count()) === 1)
+  await p.locator('.sheet button[aria-label="Fermer"]').click(); await p.waitForTimeout(400)
+  check('sparse: panel line cleared once the sheet is closed', (await p.locator('#sheet-text li.touched').count()) === 0)
 
   await load('#photo', '/tmp/synth/manga1.jpg')
   check('new photo clears it', !(await p.evaluate(() => window.__touched())))

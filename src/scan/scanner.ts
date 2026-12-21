@@ -10,7 +10,7 @@ import { measureSkew, rotateBitmap } from '../deskew'
 import { get } from 'svelte/store'
 import { settings as settingsStore, type Settings } from '../lib/settings'
 import { provideScanner, type ScanMode } from './bridge'
-import { openWordSheet } from '../lib/sheets'
+import { openWordSheet, sheets } from '../lib/sheets'
 import { loadMyWords, myWords, wordId } from '../mywords'
 
 // First of all: report of the previous crash, if there was one.
@@ -2992,6 +2992,18 @@ function showWordAt(x: number, y: number): boolean {
   draw()
   return !tight
 }
+
+// Once its sheet is closed, the word is no longer marked (asked 2026-12-21).
+let sheetsOpen = false
+sheets.subscribe((list) => {
+  const open = list.length > 0
+  if (sheetsOpen && !open) {
+    touched = null
+    sheetText.querySelectorAll('.words li.touched').forEach((li) => li.classList.remove('touched'))
+    draw()
+  }
+  sheetsOpen = open
+})
 
 // The touched word's line in the panel: highlighted and scrolled into view.
 function markTouched() {

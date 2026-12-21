@@ -6,6 +6,7 @@ import type { Backend, ModelId } from '../protocol'
 // lens: "macro" = virtual camera (switches to macro by itself up close), "main" =
 // main lens only (no macro switch, sharp image on a large page).
 // theme: "auto" follows the iPhone (light or dark mode).
+// newPerDay: new review cards (words and kanji) introduced each day.
 export type Theme = 'auto' | 'light' | 'dark'
 export type Settings = {
   model: ModelId
@@ -16,9 +17,10 @@ export type Settings = {
   known: number
   lens: 'macro' | 'main'
   theme: Theme
+  newPerDay: number
 }
 
-export const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false, known: 0, lens: 'macro', theme: 'dark' }
+export const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false, known: 0, lens: 'macro', theme: 'dark', newPerDay: 20 }
 
 const KEY = 'shiori1.settings'
 // Key of the prototype's settings: read once, at the first launch of this version.

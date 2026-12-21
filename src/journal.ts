@@ -10,6 +10,11 @@ const MAX = 40
 type Entry = [number, string]
 let entries: Entry[] = []
 let visible = true
+// Steps logged before the journal starts (main.ts logs the viewport size,
+// sometimes on a resize before the scanner loads): kept aside, so they are
+// never taken for the previous launch (false crash report, 2026-12-21).
+let started = false
+const early: Entry[] = []
 const t0 = Date.now()
 
 function read<T>(key: string, fallback: T): T {
@@ -62,7 +67,9 @@ export function startJournal(): Crash | null {
     }
   }
   entries = []
+  started = true
   log('ouverture de l\u2019app')
+  for (const [, step] of early.splice(0)) log(step)
   document.addEventListener('visibilitychange', () => {
     visible = document.visibilityState === 'visible'
     if (visible) log('retour au premier plan')
@@ -91,6 +98,10 @@ export function lastCrash(): Crash | null {
 
 export function log(step: string) {
   const now = Date.now()
+  if (!started) {
+    early.push([now, step])
+    return
+  }
   entries.push([now, step])
   if (entries.length > MAX) entries.splice(0, entries.length - MAX)
   write(LOG_KEY, entries)

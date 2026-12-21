@@ -8,8 +8,10 @@
   import { openWordSheet, sheets } from '../lib/sheets'
   import { cardStatus, loadMyWords, myKanji, myWords, storeError, type MyKanji, type MyWord } from '../mywords'
   import { kataToHira } from '../kana'
+  import { todayQueue } from '../review'
+  import { settings } from '../lib/settings'
 
-  let { onsettings }: { onsettings: () => void } = $props()
+  let { onsettings, onreview }: { onsettings: () => void; onreview: () => void } = $props()
 
   let tab = $state<'words' | 'kanji'>('words')
   let query = $state('')
@@ -21,6 +23,8 @@
   const kanji = $derived([...$myKanji.values()].sort((a, b) => b.added - a.added))
   const dueWords = $derived(words.filter((w) => cardStatus(w.card, now).due).length)
   const dueKanji = $derived(kanji.filter((k) => cardStatus(k.card, now).due).length)
+  // Today's reviews (new cards within the daily limit).
+  const today = $derived(todayQueue(words, kanji, $settings.newPerDay, now).length)
 
   // Search in kana too: katakana typed or read match their hiragana.
   const norm = (s: string) => kataToHira(s.trim().toLowerCase())
@@ -44,12 +48,12 @@
   const LEVELS = [5, 4, 3, 2, 1] as const
 </script>
 
-<section class="screen" aria-labelledby="words-title">
+<section class={['screen', { 'has-banner': today }]} aria-labelledby="words-title">
   <div class="screen-head">
     <div>
       <h2 id="words-title">Mes mots</h2>
       <div class="sub">
-        {#if dueWords + dueKanji}{dueWords + dueKanji} à réviser aujourd’hui{:else}Gardés sur ce téléphone uniquement{/if}
+        {#if today}{today} à réviser aujourd’hui{:else}Gardés sur ce téléphone uniquement{/if}
       </div>
     </div>
     <button type="button" class="round" aria-label="Réglages" onclick={onsettings}><Icon name="gear" /></button>
@@ -123,6 +127,13 @@
   {/if}
 </section>
 
+{#if today}
+  <div class="banner">
+    <span><b>{today} carte{today > 1 ? 's' : ''} à réviser</b><br /><small>environ {Math.max(1, Math.round((today * 10) / 60))} min</small></span>
+    <button type="button" onclick={onreview}>Commencer</button>
+  </div>
+{/if}
+
 {#snippet side(level: number | null, st: { label: string; due: boolean })}
   <span class="side">
     <Stamp {level} size={30} />
@@ -131,6 +142,7 @@
 {/snippet}
 
 <style>
+  .has-banner { padding-bottom: calc(var(--tabbar-h) + 100px); }
   .tabs { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 12px; background: var(--deep); }
   .tabs button {
     flex: 1; height: 36px; border: 0; border-radius: 9px; background: transparent; color: var(--mute); font-size: 14px; font-weight: 700;
@@ -166,5 +178,12 @@
   .empty { padding: 18px; color: var(--ink2); font-size: 15px; }
   .empty p { margin: 0 0 8px; }
   .empty b { color: var(--ink); }
+  .banner {
+    position: fixed; z-index: 11; left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + 10px); display: flex; align-items: center; gap: 12px;
+    padding: 12px 12px 12px 16px; border-radius: 16px; background: var(--seal); color: var(--on-seal); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+  .banner span { flex: 1; font-size: 14px; line-height: 1.35; }
+  .banner small { opacity: 0.85; font-size: 13px; }
+  .banner button { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: var(--on-seal); color: var(--seal); font-weight: 700; }
   .none { margin: 18px 0; text-align: center; color: var(--mute); font-size: 14px; }
 </style>

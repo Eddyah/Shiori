@@ -39,9 +39,9 @@
 <Scanner active={tab === 'scan' && !settingsOpen} onmode={(m) => (scanMode = m)} />
 
 {#if tab === 'words'}
-  <Words onsettings={openSettings} />
+  <Words onsettings={openSettings} onreview={() => (tab = 'review')} />
 {:else if tab === 'review'}
-  <Review />
+  <Review onwords={() => (tab = 'words')} />
 {:else if tab === 'history'}
   <History onsettings={openSettings} />
 {/if}

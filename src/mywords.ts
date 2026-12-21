@@ -5,7 +5,10 @@
 // a new card, not reviewed yet.
 import { get, writable } from 'svelte/store'
 
-export type Card = { due: number; [k: string]: unknown }
+// Review state: `fsrs` is the ts-fsrs card (with Date fields, which IndexedDB
+// keeps), `due` its due time in ms for sorting and filtering, `first` the
+// time of the first review (to count new cards per day).
+export type Card = { due: number; first: number; fsrs: Record<string, unknown> }
 export type MyWord = {
   id: string // `${word}|${reading}`
   word: string
@@ -102,6 +105,22 @@ export async function saveWord(w: Omit<MyWord, 'id' | 'added'> & { added?: numbe
   await run('words', 'readwrite', (s) => s.put(rec)).catch(fail)
 }
 
+// Review result: only the card changes.
+export async function setWordCard(id: string, card: Card) {
+  const rec = get(myWords).get(id)
+  if (!rec) return
+  const next = { ...rec, card }
+  myWords.update((m) => new Map(m).set(id, next))
+  await run('words', 'readwrite', (s) => s.put(next)).catch(fail)
+}
+export async function setKanjiCard(ch: string, card: Card) {
+  const rec = get(myKanji).get(ch)
+  if (!rec) return
+  const next = { ...rec, card }
+  myKanji.update((m) => new Map(m).set(ch, next))
+  await run('kanji', 'readwrite', (s) => s.put(next)).catch(fail)
+}
+
 export async function removeWord(id: string) {
   myWords.update((m) => {
     const n = new Map(m)
@@ -135,6 +154,9 @@ export async function removeKanji(ch: string) {
 export function cardStatus(card: Card | undefined, now = Date.now()): { label: string; due: boolean } {
   if (!card) return { label: 'nouveau', due: true }
   if (card.due <= now) return { label: 'à réviser', due: true }
-  const days = Math.ceil((card.due - now) / 86_400_000)
+  // Rounded like the delays on the review buttons (src/review.ts).
+  const h = (card.due - now) / 3_600_000
+  if (h < 20) return { label: `dans ${Math.max(1, Math.round(h))} h`, due: false }
+  const days = Math.round(h / 24)
   return { label: days <= 1 ? 'demain' : `dans ${days} j`, due: false }
 }
