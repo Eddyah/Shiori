@@ -99,6 +99,10 @@
 #sheet-text .words { list-style: none; margin: 0 0 8px; padding: 0 0 0 4px; font: 14px/1.45 var(--ui); word-break: normal; }
 #sheet-text .words li { position: relative; padding: 5px 22px 5px 0; color: var(--ink2); border-radius: 8px; cursor: pointer; }
 #sheet-text .words li:active { background: var(--card); }
+/* The word touched on the page (or here). */
+#sheet-text .words li { transition: background-color 0.2s ease; }
+#sheet-text .words li.touched { background: rgba(229, 113, 95, 0.16); box-shadow: inset 3px 0 0 #e5715f; padding-left: 10px; }
+#sheet-text .words li.press { background: rgba(229, 113, 95, 0.34); transition: none; }
 #sheet-text .words .more { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); color: var(--mute); font-size: 18px; }
 #sheet-text .words .more svg { display: block; }
 #sheet-text .words li.saved .more { color: var(--seal); }

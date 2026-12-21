@@ -1218,6 +1218,7 @@ function draw() {
     bubbles = layoutBubbles(placed, sc.items)
     planBubbles(sc)
     layoutKey = { scene: sc, w: W, h: H, z: still_ }
+    if (touched && !placed.includes(touched.p)) touched = null
     afterLayout()
   }
   // Motion too large to track: show nothing until the next read.
@@ -1228,6 +1229,7 @@ function draw() {
   ctx.translate(-c.x, -c.y)
 
   const focus = sheet.hidden ? null : focusedBubble()
+  drawTouched(ctx)
   // Numbers already drawn: bubbles and sentences keep away from each other.
   const taken: { x: number; y: number }[] = []
   for (const b of bubbles) {
@@ -1625,6 +1627,7 @@ async function fillSheet(list: Bubble[]) {
       sheetText.append(entry)
     })
     markFocus(!!words)
+    if (sheetMode !== 'auto') markTouched()
   }
   render()
   // The whole text of each bubble is segmented again: a word may be split across two columns.
@@ -1704,6 +1707,11 @@ function wordList(ws: Word[], context: string) {
     li.addEventListener('click', (e) => {
       if (peeking()) return
       e.stopPropagation()
+      sheetText.querySelectorAll('.words li.touched').forEach((o) => o.classList.remove('touched'))
+      li.classList.add('touched')
+      // Brief pressed look (iOS shows no :active without a touch handler).
+      li.classList.add('press')
+      setTimeout(() => li.classList.remove('press'), 220)
       openWordSheet({ word: w.lemma, reading: w.reading, senses: w.senses, context })
     })
     ul.append(li)
@@ -1746,6 +1754,7 @@ function markFocus(final = true) {
       e.scrollIntoView({ block: 'nearest' })
     }
   })
+  markTouched()
 }
 
 function openSheet(b: Bubble, x: number, y: number) {
@@ -1789,6 +1798,7 @@ function closeSheet(byUser = true) {
   sheet.hidden = true
   sheet.style.transform = ''
   selectedPoint = null
+  touched = null
   draw()
 }
 
@@ -2945,28 +2955,87 @@ function charAt(x0t: number, y0t: number): { p: Placed; b: Bubble; idx: number }
   return null
 }
 
+// The word last touched on the page (asked 2026-12-21: nothing showed which
+// word had been touched): its characters are highlighted on the page, and its
+// line in the panel. id: its key in Mes mots, once looked up.
+let touched: { p: Placed; from: number; to: number; id?: string } | null = null
+
 // Returns true if the tap falls on a word with furigana (its sheet opens).
+// In a tight bubble the word is only marked: the panel lists its words.
 function showWordAt(x: number, y: number): boolean {
   if (!scene) return false
   const hit = charAt(x, y)
-  if (!hit || hit.b.tight) return false // tight bubble: its words are in the panel
+  if (!hit) return false
   const tokens = scene.tokens[hit.p.i] ?? []
   const tk = tokens.find((t) => hit.idx >= t.start && hit.idx < t.start + [...t.surface].length)
   if (!tk || !hasKanji(tk.surface) || isKnown(tk.surface)) return false
   const mine = ++wordSeq
-  openSheet(hit.b, x, y)
+  const mark = { p: hit.p, from: tk.start, to: tk.start + [...tk.surface].length, id: undefined as string | undefined }
+  touched = mark
+  const tight = hit.b.tight
+  if (!tight) openSheet(hit.b, x, y)
   // Kept with the word if it is saved: its sentence in running text, else its bubble.
   const context = (hit.b.sentences?.find((s) => s.range?.some((r) => r.p === hit.p && hit.idx >= r.from && hit.idx < r.to)) ?? hit.b).text
   lookupWords(tokens)
     .then((words) => {
       if (mine !== wordSeq) return
       const w = words.find((w) => hit.idx >= w.start && hit.idx < w.start + w.len)
+      if (w) Object.assign(mark, { from: w.start, to: w.start + w.len, id: wordId(w.lemma, w.reading) })
+      draw()
+      markTouched()
+      if (tight) return
       openWordSheet(w ? { word: w.lemma, reading: w.reading, senses: w.senses, context } : { word: tk.surface, reading: kataToHira(tk.reading), senses: [], context })
     })
     .catch(() => {
-      if (mine === wordSeq) openWordSheet({ word: tk.surface, reading: kataToHira(tk.reading), senses: [], context })
+      if (mine === wordSeq && !tight) openWordSheet({ word: tk.surface, reading: kataToHira(tk.reading), senses: [], context })
     })
-  return true
+  draw()
+  return !tight
+}
+
+// The touched word's line in the panel: highlighted and scrolled into view.
+function markTouched() {
+  let first = true
+  sheetText.querySelectorAll<HTMLElement>('.words li[data-id]').forEach((li) => {
+    const on = !!touched?.id && li.dataset.id === touched.id && (!li.closest('.entry') || li.closest('.entry.focus') !== null || sheetMode === 'tap')
+    li.classList.toggle('touched', on)
+    if (on && first) {
+      first = false
+      li.scrollIntoView({ block: 'nearest' })
+    }
+  })
+}
+
+// Highlight behind the touched word's characters.
+function drawTouched(ctx: CanvasRenderingContext2D) {
+  if (!touched || !placed.includes(touched.p)) return
+  const b = bubbles.find((b) => b.members.includes(touched!.p))
+  if (!b) return
+  const p = touched.p
+  const v = b.vertical && p.orient !== 'h'
+  const cell = (v ? p.r.h : p.r.w) / Math.max(1, p.n)
+  const pad = 2
+  const r = v
+    ? { x: p.r.x - pad, y: p.r.y + touched.from * cell - pad, w: p.r.w + 2 * pad, h: (touched.to - touched.from) * cell + 2 * pad }
+    : { x: p.r.x + touched.from * cell - pad, y: p.r.y - pad, w: (touched.to - touched.from) * cell + 2 * pad, h: p.r.h + 2 * pad }
+  ctx.save()
+  if (p.bend) {
+    // Slanted line: the box follows the line at the word's place.
+    const q = bendPoint(p.bend, r.x + r.w / 2, r.y + r.h / 2)
+    ctx.translate(q.x, q.y)
+    ctx.rotate(q.rot)
+    ctx.translate(-r.w / 2, -r.h / 2)
+    r.x = 0
+    r.y = 0
+  }
+  ctx.fillStyle = 'rgba(229, 113, 95, 0.28)'
+  ctx.strokeStyle = '#e5715f'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.roundRect(r.x, r.y, r.w, r.h, 4)
+  ctx.fill()
+  ctx.stroke()
+  ctx.restore()
 }
 
 // Tapping a word with furigana opens its sheet; tapping a bubble opens its
@@ -2979,7 +3048,9 @@ $('stage').addEventListener('click', (e) => {
   const x = e.clientX - rect.left
   const y = e.clientY - rect.top
   const p = fromScreen({ x, y, w: 0, h: 0 })
+  const before = touched
   if (!trackingLost && showWordAt(p.x, p.y)) return
+  if (touched === before) touched = null
   const hit = trackingLost ? null : charAt(p.x, p.y)
   const b = hit?.b.sentences ? hit.b : trackingLost ? null : bubbleAt(p.x, p.y)
   if (b) openSheet(b, p.x, p.y)
@@ -3017,6 +3088,7 @@ startOcrWorker()
 // Test helpers (in development, or test build: VITE_TEST=1 npm run build).
 if (import.meta.env.DEV || import.meta.env.VITE_TEST) {
   Object.assign(window, {
+    __touched: () => touched && { text: scene?.items[touched.p.i].text, from: touched.from, to: touched.to, id: touched.id },
     __bubbles: () =>
       bubbles.map((b) => ({
         tight: b.tight, size: b.size, vertical: b.vertical, text: b.text,

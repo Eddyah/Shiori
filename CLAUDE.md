@@ -70,6 +70,13 @@ This file guides Claude when working in this repo.
   « Ajouté ». Panel lines of saved words end with a vermilion bookmark.
   `src/screens/Words.svelte`: tabs Mots / Kanji, search (word, kana,
   English), filters « À réviser » and N5–N1. Test: `scripts/test/mywords.cjs`.
+- Touched word (asked by the user on 2026-12-21: nothing showed which word
+  had been touched): a light vermilion box on its characters on the page
+  (`touched`, `drawTouched`), kept until another tap, a new image or the
+  panel closes; its line in the panel highlighted and scrolled into view
+  (`markTouched`); in a tight bubble the word is only marked (its words are
+  in the panel); a panel line flashes when touched. Test:
+  `scripts/test/touched.cjs`.
 - Home-screen app on iOS 26–27 (WebKit bugs 301108, 313800): the page can be
   shorter than the screen by the status bar height, leaving a strip at the
   bottom the page cannot draw into; iOS fills it with the manifest colour
