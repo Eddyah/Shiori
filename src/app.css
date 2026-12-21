@@ -28,6 +28,8 @@
   --shu: #e5715f;
   --strong: #f4eee1;
   --on-strong: #1e1b18;
+  /* Right answer in the quiz: wakatake green, lighter on dark. */
+  --ok: #5fa587;
 }
 :root.cut-viewport { --safe-bottom: 0px; }
 :root[data-theme='light'] {
@@ -43,6 +45,7 @@
   --shu: #b83a2a;
   --strong: #1e1b18;
   --on-strong: #f4eee1;
+  --ok: #2f7358;
 }
 
 * { box-sizing: border-box; min-width: 0; }

@@ -6,7 +6,8 @@ import type { Backend, ModelId } from '../protocol'
 // lens: "macro" = virtual camera (switches to macro by itself up close), "main" =
 // main lens only (no macro switch, sharp image on a large page).
 // theme: "auto" follows the iPhone (light or dark mode).
-// newPerDay: new review cards (words and kanji) introduced each day.
+// quizWords, quizKanji, quizMode: last choices on the quiz start screen
+// (-1 = all; readings answered among choices, typed, or a mix).
 export type Theme = 'auto' | 'light' | 'dark'
 export type Settings = {
   model: ModelId
@@ -17,10 +18,12 @@ export type Settings = {
   known: number
   lens: 'macro' | 'main'
   theme: Theme
-  newPerDay: number
+  quizWords: number
+  quizKanji: number
+  quizMode: 'choice' | 'typed' | 'mix'
 }
 
-export const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false, known: 0, lens: 'macro', theme: 'dark', newPerDay: 20 }
+export const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false, known: 0, lens: 'macro', theme: 'dark', quizWords: 10, quizKanji: 5, quizMode: 'mix' }
 
 const KEY = 'shiori1.settings'
 // Key of the prototype's settings: read once, at the first launch of this version.
@@ -29,7 +32,8 @@ const PROTOTYPE_KEY = 'toumei-proto'
 function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY) ?? localStorage.getItem(PROTOTYPE_KEY)
-    return { ...DEFAULTS, ...JSON.parse(raw ?? '{}') }
+    const { newPerDay: _, ...saved } = JSON.parse(raw ?? '{}')
+    return { ...DEFAULTS, ...saved }
   } catch {
     return { ...DEFAULTS }
   }

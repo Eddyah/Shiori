@@ -1,1 +1,1 @@
-export type Tab = 'scan' | 'words' | 'review' | 'history'
+export type Tab = 'scan' | 'words' | 'quiz' | 'history'

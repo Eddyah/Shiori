@@ -1,59 +1,59 @@
 <script lang="ts">
   // Mes mots (mockup « Écrans de l'app », validated 2026-12-20): two tabs,
   // Mots and Kanji, a search on the word, its reading or its English meaning,
-  // filters « À réviser » and JLPT level. Touching a line opens its sheet.
+  // filters « À travailler » (quiz mastery under 60 % or never asked) and
+  // JLPT level. Touching a line opens its sheet; each line shows its mastery.
   import Icon from '../lib/Icon.svelte'
   import Stamp from '../lib/sheets/Stamp.svelte'
   import KanjiTile from '../lib/sheets/KanjiTile.svelte'
   import { openWordSheet, sheets } from '../lib/sheets'
-  import { cardStatus, loadMyWords, myKanji, myWords, storeError, type MyKanji, type MyWord } from '../mywords'
+  import { loadMyWords, myKanji, myWords, storeError, type MyKanji, type MyWord } from '../mywords'
   import { kataToHira } from '../kana'
-  import { todayQueue } from '../review'
-  import { settings } from '../lib/settings'
+  import { isWeak, mastery } from '../quiz'
 
-  let { onsettings, onreview }: { onsettings: () => void; onreview: () => void } = $props()
+  let { onsettings, onquiz }: { onsettings: () => void; onquiz: () => void } = $props()
 
   let tab = $state<'words' | 'kanji'>('words')
   let query = $state('')
-  let filter = $state<'all' | 'due' | 1 | 2 | 3 | 4 | 5>('all')
+  let filter = $state<'all' | 'weak' | 1 | 2 | 3 | 4 | 5>('all')
   void loadMyWords()
 
-  const now = Date.now()
   const words = $derived([...$myWords.values()].sort((a, b) => b.added - a.added))
   const kanji = $derived([...$myKanji.values()].sort((a, b) => b.added - a.added))
-  const dueWords = $derived(words.filter((w) => cardStatus(w.card, now).due).length)
-  const dueKanji = $derived(kanji.filter((k) => cardStatus(k.card, now).due).length)
-  // Today's reviews (new cards within the daily limit).
-  const today = $derived(todayQueue(words, kanji, $settings.newPerDay, now).length)
+  const mw = (w: MyWord) => mastery({ kind: 'word', w })
+  const mk = (k: MyKanji) => mastery({ kind: 'kanji', k })
+  const weakWords = $derived(words.filter((w) => isWeak(mw(w))).length)
+  const weakKanji = $derived(kanji.filter((k) => isWeak(mk(k))).length)
+  const weakAll = $derived(weakWords + weakKanji)
+  const any = $derived(words.length + kanji.length > 0)
 
   // Search in kana too: katakana typed or read match their hiragana.
   const norm = (s: string) => kataToHira(s.trim().toLowerCase())
   const q = $derived(norm(query))
-  const keep = (level: number | null, card: MyWord['card']) =>
-    filter === 'all' ? true : filter === 'due' ? cardStatus(card, now).due : level === filter
+  const keep = (level: number | null, m: number | null) => (filter === 'all' ? true : filter === 'weak' ? isWeak(m) : level === filter)
   const shownWords = $derived(
-    words.filter((w) => keep(w.level, w.card) && (!q || norm(w.word).includes(q) || norm(w.reading).includes(q) || w.senses.some((s) => s.toLowerCase().includes(q)))),
+    words.filter((w) => keep(w.level, mw(w)) && (!q || norm(w.word).includes(q) || norm(w.reading).includes(q) || w.senses.some((s) => s.toLowerCase().includes(q)))),
   )
   const shownKanji = $derived(
     kanji.filter(
       (k) =>
-        keep(k.level, k.card) &&
+        keep(k.level, mk(k)) &&
         (!q || k.ch === query.trim() || [...k.on, ...k.kun].some((r) => norm(r).replace(/[.-]/g, '').includes(q)) || k.meanings.some((m) => m.toLowerCase().includes(q))),
     ),
   )
-  const due = $derived(tab === 'words' ? dueWords : dueKanji)
+  const weak = $derived(tab === 'words' ? weakWords : weakKanji)
 
   const openWord = (w: MyWord) => openWordSheet({ word: w.word, reading: w.reading, senses: w.senses, context: w.context })
   const openKanji = (k: MyKanji) => sheets.set([{ kind: 'kanji', ch: k.ch, from: k.from }])
   const LEVELS = [5, 4, 3, 2, 1] as const
 </script>
 
-<section class={['screen', { 'has-banner': today }]} aria-labelledby="words-title">
+<section class={['screen', { 'has-banner': any }]} aria-labelledby="words-title">
   <div class="screen-head">
     <div>
       <h2 id="words-title">Mes mots</h2>
       <div class="sub">
-        {#if today}{today} à réviser aujourd’hui{:else}Gardés sur ce téléphone uniquement{/if}
+        Gardés sur ce téléphone uniquement
       </div>
     </div>
     <button type="button" class="round" aria-label="Réglages" onclick={onsettings}><Icon name="gear" /></button>
@@ -71,7 +71,7 @@
 
   <div class="chips">
     <button type="button" class={{ on: filter === 'all' }} onclick={() => (filter = 'all')}>Tous</button>
-    <button type="button" class={{ on: filter === 'due' }} onclick={() => (filter = 'due')}>À réviser · {due}</button>
+    <button type="button" class={{ on: filter === 'weak' }} onclick={() => (filter = 'weak')}>À travailler · {weak}</button>
     {#each LEVELS as l (l)}
       <button type="button" class={{ on: filter === l }} onclick={() => (filter = l)}>N{l}</button>
     {/each}
@@ -96,7 +96,7 @@
                 <span class="head"><span class="w" lang="ja">{w.word}</span><span class="r" lang="ja">{w.reading}</span></span>
                 <span class="s" lang="en">{w.senses[0] ?? ''}</span>
               </span>
-              {@render side(w.level, cardStatus(w.card, now))}
+              {@render side(w.level, mw(w))}
             </button>
           </li>
         {/each}
@@ -119,7 +119,7 @@
               <span class="r" lang="ja">{[...k.on.slice(0, 2), ...k.kun.slice(0, 2).map((r) => r.replace(/[.-]/g, ''))].join('、')}</span>
               <span class="s" lang="en">{k.meanings.slice(0, 3).join(', ')}</span>
             </span>
-            {@render side(k.level, cardStatus(k.card, now))}
+            {@render side(k.level, mk(k))}
           </button>
         </li>
       {/each}
@@ -127,17 +127,22 @@
   {/if}
 </section>
 
-{#if today}
+{#if any}
   <div class="banner">
-    <span><b>{today} carte{today > 1 ? 's' : ''} à réviser</b><br /><small>environ {Math.max(1, Math.round((today * 10) / 60))} min</small></span>
-    <button type="button" onclick={onreview}>Commencer</button>
+    <span><b>{weakAll ? `${weakAll} à travailler` : 'Tout est maîtrisé'}</b><br /><small>Lectures et sens, en quiz</small></span>
+    <button type="button" onclick={onquiz}>Lancer un quiz</button>
   </div>
 {/if}
 
-{#snippet side(level: number | null, st: { label: string; due: boolean })}
+<!-- Mastery from the quiz: a small bar and its %, « nouveau » if never asked. -->
+{#snippet side(level: number | null, m: number | null)}
   <span class="side">
     <Stamp {level} size={30} />
-    <span class={['st', { due: st.due }]}>{st.label}</span>
+    {#if m === null}
+      <span class="st weak">nouveau</span>
+    {:else}
+      <span class={['st', { weak: isWeak(m) }]}><span class="meter"><span style:width="{Math.round(m * 100)}%"></span></span>{Math.round(m * 100)} %</span>
+    {/if}
   </span>
 {/snippet}
 
@@ -174,7 +179,11 @@
   .s { font-size: 13px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
   .st { font-size: 11px; font-weight: 700; color: var(--mute); }
-  .st.due { color: var(--shu); }
+  .st { display: inline-flex; align-items: center; gap: 6px; }
+  .st.weak { color: var(--shu); }
+  .meter { width: 34px; height: 5px; border-radius: 3px; background: var(--deep); overflow: hidden; }
+  .meter span { display: block; height: 100%; background: var(--ok); }
+  .weak .meter span { background: var(--shu); }
   .empty { padding: 18px; color: var(--ink2); font-size: 15px; }
   .empty p { margin: 0 0 8px; }
   .empty b { color: var(--ink); }

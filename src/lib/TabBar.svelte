@@ -1,16 +1,17 @@
 <script lang="ts">
   import Icon from './Icon.svelte'
+  import { bar } from './motion'
   import type { Tab } from './nav'
   let { tab = $bindable() }: { tab: Tab } = $props()
   const TABS: { id: Tab; label: string; icon: string }[] = [
     { id: 'scan', label: 'Scanner', icon: 'scan' },
     { id: 'words', label: 'Mots', icon: 'bookmark' },
-    { id: 'review', label: 'Réviser', icon: 'cards' },
+    { id: 'quiz', label: 'Quiz', icon: 'cards' },
     { id: 'history', label: 'Historique', icon: 'clock' },
   ]
 </script>
 
-<nav class="tabbar" aria-label="Onglets">
+<nav class="tabbar" aria-label="Onglets" transition:bar|global>
   {#each TABS as t (t.id)}
     <button type="button" class="tab" aria-current={tab === t.id ? 'page' : undefined} onclick={() => (tab = t.id)}>
       <Icon name={t.icon} />

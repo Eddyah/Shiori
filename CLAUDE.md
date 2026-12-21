@@ -28,7 +28,9 @@ This file guides Claude when working in this repo.
   push to either branch rebuilds both. The `github-pages` environment allows
   deployments from `main` and `v1` (rule added by the user on 2026-12-20).
 - Work for v1 goes to `v1` (or a `claude/…` branch merged into it), after
-  the regression tests when it touches reading. The user tests on /v1/.
+  the regression tests (see « Regression tests »: all of them, 100 reads
+  included, when reading is touched; the interface tests otherwise). The
+  user tests on /v1/.
 - When the user validates v1: copy the prototype to a branch `prototype`
   (built at /Shiori/prototype/: add it to the workflow), merge `v1` into
   `main`, suggest she protects `prototype` in her ruleset. The cloud proxy
@@ -41,7 +43,8 @@ This file guides Claude when working in this repo.
 - Plan validated on 2026-12-20 (doc https://claude.ai/artifact/JJGbno7qEHGm34hxErLn6y):
   1 shell (Svelte, theme, tabs, settings, logo, scanner moved in),
   2 word and kanji sheets (KANJIDIC2, KanjiVG, JLPT, related words), 3 Mes
-  mots and SRS review (IndexedDB, ts-fsrs), 4 history with export and
+  mots and quiz (IndexedDB; the FSRS reviews first built were replaced by a
+  quiz on 2026-12-21, the user disliked them), 4 history with export and
   import, 5 onboarding, licences screen, security points, release (haptics
   dropped by the user on 2026-12-20).
 - Code layout: `src/App.svelte` (tabs, theme, settings screen), `src/screens/`,
@@ -64,12 +67,14 @@ This file guides Claude when working in this repo.
   came from) in IndexedDB `shiori1` (stores `words`, `kanji`), loaded into
   Svelte stores `myWords` / `myKanji`; persistent storage is requested at the
   first save. Arrays coming from Svelte state are proxies: copy them before
-  `put` (IndexedDB refuses them). `card` will hold the FSRS state of reviews
-  (none = new). Word sheet: « Ajouter à mes mots » / « Dans mes mots »
+  `put` (IndexedDB refuses them). `quiz` keeps the last quiz results (see
+  Quiz below); an old FSRS `card` field is dropped at load. Word sheet: « Ajouter à mes mots » / « Dans mes mots »
   (touch again to remove); each kanji tile and the kanji sheet: « Ajouter » /
   « Ajouté ». Panel lines of saved words end with a vermilion bookmark.
   `src/screens/Words.svelte`: tabs Mots / Kanji, search (word, kana,
-  English), filters « À réviser » and N5–N1. Test: `scripts/test/mywords.cjs`.
+  English), filters « À travailler » (mastery under 60 % or never asked) and
+  N5–N1; each line shows its mastery (small bar and %, « nouveau » if never
+  asked); a « Lancer un quiz » banner. Test: `scripts/test/mywords.cjs`.
 - Touched word (asked by the user on 2026-12-21: nothing showed which word
   had been touched): a light vermilion box on its characters on the page
   (`touched`, `drawTouched`), kept until another tap, a new image or the
@@ -90,21 +95,46 @@ This file guides Claude when working in this repo.
   logs « écran … · page … » at launch and on resize, to check on the iPhone.
   User's choice (2026-12-20): the scan screen stays black in both themes,
   buttons as low as possible.
-- Réviser (milestone 3, 2026-12-21): `src/review.ts` wraps ts-fsrs (FSRS-7
-  defaults, no fuzz so the delays shown on the buttons are the ones applied).
-  A saved word or kanji without `card` is new; `card` = { fsrs (ts-fsrs card,
-  Date fields kept by IndexedDB), due (ms), first (first review) }. Today's
-  queue (`todayQueue`): due cards, most overdue first, then new cards, oldest
-  saved first, up to « Nouvelles cartes par jour » (setting `newPerDay`,
-  default 20) minus those first reviewed today. `src/screens/Review.svelte`:
-  front (word or kanji), touch the card or « Voir la réponse » to turn it
-  over (3D flip, asked by the user on 2026-12-21), back with reading,
-  meanings, Écouter and the sentence it came from, then À revoir / Difficile
-  / Bien / Facile with their delays; a card due again within 20 minutes comes
-  back at the end of the session. Mes mots shows a « N cartes à réviser »
-  banner. Test: `scripts/test/review.cjs`.
-- Asked by the user on 2026-12-21, still to do: swipe a word or kanji sheet
-  down to close it (later).
+- Quiz (milestone 3, 2026-12-21, replaces the FSRS reviews « Réviser » the
+  user disliked; plan validated by her): tab « Quiz »
+  (`src/screens/Quiz.svelte`, logic in `src/quiz.ts`). Start screen: how many
+  words and how many kanji (0, 5, 10, 20, Tous; the least mastered first,
+  then those never asked, then the rest, with a little chance), and how
+  readings are answered: « QCM » (4 choices), « À taper » or « Mélange »
+  (at random per question); meanings are always 4 choices (a typed English
+  meaning cannot be graded). The choices are remembered (`quizWords`,
+  `quizKanji`, `quizMode` in settings). Questions, at random among those the
+  item has: word → reading (only if it has kanji) or meaning; kanji → on,
+  kun or meaning. Typed readings: hiragana or katakana alike; romaji typed
+  turns into kana as you type (`src/romaji.ts`, « kanji » → かんじ, the iOS
+  Japanese keyboard's composition left alone); any on (or kun) reading of the
+  kanji is right, a kun reading with or without its okurigana (た or たべる).
+  Wrong choices: the user's other words and kanji, plausible variants of the
+  reading (voiced, long vowel, small つ), the common words of the kanji
+  data and kanji of the same data shard (same JLPT level first). After an
+  answer: the right choice turns green (`--ok`, wakatake), a wrong one
+  vermilion, then the card flips (kept from the reviews) to the whole word
+  or kanji with Écouter and the mastery before → after. The session follows
+  `visualViewport` so the keyboard does not hide the field. End: score, each
+  item's new mastery, « Refaire mes erreurs » (same kind of question),
+  « Nouveau quiz ». Mastery: each item keeps its last 5 results per kind of
+  question (`quiz` = { reading, meaning } or { on, kun, meaning }, 1 or 0);
+  mastery = mean over the kinds it has, a kind never asked counting 0 (so
+  100 % means every kind known); never asked at all = « nouveau ». Under
+  60 % = « à travailler ». Saved at each answer. Tests:
+  `scripts/test/quiz.cjs` (QCM and typed, results stored, redo, Mes mots).
+- Smooth transitions (asked by the user on 2026-12-21: switching tabs and
+  closing a sheet were abrupt), `src/lib/motion.ts`, all shortened to 0
+  with « reduce motion »: a tab's screen fades in while rising 10 pt over the
+  previous one (which stays still under it; towards the scanner it fades
+  out over the camera, and the scanner is hidden only once the next screen
+  is in); Réglages slides from the right; the tab bar slides down for a
+  frozen image or a photo and back; sheets slide up, and down when closed;
+  moving to another sheet of the stack slides its content sideways. Swipe a
+  sheet down to close it (asked 2026-12-21): from its top bar, or from its
+  content once scrolled to the top; past a fifth of its height (160 pt at
+  most) or flicked, it closes from where the finger left it, else springs
+  back. Test: `scripts/test/motion.cjs`.
 - Journal: steps logged before `startJournal` (main.ts logs the viewport on
   resize, which iOS fires early in the home-screen app) are kept aside until
   it starts; written directly, they were taken for an unfinished previous
@@ -133,7 +163,9 @@ Built from scratch.
   KanjiVG, JLPT lists by Jonathan Waller).
 - Meanings of the words that get furigana (JMdict, English). Translating the
   whole text in context is postponed until after the first version.
-- Personal dictionary, Anki-style spaced repetition reviews.
+- Personal dictionary and a quiz with a mastery % per word and kanji
+  (Anki-style reviews built first, replaced on 2026-12-21 at the user's
+  request).
 - Scan history on the phone, with export and import.
 
 ### First version ergonomics (chosen 2026-12-18)
@@ -461,7 +493,7 @@ https://claude.ai/artifact/Jmm863hcitvJDkAHX8nrVM
 - Word segmentation and readings: kuromoji.js (IPADIC), behind an interface
   so it can move to Lindera or UniDic.
 - Pronunciation: iOS Japanese voice (Web Speech API).
-- Reviews: FSRS (ts-fsrs).
+- Reviews: FSRS (ts-fsrs). Built, then replaced by a quiz (2026-12-21).
 - Storage: IndexedDB, persistent storage requested, export and import.
 
 ### Not decided yet
@@ -474,9 +506,21 @@ Update this section when a decision is made.
 
 ### Regression tests (before every release)
 
-Asked by the user on 2026-12-20: before pushing to `main` a version that
-touches reading (OCR, bubbles, text mode, display, memory), run **all** these
-tests again and only release if they pass. Run them on the build
+Which tests before a release (asked by the user on 2026-12-20, clarified on
+2026-12-21):
+
+- A change that touches reading (OCR, bubbles, text mode, furigana drawing,
+  memory), and `v1` before it goes to `main`: **all** the tests below, the
+  100-read run included, on `main` as on `v1`. Release only if they pass.
+- A change that only touches the interface (screens, sheets, settings,
+  transitions): the 100 reads may be skipped (her choice), but the interface
+  tests still run: 9 (controls, new photo, again), 10 (sheets, Mes mots,
+  touched word, quiz, transitions) and 11 (layout, **imported photo**
+  included).
+
+Say in the release message which tests ran.
+
+Run them on the build
 (`npm run build`, then `npx vite preview --port 5200`, URL
 `http://localhost:5200/`): some fixes do not apply to the dev server. Tests
 that read the displayed text (expected lines) need a test build,
@@ -538,7 +582,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     words with it, previous/next kanji of the word, back, close).
     Mes mots: `scripts/test/mywords.cjs` (add, bookmark in the panel, kept
     after a reload, search, filters, remove). Touched word:
-    `scripts/test/touched.cjs`. Reviews: `scripts/test/review.cjs`.
+    `scripts/test/touched.cjs`. Quiz: `scripts/test/quiz.cjs` (both
+    themes). Transitions and swipe down: `scripts/test/motion.cjs`.
 11. **Layout of every scan screen** (asked by the user on 2026-12-21, after
     the bottom strip was fixed for the camera but still there on an imported
     photo): check the bottom bar, the panel and the edges of the screen on an

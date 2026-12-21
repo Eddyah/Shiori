@@ -5,13 +5,16 @@
   import type { Tab } from './lib/nav'
   import { settings } from './lib/settings'
   import Words from './screens/Words.svelte'
-  import Review from './screens/Review.svelte'
+  import Quiz from './screens/Quiz.svelte'
   import History from './screens/History.svelte'
   import Settings from './screens/Settings.svelte'
   import Sheets from './lib/sheets/Sheets.svelte'
+  import { viewIn, viewOut } from './lib/motion'
 
   let tab = $state<Tab>('scan')
   let settingsOpen = $state(false)
+  // A screen left for the scanner fades out over the camera (lib/motion.ts).
+  const onScan = $derived(tab === 'scan')
   let scanMode = $state<ScanMode>('intro')
   // Frozen image or photo: full screen, without the tab bar.
   const immersive = $derived(tab === 'scan' && !settingsOpen && (scanMode === 'frozen' || scanMode === 'photo' || scanMode === 'picking'))
@@ -38,12 +41,19 @@
 
 <Scanner active={tab === 'scan' && !settingsOpen} onmode={(m) => (scanMode = m)} />
 
+<!-- Each tab's screen fades in over the previous one (see lib/motion.ts). -->
 {#if tab === 'words'}
-  <Words onsettings={openSettings} onreview={() => (tab = 'review')} />
-{:else if tab === 'review'}
-  <Review onwords={() => (tab = 'words')} />
+  <div class="view" in:viewIn out:viewOut={{ fade: onScan }}>
+    <Words onsettings={openSettings} onquiz={() => (tab = 'quiz')} />
+  </div>
+{:else if tab === 'quiz'}
+  <div class="view" in:viewIn out:viewOut={{ fade: onScan }}>
+    <Quiz onwords={() => (tab = 'words')} />
+  </div>
 {:else if tab === 'history'}
-  <History onsettings={openSettings} />
+  <div class="view" in:viewIn out:viewOut={{ fade: onScan }}>
+    <History onsettings={openSettings} />
+  </div>
 {/if}
 
 {#if settingsOpen}
@@ -55,3 +65,9 @@
 {/if}
 
 <Sheets />
+
+<style>
+  /* The screens inside are fixed to the viewport: the view covers it too, so
+     that its transform during a transition moves them without resizing them. */
+  .view { position: fixed; inset: 0; z-index: 10; }
+</style>

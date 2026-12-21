@@ -1,7 +1,8 @@
 /* Scan screen. The camera view stays dark in both themes; the bottom panel
    and the word card follow the theme. */
 #stage { position: fixed; inset: 0; background: #000; color: #f4eee1; }
-#stage.inactive { visibility: hidden; }
+/* Hidden once the next screen has faded in over it (lib/motion.ts). */
+#stage.inactive { visibility: hidden; transition: visibility 0s linear 0.24s; }
 #video, #still, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform 0.25s ease; }
 #video { object-fit: cover; background: #000; transition: transform 0.25s ease, opacity 0.25s ease; }
 #overlay { pointer-events: none; }

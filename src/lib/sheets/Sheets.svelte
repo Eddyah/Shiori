@@ -6,8 +6,19 @@
   import WordSheet from './WordSheet.svelte'
   import KanjiSheet from './KanjiSheet.svelte'
   import { kanjiOf } from '../../kanji'
+  import { cubicIn, cubicOut } from 'svelte/easing'
+  import { fade, ms } from '../motion'
 
   const top = $derived<SheetEntry | undefined>($sheets[$sheets.length - 1])
+  // Which way the content slides when the top sheet changes: forward (a
+  // kanji of the word, the next kanji) from the right, back from the left.
+  let dir = $state(1)
+  let depth = 0
+  $effect(() => {
+    const n = $sheets.length
+    if (n !== depth) dir = n > depth ? 1 : -1
+    depth = n
+  })
   let scroller = $state<HTMLElement>()
   // A new sheet starts at its top.
   $effect(() => {
@@ -20,8 +31,91 @@
   function goSibling(d: number) {
     if (top?.kind !== 'kanji' || index < 0) return
     const ch = siblings[(index + d + siblings.length) % siblings.length]
+    dir = d
     sheets.update((s) => [...s.slice(0, -1), { kind: 'kanji', ch, from: top.from }])
   }
+  // Swipe the sheet down to close it (asked by the user on 2026-12-21): from
+  // its top bar, or from its content once scrolled to the top. Let go past
+  // a fifth of its height (160 pt at most), or flicked down, and it closes;
+  // otherwise it springs back.
+  let sheetEl = $state<HTMLElement>()
+  let drag = $state(0)
+  let settling = $state(false)
+  $effect(() => {
+    const el = sheetEl
+    if (!el) return
+    let y0 = 0, last = 0, lastT = 0, speed = 0, mode: 'idle' | 'maybe' | 'drag' | 'off' = 'idle'
+    const start = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return (mode = 'off')
+      const fromBar = (e.target as Element).closest('.bar')
+      const atTop = (scroller?.scrollTop ?? 0) <= 0
+      mode = fromBar || atTop ? 'maybe' : 'off'
+      y0 = last = e.touches[0].clientY
+      lastT = e.timeStamp
+      speed = 0
+      settling = false
+    }
+    const move = (e: TouchEvent) => {
+      if (mode === 'off' || mode === 'idle') return
+      const y = e.touches[0].clientY
+      const dy = y - y0
+      if (mode === 'maybe') {
+        if (Math.abs(dy) < 6) return
+        // Upwards first: the content scrolls as usual.
+        if (dy < 0 || (scroller?.scrollTop ?? 0) > 0) return (mode = 'off')
+        mode = 'drag'
+        y0 = y
+      }
+      e.preventDefault()
+      drag = Math.max(0, y - y0)
+      const dt = e.timeStamp - lastT
+      if (dt > 0) speed = (y - last) / dt
+      last = y
+      lastT = e.timeStamp
+    }
+    const end = (e: TouchEvent) => {
+      if (mode === 'drag') {
+        // px per ms over the last move, still moving when the finger left.
+        const flick = e.timeStamp - lastT < 80 && speed > 0.5
+        if (drag > Math.min(160, el.offsetHeight / 5) || flick) closeSheets()
+        else {
+          settling = true
+          drag = 0
+        }
+      }
+      mode = 'idle'
+    }
+    el.addEventListener('touchstart', start, { passive: true })
+    el.addEventListener('touchmove', move, { passive: false })
+    el.addEventListener('touchend', end)
+    el.addEventListener('touchcancel', end)
+    return () => {
+      el.removeEventListener('touchstart', start)
+      el.removeEventListener('touchmove', move)
+      el.removeEventListener('touchend', end)
+      el.removeEventListener('touchcancel', end)
+    }
+  })
+  // Opening slides the sheet up; closing slides it down from where the
+  // finger left it.
+  function sheetIn(node: Element) {
+    const h = (node as HTMLElement).offsetHeight
+    return { duration: ms(300), easing: cubicOut, css: (_t: number, u: number) => `transform:translateY(${u * h}px)` }
+  }
+  function sheetOut(node: Element) {
+    const h = (node as HTMLElement).offsetHeight
+    const from = drag
+    return { duration: ms(240), easing: cubicIn, css: (_t: number, u: number) => `transform:translateY(${from + u * (h - from)}px)` }
+  }
+  function slideIn(_: Element) {
+    const x = 28 * dir
+    return { duration: ms(220), easing: cubicOut, css: (t: number, u: number) => `opacity:${t};transform:translateX(${u * x}px)` }
+  }
+  // Once closed, the next sheet starts undragged.
+  $effect(() => {
+    if (!top) drag = 0
+  })
+
   const onkey = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && $sheets.length) closeSheets()
   }
@@ -30,8 +124,18 @@
 <svelte:window onkeydown={onkey} />
 
 {#if top}
-  <div class="overlay" role="presentation" onclick={closeSheets}></div>
-  <div class="sheet" role="dialog" aria-modal="true" aria-label={top.kind === 'word' ? 'Fiche du mot' : 'Fiche du kanji'}>
+  <div class="overlay" role="presentation" onclick={closeSheets} transition:fade style:opacity={drag ? Math.max(0.2, 1 - drag / 500) : undefined}></div>
+  <div
+    class={['sheet', { settling }]}
+    role="dialog"
+    aria-modal="true"
+    aria-label={top.kind === 'word' ? 'Fiche du mot' : 'Fiche du kanji'}
+    bind:this={sheetEl}
+    in:sheetIn
+    out:sheetOut
+    style:transform={drag ? `translateY(${drag}px)` : undefined}
+  >
+    <div class="grip" aria-hidden="true"></div>
     <div class="bar">
       {#if $sheets.length > 1}
         <button type="button" class="round sm" aria-label="Retour" onclick={popSheet}><Icon name="back" size={20} /></button>
@@ -50,26 +154,30 @@
       <button type="button" class="round sm" aria-label="Fermer" onclick={closeSheets}><Icon name="close" size={20} /></button>
     </div>
     <div class="scroll" bind:this={scroller}>
-      {#if top.kind === 'word'}
-        <WordSheet w={top.w} onkanji={(ch) => pushSheet({ kind: 'kanji', ch, from: top.w.word })} />
-      {:else}
-        <KanjiSheet ch={top.ch} from={top.from} onword={(w) => pushSheet({ kind: 'word', w })} />
-      {/if}
+      {#key top}
+        <div in:slideIn>
+          {#if top.kind === 'word'}
+            <WordSheet w={top.w} onkanji={(ch) => pushSheet({ kind: 'kanji', ch, from: top.w.word })} />
+          {:else}
+            <KanjiSheet ch={top.ch} from={top.from} onword={(w) => pushSheet({ kind: 'word', w })} />
+          {/if}
+        </div>
+      {/key}
     </div>
   </div>
 {/if}
 
 <style>
-  .overlay { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.45); animation: fade 0.18s ease; }
+  .overlay { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.45); }
   .sheet {
     position: fixed; z-index: 61; left: 0; right: 0; bottom: 0; top: max(72px, calc(env(safe-area-inset-top) + 40px));
     display: flex; flex-direction: column; background: var(--bg); color: var(--ink);
-    border-radius: 26px 26px 0 0; box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.4); animation: up 0.22s ease;
+    border-radius: 26px 26px 0 0; box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.4);
   }
-  .bar { display: flex; align-items: center; gap: 8px; padding: 12px 14px 6px 18px; }
+  .sheet.settling { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1); }
+  .grip { position: absolute; top: 6px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: var(--line); }
+  .bar { touch-action: none; display: flex; align-items: center; gap: 8px; padding: 12px 14px 6px 18px; }
   .where { flex: 1 1 auto; font-size: 13px; color: var(--mute); }
   .round.sm { width: 36px; height: 36px; }
   .scroll { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px max(24px, var(--safe-bottom)); }
-  @keyframes up { from { transform: translateY(40px); opacity: 0; } }
-  @keyframes fade { from { opacity: 0; } }
 </style>

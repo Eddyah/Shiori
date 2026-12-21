@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import Icon from '../lib/Icon.svelte'
+  import { push } from '../lib/motion'
   import { settings, type Settings, type Theme } from '../lib/settings'
   import { scanner } from '../scan/bridge'
   import { kanjiDate } from '../kanji'
@@ -47,7 +48,7 @@
   }
 </script>
 
-<section class="screen settings" aria-labelledby="settings-title">
+<section class="screen settings" aria-labelledby="settings-title" transition:push|global>
   <div class="top">
     <button type="button" class="round" aria-label="Retour" onclick={onclose}><Icon name="back" /></button>
     <h2 id="settings-title">Réglages</h2>
@@ -83,16 +84,6 @@
       <select value={$settings.lens} onchange={(e) => set('lens', e.currentTarget.value === 'main' ? 'main' : 'macro')}>
         <option value="macro">Auto, avec macro (petits textes de près)</option>
         <option value="main">Principal, sans macro (grandes pages, de plus loin)</option>
-      </select>
-    </label>
-  </div>
-
-  <h3 class="lbl">Révisions</h3>
-  <div class="card group">
-    <label class="field">
-      <span>Nouvelles cartes par jour <small>(mots et kanji)</small></span>
-      <select value={String($settings.newPerDay)} onchange={(e) => set('newPerDay', Number(e.currentTarget.value))}>
-        {#each [5, 10, 15, 20, 30, 50, 100] as n (n)}<option value={String(n)}>{n}</option>{/each}
       </select>
     </label>
   </div>
