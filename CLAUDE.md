@@ -89,6 +89,9 @@ This file guides Claude when working in this repo.
   logs « écran … · page … » at launch and on resize, to check on the iPhone.
   User's choice (2026-12-20): the scan screen stays black in both themes,
   buttons as low as possible.
+- Asked by the user on 2026-12-21, still to do: swipe a word or kanji sheet
+  down to close it (later); in Réviser, the card turns over with a flip
+  animation.
 - Defaults stated in the plan: Japanese text in the iPhone's Hiragino fonts
   (only the Latin letters of Shippori Mincho and Zen Kaku Gothic New are
   served, OFL-1.1); history keeps a reduced image (about 200 KB) and the
