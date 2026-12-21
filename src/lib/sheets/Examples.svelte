@@ -14,7 +14,16 @@
   let { word, reading, context }: { word: string; reading: string; context?: string } = $props()
 
   type Part = { text: string; ruby: string | null; hl: boolean }
-  type Item = { own: boolean; parts: Part[]; en: string }
+  // Runs of parts, highlighted or not: one highlight box for the whole word.
+  type Run = { hl: boolean; parts: Part[] }
+  type Item = { own: boolean; runs: Run[]; en: string }
+  const runsOf = (parts: Part[]): Run[] =>
+    parts.reduce<Run[]>((runs, p) => {
+      const last = runs.at(-1)
+      if (last && last.hl === p.hl) last.parts.push(p)
+      else runs.push({ hl: p.hl, parts: [p] })
+      return runs
+    }, [])
   let items = $state<Item[]>([])
   let tatoeba = $state(false)
 
@@ -83,7 +92,7 @@
         const x = mine ? ex[i - 1] : ex[i]
         const ownOne = !!mine && i === 0
         const [hs, he] = find(t, ownOne ? [w] : [x?.form ?? '', w], tokens[i])
-        out.push({ own: ownOne, parts: partsOf(t, tokens[i], hs, he), en: ownOne ? '' : (x?.en ?? '') })
+        out.push({ own: ownOne, runs: runsOf(partsOf(t, tokens[i], hs, he)), en: ownOne ? '' : (x?.en ?? '') })
       })
       items = out
       tatoeba = ex.length > 0
@@ -94,12 +103,14 @@
   })
 </script>
 
+{#snippet parts(list: Part[])}{#each list as p, k (k)}{#if p.ruby}<ruby>{p.text}<rt>{p.ruby}</rt></ruby>{:else}{p.text}{/if}{/each}{/snippet}
+
 {#if items.length}
   <div class="sep"><span class="lbl">{items.length === 1 ? 'Exemple' : 'Exemples'}</span><span class="line"></span></div>
   {#each items as it, i (i)}
     <div class="ex card">
       {#if it.own}<p class="tag">Vu dans tes pages</p>{/if}
-      <p class="ja" lang="ja">{#each it.parts as p, j (j)}{#if p.ruby}<ruby class={{ hl: p.hl }}>{p.text}<rt>{p.ruby}</rt></ruby>{:else}<span class={{ hl: p.hl }}>{p.text}</span>{/if}{/each}</p>
+      <p class="ja" lang="ja">{#each it.runs as run, j (j)}{#if run.hl}<span class="hl">{@render parts(run.parts)}</span>{:else}{@render parts(run.parts)}{/if}{/each}</p>
       {#if it.en}<p class="en" lang="en">{it.en}</p>{/if}
     </div>
   {/each}
@@ -113,7 +124,7 @@
   .tag { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: var(--shu); }
   .ja { margin: 0; font: 500 19px/2 var(--jp); color: var(--ink); }
   rt { font-size: 0.5em; color: var(--shu); }
-  .hl { background: color-mix(in srgb, var(--seal) 24%, transparent); border-radius: 3px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--seal) 24%, transparent); }
+  .hl { background: color-mix(in srgb, var(--seal) 24%, transparent); border-radius: 4px; padding: 0 2px; margin: 0 -2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
   .en { margin: 4px 0 0; font-size: 14px; line-height: 1.4; color: var(--ink2); }
   .src { margin: 2px 0 0; text-align: center; font-size: 12px; color: var(--mute); }
 </style>

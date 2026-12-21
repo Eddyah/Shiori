@@ -104,8 +104,9 @@ This file guides Claude when working in this repo.
   warning: meanings as before, empty example shards (only « Vu dans tes
   pages » shows); the next build tries again. The CI's
   dictionary cache key is `dictionaries-v2-<month>` since this file
-  changed. Local tests: the cloud session cannot download it, write a few
-  test shards in `public/jmdict/ex/` (ignored by git). Test:
+  changed. Local tests: the cloud session cannot download it, copy
+  `jmdict/ex/0.json` … `127.json` from the live site into
+  `public/jmdict/ex/` (ignored by git). Test:
   `scripts/test/examples.cjs` (both themes).
 - Carnet (milestone 3, first part, 2026-12-21; called « Mes mots » until the
   user renamed it on 2026-12-21: tab « Carnet », screen « Mon carnet »,

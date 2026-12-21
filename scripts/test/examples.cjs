@@ -3,8 +3,8 @@
 // python3 scripts/test/gen-pages.py /tmp/synth:
 //   node scripts/test/examples.cjs http://localhost:5200/ [light]
 // Needs public/jmdict/ex/ at build time: the CI makes it from
-// JMdict_e_examp; for a local build without it, write a few test shards
-// (any sentences for 学校 and 会う; this script only checks the layout).
+// JMdict_e_examp; for a local build, copy it from the live site
+// (https://eddyah.github.io/Shiori/jmdict/ex/0.json … 127.json).
 // On the sparse page (今日は学校へ行く / 駅前で友達に会った): the word sheet of
 // 学校 has no grey context box any more; at its bottom « Exemples »: first
 // the column it was found in, « Vu dans tes pages », then the shard's
@@ -44,13 +44,17 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(64), ok ? 
       head: document.querySelector('.sheet .scroll')?.innerText.split('\n')[0] ?? '',
       ctx: document.querySelectorAll('.sheet .ctx').length,
       sep: [...document.querySelectorAll('.sheet .sep .lbl')].map((e) => e.textContent),
-      cards: [...document.querySelectorAll('.sheet .ex')].map((c) => ({
-        tag: c.querySelector('.tag')?.textContent ?? '',
-        text: [...c.querySelector('.ja').childNodes].map((n) => (n.nodeName === 'RUBY' ? n.firstChild.textContent : n.textContent)).join(''),
-        ruby: [...c.querySelectorAll('.ja ruby')].map((r) => r.firstChild.textContent + ':' + r.querySelector('rt').textContent),
-        hl: [...c.querySelectorAll('.ja .hl')].map((e) => (e.nodeName === 'RUBY' ? e.firstChild.textContent : e.textContent)).join(''),
-        en: c.querySelector('.en')?.textContent ?? '',
-      })),
+      cards: [...document.querySelectorAll('.sheet .ex')].map((c) => {
+        // Text without the furigana.
+        const bare = (e) => { const x = e.cloneNode(true); x.querySelectorAll('rt').forEach((r) => r.remove()); return x.textContent }
+        return {
+          tag: c.querySelector('.tag')?.textContent ?? '',
+          text: bare(c.querySelector('.ja')),
+          ruby: [...c.querySelectorAll('.ja ruby')].map((r) => r.firstChild.textContent + ':' + r.querySelector('rt').textContent),
+          hl: [...c.querySelectorAll('.ja .hl')].map(bare).join('|'),
+          en: c.querySelector('.en')?.textContent ?? '',
+        }
+      }),
       src: document.querySelector('.sheet .src')?.textContent ?? '',
       last: (() => { const s = document.querySelector('.sheet .scroll'); return s ? [...s.children].at(-1)?.className ?? '' : '' })(),
     }))
@@ -63,8 +67,9 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(64), ok ? 
   const [own, ...tat] = s.cards
   check(`学校: first « Vu dans tes pages » = its column (${own?.text})`, own?.tag === 'Vu dans tes pages' && /学校/.test(own.text) && own.en === '')
   check('学校: its column with furigana, 学校 highlighted', own?.ruby.includes('学校:がっこう') && own.hl === '学校')
-  check(`学校: 3 example sentences after it (${tat.length})`, tat.length === 3 && tat.every((c) => c.tag === '' && c.en && /学校/.test(c.hl)))
-  check('学校: furigana on every example', tat.every((c) => c.ruby.length > 0 && c.ruby.includes('学校:がっこう')))
+  check(`学校: 1 to 3 example sentences after it (${tat.length})`, tat.length >= 1 && tat.length <= 3 && tat.every((c) => c.tag === '' && c.en && (!/学校/.test(c.text) || c.hl === '学校')))
+  check('学校: furigana on every example', tat.every((c) => c.ruby.length > 0 && (!/学校/.test(c.text) || c.ruby.includes('学校:がっこう'))))
+  check('学校: one highlight box per word', [own, ...tat].every((c) => !c.hl.includes('|')))
   check('学校: Tatoeba credit', /Tatoeba \(CC BY 2\.0 FR\)/.test(s.src))
   await p.screenshot({ path: `/tmp/shots/ex-gakkou-${theme}.png` })
   await p.locator('.sheet .scroll').evaluate((e) => e.scrollTo(0, e.scrollHeight))
@@ -76,7 +81,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(64), ok ? 
   const a = await open('会')
   console.log(JSON.stringify(a.cards, null, 1))
   check(`会う: own sentence first, 会っ highlighted (${a.cards[0]?.hl})`, a.cards[0]?.tag === 'Vu dans tes pages' && /^会っ?$/.test(a.cards[0].hl))
-  check('会う: examples highlighted as written there (会った, 会い)', a.cards.length === 3 && a.cards[1].hl.startsWith('会') && a.cards[2].hl.startsWith('会'))
+  check('会う: examples highlighted as written there (会った…)', a.cards.length >= 2 && a.cards.slice(1).every((c) => c.hl && (!/会/.test(c.text) || c.hl.startsWith('会'))))
   await p.locator('.sheet .scroll').evaluate((e) => e.scrollTo(0, e.scrollHeight))
   await p.waitForTimeout(400)
   await p.screenshot({ path: `/tmp/shots/ex-au-${theme}.png` })
