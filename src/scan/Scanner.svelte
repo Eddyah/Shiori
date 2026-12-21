@@ -10,6 +10,7 @@
   let { active, onmode }: { active: boolean; onmode: (m: ScanMode) => void } = $props()
   let ready = $state(false)
   let mode = $state<ScanMode>('intro')
+  let fromHistory = $state(false)
   const logo = `${import.meta.env.BASE_URL}logo.svg`
 
   onMount(() => {
@@ -19,6 +20,7 @@
         mode = m
         onmode(m)
       })
+      api.onOrigin((h) => (fromHistory = h))
       ready = true
     })
   })
@@ -50,10 +52,10 @@
   </section>
 
   <div id="topbar">
-    <button id="close" type="button" class="round" aria-label="Fermer et revenir à la caméra"><Icon name="close" /></button>
+    <button id="close" type="button" class="round" aria-label={fromHistory ? 'Fermer et revenir à l’historique' : 'Fermer et revenir à la caméra'}><Icon name="close" /></button>
     <span class="pill">
       <Icon name="pause" size={14} />
-      {mode === 'photo' ? 'Photo' : 'Image figée'}
+      {fromHistory ? 'Historique' : mode === 'photo' ? 'Photo' : 'Image figée'}
     </span>
     <span class="round-spacer" aria-hidden="true"></span>
   </div>

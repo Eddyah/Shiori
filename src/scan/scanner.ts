@@ -12,6 +12,7 @@ import { settings as settingsStore, type Settings } from '../lib/settings'
 import { provideScanner, type ScanMode } from './bridge'
 import { openWordSheet, sheets } from '../lib/sheets'
 import { loadMyWords, myWords, wordId } from '../mywords'
+import { IMAGE_SIDE, THUMB_SIDE, jpeg, newScanId, putScan, sameText, type ScanEntry } from '../history'
 
 // First of all: report of the previous crash, if there was one.
 const crash = startJournal()
@@ -1950,6 +1951,119 @@ async function straighten() {
   drawStill()
 }
 
+// ---------- History (v1 milestone 4) ----------
+// Each read of a photo, a frozen image or a still moment of the camera is
+// kept (src/history.ts) with a reduced image and the reading. A new read of
+// the same photo (Tourner) replaces its scan; so does a still moment on the
+// same page a little later (the phone barely moved), instead of filling the
+// history with copies.
+let lastKept: { id: string; at: number; photo: number; source: ScanEntry['source']; text: string } | null = null
+const SAME_PAGE_MS = 3 * 60_000
+async function keepScan(sc: Scene, readW: number, readH: number) {
+  const text = sc.items.map((it) => it.text).join('\n')
+  const japanese = [...text].filter((c) => /[\u3040-\u30ff\u3400-\u9fff]/.test(c)).length
+  if (japanese < 4 || !(sc.src.el instanceof ImageBitmap)) return
+  const source: ScanEntry['source'] = mode === 'photo' ? 'photo' : mode === 'frozen' ? 'frozen' : 'live'
+  const at = Date.now()
+  const again =
+    lastKept &&
+    ((source === 'photo' && lastKept.source === 'photo' && lastKept.photo === photoGen) ||
+      (source !== 'photo' && lastKept.source !== 'photo' && at - lastKept.at < SAME_PAGE_MS && sameText(lastKept.text, text)))
+  const id = again ? lastKept!.id : newScanId(at)
+  lastKept = { id, at, photo: photoGen, source, text }
+  // What the layout found, before anything else can change it.
+  const prose = textShown()
+  const nBubbles = bubbles.length
+  const words = new Set(sc.tokens.flat().filter((t) => hasKanji(t.surface)).map((t) => t.base || t.surface))
+  try {
+    const t0 = performance.now()
+    const el = sc.src.el
+    const image = await jpeg(el, sc.src.w, sc.src.h, IMAGE_SIDE, 0.72)
+    const thumb = await jpeg(el, sc.src.w, sc.src.h, THUMB_SIDE, 0.6)
+    await putScan({
+      id,
+      at,
+      source,
+      kind: prose ? 'livre' : nBubbles > 1 ? 'manga' : 'texte',
+      count: !prose && nBubbles > 1 ? nBubbles : words.size,
+      text,
+      image: image.blob,
+      thumb: thumb.blob,
+      w: image.w,
+      h: image.h,
+      readW,
+      readH,
+      // Plain copies: the worker's arrays are fine, but keep nothing shared.
+      items: sc.items.map((it) => ({ ...it })),
+      tokens: sc.tokens,
+    })
+    log(`historique ${again ? 'mis à jour' : '+1'} (${Math.round(image.blob.size / 1024)} Ko, ${Math.round(performance.now() - t0)} ms)`)
+  } catch (e) {
+    log(`historique : ${e instanceof Error ? e.message : e}`)
+  }
+}
+
+// Reopens a scan of the history: its image with its furigana and its panel,
+// from what was read then (no new read). ✕ goes back to the history.
+let fromHistory = false
+const originListeners: ((h: boolean) => void)[] = []
+function setFromHistory(h: boolean) {
+  fromHistory = h
+  for (const f of originListeners) f(h)
+}
+async function openScan(e: ScanEntry) {
+  const gen = ++photoGen
+  setMode('photo')
+  setFromHistory(true)
+  dropHold()
+  stopCamera()
+  releaseStill()
+  closeSheet(false)
+  scene = null
+  draw()
+  freezeBtn.textContent = 'Caméra'
+  freezeBtn.classList.add('on')
+  showApp()
+  setStatus('')
+  let bitmap: ImageBitmap
+  try {
+    bitmap = await createImageBitmap(e.image)
+  } catch (err) {
+    if (gen === photoGen) setStatus(`Image illisible (${err instanceof Error ? err.message : err})`)
+    return
+  }
+  if (gen !== photoGen) return bitmap.close()
+  straightened.add(bitmap) // already straightened when it was read
+  photoBitmap = bitmap
+  still_ = { s: 1, x: 0, y: 0 }
+  rotateBtn.hidden = true
+  showStill()
+  drawStill()
+  const src: Source = { el: bitmap, w: bitmap.width, h: bitmap.height, fit: 'contain' }
+  scene = { src, ratio: bitmap.width / e.readW, items: e.items, tokens: e.tokens }
+  textMode = e.textMode ?? 'auto'
+  view = { s: 1, x: 0, y: 0 }
+  layoutKey = null
+  draw()
+  lastText = e.text
+  log('scan rouvert depuis l\u2019historique')
+}
+let leaveListeners: (() => void)[] = []
+function leaveHistoryScan() {
+  log('retour à l\u2019historique')
+  photoGen++
+  setFromHistory(false)
+  closeSheet(false)
+  releaseStill()
+  scene = null
+  draw()
+  setStatus('')
+  // The camera starts again when the Scanner tab is shown.
+  pausedByTab = true
+  setMode('off')
+  for (const f of leaveListeners) f()
+}
+
 async function processOnce(maxSide: number) {
   let src = currentSource()
   if (!src || busy) return
@@ -2004,6 +2118,7 @@ async function processOnce(maxSide: number) {
       trackingLost = false
       if (ref && mode === 'live') trackStep(true)
       draw()
+      if (mode === 'photo' || mode === 'frozen' || (mode === 'live' && hold)) void keepScan(scene, w, h)
     }
     const total = performance.now() - t0
     lastText = ocr.items.map((it) => it.text).join('\n')
@@ -2480,6 +2595,7 @@ function showApp() {
 
 // « Fermer » on a frozen image or a photo: back to the camera.
 $('close').addEventListener('click', () => {
+  if (mode === 'photo' && fromHistory) return leaveHistoryScan()
   if (mode === 'frozen' || mode === 'photo' || mode === 'off') void backToLive()
 })
 
@@ -2621,6 +2737,7 @@ let photoGen = 0
 
 async function openPhoto(file: File) {
   const gen = ++photoGen
+  setFromHistory(false)
   // Photo mode right away: nothing else (back to camera, cancel) must
   // slip in during decoding.
   setMode('photo')
@@ -2702,6 +2819,7 @@ rotateBtn.addEventListener('click', async () => {
 
 async function backToLive() {
   log('retour à la caméra')
+  setFromHistory(false)
   photoGen++
   note(PHOTO_KEY, false)
   setMode('live')
@@ -3136,4 +3254,12 @@ provideScanner({
   report,
   lastText: () => lastText,
   jmdictDate: dictDate,
+  openScan: (e) => void openScan(e),
+  onOrigin: (f) => {
+    originListeners.push(f)
+    f(fromHistory)
+  },
+  onLeave: (f) => {
+    leaveListeners.push(f)
+  },
 })

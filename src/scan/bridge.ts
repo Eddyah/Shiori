@@ -1,5 +1,6 @@
 // Link between the scanner (camera, reading, furigana: plain TypeScript, loaded
 // once the scan screen is in the page) and the app's other screens.
+import type { ScanEntry } from '../history'
 export type ScanMode = 'intro' | 'live' | 'frozen' | 'photo' | 'picking' | 'off'
 
 export type ScannerApi = {
@@ -13,6 +14,11 @@ export type ScannerApi = {
   report: () => string
   lastText: () => string
   jmdictDate: () => Promise<string>
+  // History: reopen a scan (its image and reading, no new read); whether the
+  // image shown comes from the history; ✕ on such a scan (back to the list).
+  openScan: (e: ScanEntry) => void
+  onOrigin: (f: (fromHistory: boolean) => void) => void
+  onLeave: (f: () => void) => void
 }
 
 let provide: (api: ScannerApi) => void = () => {}

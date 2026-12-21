@@ -16,6 +16,8 @@
     play: 'M7 5l12 7-12 7z',
     check: 'm5 12 5 5 9-10',
     search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+    upload: 'M12 16V4M7 9l5-5 5 5M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4',
+    download: 'M12 4v12M7 11l5 5 5-5M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4',
   }
   let { name, size = 22, filled = false }: { name: string; size?: number; filled?: boolean } = $props()
 </script>

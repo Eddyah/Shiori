@@ -135,6 +135,36 @@ This file guides Claude when working in this repo.
   content once scrolled to the top; past a fifth of its height (160 pt at
   most) or flicked, it closes from where the finger left it, else springs
   back. Test: `scripts/test/motion.cjs`.
+- History (milestone 4, 2026-12-21; spec = the plan's « Historique » and the
+  validated mockup): `src/history.ts`, IndexedDB store `scans` (database
+  version 2, opened in `src/db.ts`, shared with Mes mots). Each read of a
+  photo, a frozen image or a held still moment of the camera
+  (`keepScan` in `scanner.ts`, after `draw`) keeps a JPEG of the image
+  (1600 px at most, quality 0.72, about 50 to 220 KB on the test pages), a
+  240 px thumbnail, the OCR items and their tokens (coordinates of the image
+  read, `readW` × `readH`), the text, the kind (« Livre » in text mode,
+  « Manga » with several bubbles, else « Texte ») and its count (bubbles or
+  words with kanji). Not kept: reads with fewer than 4 Japanese signs. One
+  photo read again (Tourner) updates its scan; a still moment on the same
+  page within 3 minutes (60 % of lines in common, `sameText`) too. 200 scans
+  at most, the oldest erased. `src/screens/History.svelte`: search in the
+  text, Exporter / Importer, scans by day (thumbnail, first line with
+  Japanese, « Manga · 3 bulles · 1 ajouté · 08:06 », « ajouté » = saved
+  words whose sentence is in that scan), « Modifier » to erase some or all.
+  Touching a scan reopens it on the Scanner (`openScan` through the bridge):
+  photo mode, pill « Historique », its image and the saved reading laid out
+  again, no new read; ✕ goes back to the list (the camera starts again
+  only when the Scanner tab is shown).
+- Export and import (`src/backup.ts`): one JSON file `shiori-YYYY-MM-DD.json`
+  (`app: "shiori"`, `format: 1`, settings, words and kanji with their quiz
+  results, scans with their thumbnail and, if chosen, their image as data
+  URLs), built piece by piece (one string per scan). Handed over with the
+  share sheet when the browser can share files (« Enregistrer dans
+  Fichiers »), else downloaded. Import: refuses another file or a newer
+  format; adds the words, kanji and scans not here yet (same id), keeps
+  those already here, takes the file's settings; a scan exported without
+  its image gets its thumbnail as image (blurry, furigana still in place).
+  Test: `scripts/test/history.cjs` (both themes).
 - Journal: steps logged before `startJournal` (main.ts logs the viewport on
   resize, which iOS fires early in the home-screen app) are kept aside until
   it starts; written directly, they were taken for an unfinished previous
@@ -515,8 +545,9 @@ Which tests before a release (asked by the user on 2026-12-20, clarified on
 - A change that only touches the interface (screens, sheets, settings,
   transitions): the 100 reads may be skipped (her choice), but the interface
   tests still run: 9 (controls, new photo, again), 10 (sheets, Mes mots,
-  touched word, quiz, transitions) and 11 (layout, **imported photo**
-  included).
+  touched word, quiz, transitions, history) and 11 (layout, **imported
+  photo** included). Anything that adds work or memory to each read (the
+  history keeps an image of every read) counts as touching reading.
 
 Say in the release message which tests ran.
 
@@ -584,6 +615,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     after a reload, search, filters, remove). Touched word:
     `scripts/test/touched.cjs`. Quiz: `scripts/test/quiz.cjs` (both
     themes). Transitions and swipe down: `scripts/test/motion.cjs`.
+    History, reopening, export and import: `scripts/test/history.cjs`
+    (both themes).
 11. **Layout of every scan screen** (asked by the user on 2026-12-21, after
     the bottom strip was fixed for the camera but still there on an imported
     photo): check the bottom bar, the panel and the edges of the screen on an

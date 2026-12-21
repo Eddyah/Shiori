@@ -1,6 +1,7 @@
 <script lang="ts">
   import Scanner from './scan/Scanner.svelte'
-  import type { ScanMode } from './scan/bridge'
+  import { scanner, type ScanMode } from './scan/bridge'
+  import type { ScanEntry } from './history'
   import TabBar from './lib/TabBar.svelte'
   import type { Tab } from './lib/nav'
   import { settings } from './lib/settings'
@@ -37,6 +38,14 @@
   })
 
   const openSettings = () => (settingsOpen = true)
+  // A scan of the history opens on the Scanner; its ✕ comes back here.
+  void scanner.then((api) => api.onLeave(() => (tab = 'history')))
+  function openScan(e: ScanEntry) {
+    void scanner.then((api) => {
+      api.openScan(e)
+      tab = 'scan'
+    })
+  }
 </script>
 
 <Scanner active={tab === 'scan' && !settingsOpen} onmode={(m) => (scanMode = m)} />
@@ -52,7 +61,7 @@
   </div>
 {:else if tab === 'history'}
   <div class="view" in:viewIn out:viewOut={{ fade: onScan }}>
-    <History onsettings={openSettings} />
+    <History onsettings={openSettings} onopen={openScan} />
   </div>
 {/if}
 

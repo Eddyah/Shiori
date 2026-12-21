@@ -36,8 +36,8 @@ const kun = (r) => r.replace(/-/g, '').replace(/\.(.+)$/, '($1)')
   await p.goto(URL)
   await p.evaluate(async ({ W, K }) => {
     const db = await new Promise((res, rej) => {
-      const rq = indexedDB.open('shiori1', 1)
-      rq.onupgradeneeded = () => { rq.result.createObjectStore('words', { keyPath: 'id' }); rq.result.createObjectStore('kanji', { keyPath: 'ch' }) }
+      const rq = indexedDB.open('shiori1', 2)
+      rq.onupgradeneeded = () => { rq.result.createObjectStore('words', { keyPath: 'id' }); rq.result.createObjectStore('kanji', { keyPath: 'ch' }); rq.result.createObjectStore('scans', { keyPath: 'id' }) }
       rq.onsuccess = () => res(rq.result)
       rq.onerror = () => rej(rq.error)
     })
@@ -54,7 +54,7 @@ const kun = (r) => r.replace(/-/g, '').replace(/\.(.+)$/, '($1)')
   check('home: 10 questions', /10\s*questions/.test(await p.locator('.go').innerText()))
   check('home: « 20 » disabled with 6 words', await p.locator('.seg').first().getByRole('radio', { name: '20' }).isDisabled())
   check('old FSRS card dropped', await p.evaluate(() => new Promise((res) => {
-    const rq = indexedDB.open('shiori1', 1)
+    const rq = indexedDB.open('shiori1', 2)
     rq.onsuccess = () => { const g = rq.result.transaction('words').objectStore('words').get('駅前|えきまえ'); g.onsuccess = () => res(!('card' in g.result)) }
   })))
 
@@ -108,7 +108,7 @@ const kun = (r) => r.replace(/-/g, '').replace(/\.(.+)$/, '($1)')
   check('result: 5 / 10', /5\s*\/\s*10/.test(await p.locator('.score').innerText()) && r1 === 5)
   check('result lists 10 items with %', (await p.locator('.list li').count()) === 10)
   const stored = await p.evaluate(() => new Promise((res) => {
-    const rq = indexedDB.open('shiori1', 1)
+    const rq = indexedDB.open('shiori1', 2)
     rq.onsuccess = () => {
       const tx = rq.result.transaction(['words', 'kanji'])
       const a = tx.objectStore('words').getAll(), c = tx.objectStore('kanji').getAll()

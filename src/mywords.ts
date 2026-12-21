@@ -1,8 +1,9 @@
 // « Mes mots »: words and kanji the user saved, kept on the phone only
-// (IndexedDB database `shiori1`, apart from the prototype's storage). Both
+// (IndexedDB database `shiori1`, src/db.ts). Both
 // lists are loaded once into Svelte stores; every change is written through.
 // `quiz` keeps the last quiz results of each kind of question (src/quiz.ts).
 import { get, writable } from 'svelte/store'
+import { run } from './db'
 
 // Last results (1 right, 0 wrong, oldest first) per kind of question:
 // reading / meaning for a word, on / kun / meaning for a kanji.
@@ -33,37 +34,6 @@ export const wordId = (word: string, reading: string) => `${word}|${reading}`
 export const myWords = writable<Map<string, MyWord>>(new Map())
 export const myKanji = writable<Map<string, MyKanji>>(new Map())
 export const storeError = writable('')
-
-const DB = 'shiori1'
-let dbp: Promise<IDBDatabase> | null = null
-function db(): Promise<IDBDatabase> {
-  dbp ??= new Promise((resolve, reject) => {
-    const rq = indexedDB.open(DB, 1)
-    rq.onupgradeneeded = () => {
-      const d = rq.result
-      if (!d.objectStoreNames.contains('words')) d.createObjectStore('words', { keyPath: 'id' })
-      if (!d.objectStoreNames.contains('kanji')) d.createObjectStore('kanji', { keyPath: 'ch' })
-    }
-    rq.onsuccess = () => resolve(rq.result)
-    rq.onerror = () => reject(rq.error)
-    rq.onblocked = () => reject(new Error('base de données bloquée'))
-  })
-  dbp.catch(() => (dbp = null))
-  return dbp
-}
-
-function run<T>(store: 'words' | 'kanji', mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return db().then(
-    (d) =>
-      new Promise<T>((resolve, reject) => {
-        const tx = d.transaction(store, mode)
-        const rq = fn(tx.objectStore(store))
-        tx.oncomplete = () => resolve(rq.result)
-        tx.onerror = () => reject(tx.error ?? rq.error)
-        tx.onabort = () => reject(tx.error ?? new Error('écriture annulée'))
-      }),
-  )
-}
 
 const fail = (e: unknown) => storeError.set(`Mes mots : ${e instanceof Error ? e.message : String(e)}`)
 
@@ -159,4 +129,26 @@ export async function removeKanji(ch: string) {
     return n
   })
   await run('kanji', 'readwrite', (s) => s.delete(ch)).catch(fail)
+}
+
+/** Import (src/backup.ts): adds the words and kanji not saved yet; those
+ *  already here are kept as they are. Returns how many were added. */
+export async function importItems(ws: MyWord[], ks: MyKanji[]): Promise<{ words: number; kanji: number }> {
+  await loadMyWords()
+  const haveW = get(myWords)
+  const haveK = get(myKanji)
+  const newW = ws.filter((w) => w && typeof w.word === 'string' && typeof w.reading === 'string' && !haveW.has(wordId(w.word, w.reading)))
+  const newK = ks.filter((k) => k && typeof k.ch === 'string' && !haveK.has(k.ch))
+  for (const w of newW) {
+    const rec: MyWord = { ...w, id: wordId(w.word, w.reading), senses: [...(w.senses ?? [])], added: w.added ?? Date.now() }
+    await run('words', 'readwrite', (s) => s.put(rec))
+    myWords.update((m) => new Map(m).set(rec.id, rec))
+  }
+  for (const k of newK) {
+    const rec: MyKanji = { ...k, meanings: [...(k.meanings ?? [])], on: [...(k.on ?? [])], kun: [...(k.kun ?? [])], added: k.added ?? Date.now() }
+    await run('kanji', 'readwrite', (s) => s.put(rec))
+    myKanji.update((m) => new Map(m).set(rec.ch, rec))
+  }
+  if (newW.length || newK.length) persist()
+  return { words: newW.length, kanji: newK.length }
 }
