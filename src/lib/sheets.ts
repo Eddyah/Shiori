@@ -2,7 +2,9 @@
 // underneath). A stack: word → one of its kanji → a word with that kanji…
 import { writable } from 'svelte/store'
 
-export type WordRef = { word: string; reading: string; senses: string[] }
+// context: the bubble or sentence the word was found in (kept with the word
+// when it is saved).
+export type WordRef = { word: string; reading: string; senses: string[]; context?: string }
 export type SheetEntry = { kind: 'word'; w: WordRef } | { kind: 'kanji'; ch: string; from?: string }
 
 export const sheets = writable<SheetEntry[]>([])

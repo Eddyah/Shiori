@@ -14,10 +14,12 @@
     pause: 'M8.5 5v14M15.5 5v14',
     speaker: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11',
     play: 'M7 5l12 7-12 7z',
+    check: 'm5 12 5 5 9-10',
+    search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
   }
-  let { name, size = 22 }: { name: string; size?: number } = $props()
+  let { name, size = 22, filled = false }: { name: string; size?: number; filled?: boolean } = $props()
 </script>
 
-<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <path d={PATHS[name]} />
 </svg>

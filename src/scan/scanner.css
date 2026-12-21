@@ -100,6 +100,8 @@
 #sheet-text .words li { position: relative; padding: 5px 22px 5px 0; color: var(--ink2); border-radius: 8px; cursor: pointer; }
 #sheet-text .words li:active { background: var(--card); }
 #sheet-text .words .more { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); color: var(--mute); font-size: 18px; }
+#sheet-text .words .more svg { display: block; }
+#sheet-text .words li.saved .more { color: var(--seal); }
 #sheet-text .words .w { font: 700 16px var(--jp); color: var(--ink); }
 #sheet-text .words .rd { color: var(--mute); }
 

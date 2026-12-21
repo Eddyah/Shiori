@@ -11,6 +11,7 @@ import { get } from 'svelte/store'
 import { settings as settingsStore, type Settings } from '../lib/settings'
 import { provideScanner, type ScanMode } from './bridge'
 import { openWordSheet } from '../lib/sheets'
+import { loadMyWords, myWords, wordId } from '../mywords'
 
 // First of all: report of the previous crash, if there was one.
 const crash = startJournal()
@@ -1620,7 +1621,7 @@ async function fillSheet(list: Bubble[]) {
       else appendRuby(line, tokens[i] ?? [])
       entry.append(line)
       const ws = words?.[i] ?? []
-      if (ws.length) entry.append(wordList(ws))
+      if (ws.length) entry.append(wordList(ws, texts[i]))
       sheetText.append(entry)
     })
     markFocus(!!words)
@@ -1654,8 +1655,24 @@ async function wordsWithRuby(tokens: Token[]): Promise<Word[]> {
   })
 }
 
+// Panel lines of words already in Mes mots end with a small vermilion
+// bookmark instead of ›.
+const BOOKMARK = '<svg width="13" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>'
+let savedIds = new Set<string>()
+function markSaved(li: HTMLElement) {
+  const saved = savedIds.has(li.dataset.id ?? '')
+  li.classList.toggle('saved', saved)
+  const more = li.querySelector('.more')
+  if (more) more.innerHTML = saved ? BOOKMARK : '›'
+}
+void loadMyWords()
+myWords.subscribe((m) => {
+  savedIds = new Set(m.keys())
+  document.querySelectorAll<HTMLElement>('#sheet-text .words li[data-id]').forEach(markSaved)
+})
+
 // List "word · reading · short meaning" under a bubble's text.
-function wordList(ws: Word[]) {
+function wordList(ws: Word[], context: string) {
   const ul = document.createElement('ul')
   ul.className = 'words'
   for (const w of ws) {
@@ -1678,6 +1695,8 @@ function wordList(ws: Word[]) {
     more.setAttribute('aria-hidden', 'true')
     more.textContent = '›'
     li.append(head, rd, ' : ', sense, more)
+    li.dataset.id = wordId(w.lemma, w.reading)
+    markSaved(li)
     // Touching the line opens the word sheet (not while the panel is
     // collapsed: the touch then opens the panel).
     li.tabIndex = 0
@@ -1685,7 +1704,7 @@ function wordList(ws: Word[]) {
     li.addEventListener('click', (e) => {
       if (peeking()) return
       e.stopPropagation()
-      openWordSheet({ word: w.lemma, reading: w.reading, senses: w.senses })
+      openWordSheet({ word: w.lemma, reading: w.reading, senses: w.senses, context })
     })
     ul.append(li)
   }
@@ -2936,14 +2955,16 @@ function showWordAt(x: number, y: number): boolean {
   if (!tk || !hasKanji(tk.surface) || isKnown(tk.surface)) return false
   const mine = ++wordSeq
   openSheet(hit.b, x, y)
+  // Kept with the word if it is saved: its sentence in running text, else its bubble.
+  const context = (hit.b.sentences?.find((s) => s.range?.some((r) => r.p === hit.p && hit.idx >= r.from && hit.idx < r.to)) ?? hit.b).text
   lookupWords(tokens)
     .then((words) => {
       if (mine !== wordSeq) return
       const w = words.find((w) => hit.idx >= w.start && hit.idx < w.start + w.len)
-      openWordSheet(w ? { word: w.lemma, reading: w.reading, senses: w.senses } : { word: tk.surface, reading: kataToHira(tk.reading), senses: [] })
+      openWordSheet(w ? { word: w.lemma, reading: w.reading, senses: w.senses, context } : { word: tk.surface, reading: kataToHira(tk.reading), senses: [], context })
     })
     .catch(() => {
-      if (mine === wordSeq) openWordSheet({ word: tk.surface, reading: kataToHira(tk.reading), senses: [] })
+      if (mine === wordSeq) openWordSheet({ word: tk.surface, reading: kataToHira(tk.reading), senses: [], context })
     })
   return true
 }

@@ -58,6 +58,18 @@ This file guides Claude when working in this repo.
   the kana). The scanner opens them with `openWordSheet`; the prototype's
   small word card is gone (its « Texte de la bulle » is now the panel opened
   underneath).
+- Mes mots (milestone 3, first part, 2026-12-21): `src/mywords.ts` keeps
+  saved words (key `word|reading`, senses, JLPT level, the bubble or
+  sentence it was found in) and kanji (meanings, on, kun, level, the word it
+  came from) in IndexedDB `shiori1` (stores `words`, `kanji`), loaded into
+  Svelte stores `myWords` / `myKanji`; persistent storage is requested at the
+  first save. Arrays coming from Svelte state are proxies: copy them before
+  `put` (IndexedDB refuses them). `card` will hold the FSRS state of reviews
+  (none = new). Word sheet: « Ajouter à mes mots » / « Dans mes mots »
+  (touch again to remove); each kanji tile and the kanji sheet: « Ajouter » /
+  « Ajouté ». Panel lines of saved words end with a vermilion bookmark.
+  `src/screens/Words.svelte`: tabs Mots / Kanji, search (word, kana,
+  English), filters « À réviser » and N5–N1. Test: `scripts/test/mywords.cjs`.
 - Home-screen app on iOS 26–27 (WebKit bugs 301108, 313800): the page can be
   shorter than the screen by the status bar height, leaving a strip at the
   bottom the page cannot draw into; iOS fills it with the manifest colour
@@ -497,6 +509,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     the reading; a line of the panel opens the same sheet; a kanji tile
     opens the kanji sheet (meanings, readings, stroke order, « Animer »,
     words with it, previous/next kanji of the word, back, close).
+    Mes mots: `scripts/test/mywords.cjs` (add, bookmark in the panel, kept
+    after a reload, search, filters, remove).
 11. **Layout of every scan screen** (asked by the user on 2026-12-21, after
     the bottom strip was fixed for the camera but still there on an imported
     photo): check the bottom bar, the panel and the edges of the screen on an

@@ -12,8 +12,9 @@
   import { lookupEntry } from '../../dict'
   import { kataToHira } from '../../kana'
   import { canSpeak, speak } from '../speak'
+  import AddKanji from './AddKanji.svelte'
 
-  let { ch, onword }: { ch: string; onword: (w: WordRef) => void } = $props()
+  let { ch, from, onword }: { ch: string; from?: string; onword: (w: WordRef) => void } = $props()
 
   let k = $state<KanjiInfo | null | undefined>(undefined)
   let error = $state('')
@@ -54,6 +55,7 @@
   <div class="info">
     <p class="mean">{k?.m?.slice(0, 4).join(', ') ?? (k === null ? 'Kanji rare, absent de KANJIDIC2' : '…')}</p>
     {#if facts}<p class="small">{facts}</p>{/if}
+    {#if k !== undefined}<div class="addrow"><AddKanji {ch} info={k} {from} /></div>{/if}
   </div>
   <Stamp level={kanjiLevel(ch)} />
 </div>
@@ -101,6 +103,7 @@
 <style>
   .top { display: flex; align-items: flex-start; gap: 16px; }
   .info { flex: 1 1 auto; }
+  .addrow { margin-top: 10px; }
   .mean { margin: 4px 0 6px; font-size: 20px; font-weight: 700; line-height: 1.3; }
   .row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
   .badge {

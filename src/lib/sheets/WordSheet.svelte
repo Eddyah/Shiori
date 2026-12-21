@@ -10,8 +10,17 @@
   import { kanjiInfo, kanjiLevel, kanjiOf, type KanjiInfo } from '../../kanji'
   import { wordLevel } from '../../jlptWords'
   import { canSpeak, speak } from '../speak'
+  import AddKanji from './AddKanji.svelte'
+  import { myWords, removeWord, saveWord, wordId } from '../../mywords'
 
   let { w, onkanji }: { w: WordRef; onkanji: (ch: string) => void } = $props()
+
+  const saved = $derived($myWords.has(wordId(w.word, w.reading)))
+  async function toggle() {
+    if (saved) return void removeWord(wordId(w.word, w.reading))
+    const lv = level ?? (await wordLevel(w.word, w.reading).catch(() => null))
+    await saveWord({ word: w.word, reading: w.reading, senses: w.senses, level: lv, context: w.context })
+  }
 
   const chars = $derived(kanjiOf(w.word))
   let infos = $state<Record<string, KanjiInfo | null>>({})
@@ -52,28 +61,41 @@
   <p class="small">Pas dans le dictionnaire.</p>
 {/if}
 
-{#if canSpeak()}
-  <div class="actions">
+<div class="actions">
+  {#if canSpeak()}
     <button type="button" class="btn ghost" onclick={() => speak(w.reading || w.word)}><Icon name="speaker" size={20} /> Écouter</button>
-  </div>
-{/if}
+  {/if}
+  {#if saved}
+    <button type="button" class="btn ghost added" aria-pressed="true" onclick={toggle}><Icon name="check" size={18} /> Dans mes mots</button>
+  {:else}
+    <button type="button" class="btn seal" aria-pressed="false" onclick={toggle}><Icon name="bookmark" size={17} filled /> Ajouter à mes mots</button>
+  {/if}
+</div>
+{#if w.context && saved}<p class="ctx" lang="ja">{w.context}</p>{/if}
 
 {#if chars.length}
   <div class="sep"><span class="lbl">{chars.length === 1 ? 'Son kanji' : `Ses ${chars.length} kanji`}</span><span class="line"></span></div>
   {#each chars as ch (ch)}
-    <button type="button" class="kanji card" onclick={() => onkanji(ch)}>
-      <KanjiTile {ch} />
-      <span class="body">
-        <span class="mean">{infos[ch]?.m?.slice(0, 3).join(', ') ?? (infos[ch] === null ? 'kanji rare' : '…')}</span>
-        {#if infos[ch]?.on?.length}<span class="rd"><b>音</b> <span lang="ja">{infos[ch]!.on!.slice(0, 3).join('、')}</span></span>{/if}
-        {#if infos[ch]?.kun?.length}
-          <span class="rd"><b>訓</b> <span lang="ja">{#each infos[ch]!.kun!.slice(0, 3) as r, i (i)}{i ? '、' : ''}{splitKun(r).stem}<span class="oku">{splitKun(r).oku}</span>{/each}</span></span>
-        {/if}
-        <span class="foot">{infos[ch]?.s ? `${infos[ch]!.s} traits` : ''}<span class="more">Fiche complète <Icon name="chevron" size={14} /></span></span>
-      </span>
-      <Stamp level={kanjiLevel(ch)} size={34} />
-    </button>
+    <div class="kanji card">
+      <button type="button" class="top" onclick={() => onkanji(ch)}>
+        <KanjiTile {ch} />
+        <span class="body">
+          <span class="mean">{infos[ch]?.m?.slice(0, 3).join(', ') ?? (infos[ch] === null ? 'kanji rare' : '…')}</span>
+          {#if infos[ch]?.on?.length}<span class="rd"><b>音</b> <span lang="ja">{infos[ch]!.on!.slice(0, 3).join('、')}</span></span>{/if}
+          {#if infos[ch]?.kun?.length}
+            <span class="rd"><b>訓</b> <span lang="ja">{#each infos[ch]!.kun!.slice(0, 3) as r, i (i)}{i ? '、' : ''}{splitKun(r).stem}<span class="oku">{splitKun(r).oku}</span>{/each}</span></span>
+          {/if}
+          {#if infos[ch]?.s}<span class="strokes">{infos[ch]!.s} traits</span>{/if}
+        </span>
+        <Stamp level={kanjiLevel(ch)} size={34} />
+      </button>
+      <div class="foot">
+        <AddKanji {ch} info={infos[ch]} from={w.word} />
+        <button type="button" class="more" onclick={() => onkanji(ch)}>Fiche complète <Icon name="chevron" size={14} /></button>
+      </div>
+    </div>
   {/each}
+  <p class="hint">Les kanji ajoutés vont dans Mes mots › Kanji.</p>
   {#if failed}<p class="small error">{failed}</p>{/if}
 {/if}
 
@@ -88,15 +110,19 @@
   .actions .btn { flex: 1 1 0; }
   .sep { display: flex; align-items: center; gap: 10px; margin: 22px 0 12px; }
   .sep .line { flex: 1; height: 1px; background: var(--line); }
-  .kanji {
-    width: 100%; display: flex; align-items: flex-start; gap: 14px; padding: 14px; margin-bottom: 10px; border: 0;
-    border-radius: 16px; text-align: left; color: var(--ink);
+  .ctx { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--card); font-size: 15px; color: var(--ink2); }
+  .kanji { padding: 14px 14px 8px; margin-bottom: 10px; border-radius: 16px; color: var(--ink); }
+  .kanji .top {
+    width: 100%; display: flex; align-items: flex-start; gap: 14px; padding: 0 0 10px; border: 0; background: none;
+    text-align: left; color: inherit;
   }
+  .strokes { margin-top: 4px; font-size: 12px; color: var(--mute); }
+  .hint { margin: 4px 0 0; text-align: center; font-size: 12px; color: var(--mute); }
   .body { flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px; }
   .mean { font-size: 16px; font-weight: 700; }
   .rd { font-size: 13px; color: var(--ink2); }
   .rd b { color: var(--shu); font-family: var(--jp); margin-right: 2px; }
   .oku { color: var(--mute); }
-  .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; font-size: 12px; color: var(--mute); }
-  .more { display: inline-flex; align-items: center; gap: 2px; color: var(--shu); font-weight: 700; font-size: 13px; }
+  .foot { display: flex; justify-content: space-between; align-items: center; padding-top: 8px; border-top: 1px solid var(--line); }
+  .more { display: inline-flex; align-items: center; gap: 2px; padding: 8px 0; border: 0; background: none; color: var(--shu); font-weight: 700; font-size: 13px; }
 </style>

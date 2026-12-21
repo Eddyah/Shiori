@@ -53,7 +53,7 @@
       {#if top.kind === 'word'}
         <WordSheet w={top.w} onkanji={(ch) => pushSheet({ kind: 'kanji', ch, from: top.w.word })} />
       {:else}
-        <KanjiSheet ch={top.ch} onword={(w) => pushSheet({ kind: 'word', w })} />
+        <KanjiSheet ch={top.ch} from={top.from} onword={(w) => pushSheet({ kind: 'word', w })} />
       {/if}
     </div>
   </div>

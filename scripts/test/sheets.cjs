@@ -25,7 +25,7 @@ const URL = process.argv[2], theme = process.argv[3] || 'dark'
   await p.waitForTimeout(1200)
   await p.screenshot({ path: `/tmp/shots/s-word-${theme}.png` })
   console.log('word sheet:', (await p.locator('.sheet .scroll').innerText()).replace(/\n+/g, ' | ').slice(0, 400))
-  await p.locator('.sheet button.kanji').first().click()
+  await p.locator('.sheet .kanji button.top').first().click()
   await p.waitForTimeout(1500)
   await p.screenshot({ path: `/tmp/shots/s-kanji-${theme}.png` })
   console.log('kanji sheet:', (await p.locator('.sheet .scroll').innerText()).replace(/\n+/g, ' | ').slice(0, 500))
