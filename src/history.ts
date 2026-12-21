@@ -79,15 +79,36 @@ export async function removeScans(ids: string[]) {
   }
 }
 
-/** Share of lines in common: two reads of the same page while the phone
- *  barely moved are one scan, not two. */
-export function sameText(a: string, b: string): boolean {
-  const la = new Set(a.split('\n').filter((l) => l.length > 1))
-  const lb = new Set(b.split('\n').filter((l) => l.length > 1))
-  if (!la.size || !lb.size) return false
+const JA = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/
+
+/** Japanese characters of a text: how much of the page was read. */
+export const japaneseCount = (text: string) => [...text].filter((c) => JA.test(c)).length
+
+/** Pairs of neighbouring Japanese characters, line by line. */
+function pairs(text: string): Set<string> {
+  const out = new Set<string>()
+  for (const line of text.split('\n')) {
+    const ja = [...line].filter((c) => JA.test(c))
+    for (let i = 0; i + 1 < ja.length; i++) out.add(ja[i] + ja[i + 1])
+  }
+  return out
+}
+
+/** The same page read again (asked by the user on 2026-12-21: the history
+ *  filled with copies of one page). The OCR rarely reads a page twice in
+ *  exactly the same lines, so we compare the pairs of neighbouring
+ *  characters of the two readings: at least 60 % in common (Dice). Two
+ *  different pages share far fewer (particles and endings), and a page and
+ *  a small part of it (one bubble) stay two scans. Below 8 pairs (a word or
+ *  two), only the same text counts. */
+export function samePage(a: string, b: string): boolean {
+  if (a === b) return true
+  const pa = pairs(a)
+  const pb = pairs(b)
+  if (Math.min(pa.size, pb.size) < 8) return false
   let common = 0
-  for (const l of la) if (lb.has(l)) common++
-  return common / Math.min(la.size, lb.size) >= 0.6
+  for (const p of pa) if (pb.has(p)) common++
+  return (2 * common) / (pa.size + pb.size) >= 0.6
 }
 
 /** JPEG of a bitmap reduced to `side` pixels at most. */

@@ -5,7 +5,7 @@
   let { tab = $bindable() }: { tab: Tab } = $props()
   const TABS: { id: Tab; label: string; icon: string }[] = [
     { id: 'scan', label: 'Scanner', icon: 'scan' },
-    { id: 'words', label: 'Mots', icon: 'bookmark' },
+    { id: 'words', label: 'Carnet', icon: 'bookmark' },
     { id: 'quiz', label: 'Quiz', icon: 'cards' },
     { id: 'history', label: 'Historique', icon: 'clock' },
   ]

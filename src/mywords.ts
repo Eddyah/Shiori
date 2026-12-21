@@ -1,5 +1,5 @@
-// « Mes mots »: words and kanji the user saved, kept on the phone only
-// (IndexedDB database `shiori1`, src/db.ts). Both
+// The Carnet (« Mes mots » until 2026-12-21): words and kanji the user
+// saved, kept on the phone only (IndexedDB database `shiori1`, src/db.ts). Both
 // lists are loaded once into Svelte stores; every change is written through.
 // `quiz` keeps the last quiz results of each kind of question (src/quiz.ts).
 import { get, writable } from 'svelte/store'
@@ -35,7 +35,7 @@ export const myWords = writable<Map<string, MyWord>>(new Map())
 export const myKanji = writable<Map<string, MyKanji>>(new Map())
 export const storeError = writable('')
 
-const fail = (e: unknown) => storeError.set(`Mes mots : ${e instanceof Error ? e.message : String(e)}`)
+const fail = (e: unknown) => storeError.set(`Carnet : ${e instanceof Error ? e.message : String(e)}`)
 
 let loaded: Promise<void> | null = null
 export function loadMyWords(): Promise<void> {

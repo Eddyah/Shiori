@@ -74,14 +74,16 @@ This file guides Claude when working in this repo.
   the kana). The scanner opens them with `openWordSheet`; the prototype's
   small word card is gone (its « Texte de la bulle » is now the panel opened
   underneath).
-- Mes mots (milestone 3, first part, 2026-12-21): `src/mywords.ts` keeps
+- Carnet (milestone 3, first part, 2026-12-21; called « Mes mots » until the
+  user renamed it on 2026-12-21: tab « Carnet », screen « Mon carnet »,
+  buttons « Ajouter au carnet » / « Dans le carnet »): `src/mywords.ts` keeps
   saved words (key `word|reading`, senses, JLPT level, the bubble or
   sentence it was found in) and kanji (meanings, on, kun, level, the word it
   came from) in IndexedDB `shiori1` (stores `words`, `kanji`), loaded into
   Svelte stores `myWords` / `myKanji`; persistent storage is requested at the
   first save. Arrays coming from Svelte state are proxies: copy them before
   `put` (IndexedDB refuses them). `quiz` keeps the last quiz results (see
-  Quiz below); an old FSRS `card` field is dropped at load. Word sheet: « Ajouter à mes mots » / « Dans mes mots »
+  Quiz below); an old FSRS `card` field is dropped at load. Word sheet: « Ajouter au carnet » / « Dans le carnet »
   (touch again to remove); each kanji tile and the kanji sheet: « Ajouter » /
   « Ajouté ». Panel lines of saved words end with a vermilion bookmark.
   `src/screens/Words.svelte`: tabs Mots / Kanji, search (word, kana,
@@ -135,7 +137,7 @@ This file guides Claude when working in this repo.
   mastery = mean over the kinds it has, a kind never asked counting 0 (so
   100 % means every kind known); never asked at all = « nouveau ». Under
   60 % = « à travailler ». Saved at each answer. Tests:
-  `scripts/test/quiz.cjs` (QCM and typed, results stored, redo, Mes mots).
+  `scripts/test/quiz.cjs` (QCM and typed, results stored, redo, Carnet).
 - Smooth transitions (asked by the user on 2026-12-21: switching tabs and
   closing a sheet were abrupt), `src/lib/motion.ts`, all shortened to 0
   with « reduce motion »: a tab's screen fades in while rising 10 pt over the
@@ -150,7 +152,7 @@ This file guides Claude when working in this repo.
   back. Test: `scripts/test/motion.cjs`.
 - History (milestone 4, 2026-12-21; spec = the plan's « Historique » and the
   validated mockup): `src/history.ts`, IndexedDB store `scans` (database
-  version 2, opened in `src/db.ts`, shared with Mes mots). Each read of a
+  version 2, opened in `src/db.ts`, shared with the Carnet). Each read of a
   photo, a frozen image or a held still moment of the camera
   (`keepScan` in `scanner.ts`, after `draw`) keeps a JPEG of the image
   (1600 px at most, quality 0.72, about 50 to 220 KB on the test pages), a
@@ -158,8 +160,17 @@ This file guides Claude when working in this repo.
   read, `readW` × `readH`), the text, the kind (« Livre » in text mode,
   « Manga » with several bubbles, else « Texte ») and its count (bubbles or
   words with kanji). Not kept: reads with fewer than 4 Japanese signs. One
-  photo read again (Tourner) updates its scan; a still moment on the same
-  page within 3 minutes (60 % of lines in common, `sameText`) too. 200 scans
+  photo read again (Tourner) updates its scan. A page already in the
+  history is not added again (asked by the user on 2026-12-21: she got N
+  copies of one page): `samePage` compares the pairs of neighbouring
+  Japanese characters of the two readings, 60 % in common at least (Dice;
+  the OCR never reads a page twice in exactly the same lines), at least 8
+  pairs (else only the same text); its scan moves to the top with the new
+  reading and image, unless the old reading had clearly more text (15 %),
+  then only its date changes. A page and one bubble of it stay two scans.
+  Scans are written one at a time (`storeScan`) so two quick reads of one
+  page find each other. Note: the generated test pages all reuse the same
+  few sentences, so most of them count as one page. 200 scans
   at most, the oldest erased. `src/screens/History.svelte`: search in the
   text, Exporter / Importer, scans by day (thumbnail, first line with
   Japanese, « Manga · 3 bulles · 1 ajouté · 08:06 », « ajouté » = saved
@@ -219,7 +230,7 @@ Built from scratch.
 - Manga or book mode detected automatically (vertical or horizontal text).
 - No haptic feedback (dropped by the user on 2026-12-20).
 - Add a word to the dictionary: tap its line in the bottom panel, then
-  « Ajouter à mes mots » on its sheet (long press dropped on 2026-12-20).
+  « Ajouter au carnet » on its sheet (long press dropped on 2026-12-20).
 - Guided first launch in three screens: aim, freeze, tap a word.
 - Technical settings (resolution, model) in an advanced menu.
 - Do not heat the phone (asked 2026-12-19): read the text again only after
@@ -521,7 +532,7 @@ home screen again. The `toumei-proto` localStorage key keeps its old name
   lines, a small vermilion bookmark when the word is saved) → tap a line:
   word sheet over the page (reading, meaning, JLPT, Écouter, « Ajouter à mes
   mots », its kanji as tiles with « Ajouter ») → tap a kanji: full kanji
-  sheet (stroke order, related words). Mes mots has two tabs, Mots and
+  sheet (stroke order, related words). The Carnet has two tabs, Mots and
   Kanji, both reviewed. A photo opens exactly like a frozen image.
 
 ### Recommendations, to validate before coding
@@ -557,7 +568,7 @@ Which tests before a release (asked by the user on 2026-12-20, clarified on
   100-read run included, on `main` as on `v1`. Release only if they pass.
 - A change that only touches the interface (screens, sheets, settings,
   transitions): the 100 reads may be skipped (her choice), but the interface
-  tests still run: 9 (controls, new photo, again), 10 (sheets, Mes mots,
+  tests still run: 9 (controls, new photo, again), 10 (sheets, Carnet,
   touched word, quiz, transitions, history) and 11 (layout, **imported
   photo** included). Anything that adds work or memory to each read (the
   history keeps an image of every read) counts as touching reading.
@@ -626,7 +637,7 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     the reading; a line of the panel opens the same sheet; a kanji tile
     opens the kanji sheet (meanings, readings, stroke order, « Animer »,
     words with it, previous/next kanji of the word, back, close).
-    Mes mots: `scripts/test/mywords.cjs` (add, bookmark in the panel, kept
+    Carnet: `scripts/test/mywords.cjs` (add, bookmark in the panel, kept
     after a reload, search, filters, remove). Touched word:
     `scripts/test/touched.cjs`. Quiz: `scripts/test/quiz.cjs` (both
     themes). Transitions and swipe down: `scripts/test/motion.cjs`.

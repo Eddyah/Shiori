@@ -180,7 +180,7 @@
         <p><b>Rien à demander pour l’instant.</b></p>
         <p>Ajoute des mots ou des kanji depuis leur fiche, puis reviens ici : le quiz te demande leur lecture ou leur sens, et garde ton pourcentage de maîtrise pour chacun.</p>
       </div>
-      <button type="button" class="link" onclick={onwords}>Voir Mes mots</button>
+      <button type="button" class="link" onclick={onwords}>Voir mon carnet</button>
     {:else}
       <h3 class="lbl">Combien de questions ?</h3>
       <div class="card group">
@@ -343,7 +343,7 @@
       {#if wrongCount}<button type="button" class="btn seal" onclick={redo}>Refaire mes erreurs ({wrongCount})</button>{/if}
       <button type="button" class={['btn', wrongCount ? 'ghost' : 'seal']} onclick={() => (phase = 'home')}>Nouveau quiz</button>
     </div>
-    <button type="button" class="link" onclick={onwords}>Voir Mes mots</button>
+    <button type="button" class="link" onclick={onwords}>Voir mon carnet</button>
   </section>
 {/if}
 

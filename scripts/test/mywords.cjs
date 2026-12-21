@@ -1,7 +1,7 @@
 // Mes mots (v1 milestone 3). Usage, after a test build (VITE_TEST=1 npm run
 // build, npx vite preview --port 5200) and python3 scripts/test/gen-pages.py /tmp/synth:
 //   node scripts/test/mywords.cjs http://localhost:5200/ [dark|light]
-// On the sparse page: taps 駅, « Ajouter à mes mots », « Ajouter » on the 駅
+// On the sparse page: taps 駅, « Ajouter au carnet », « Ajouter » on the 駅
 // tile; the panel line of 駅前 gets its bookmark. After a reload (kept in
 // IndexedDB): Mes mots lists 駅前 with its sentence, Kanji lists 駅, search
 // and JLPT filters, then removing both. Screenshots in /tmp/shots/w-*.png.
@@ -25,11 +25,11 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(52), ok ? 
   await p.mouse.click(ov[0] + m.r.x + m.r.w / 2, ov[1] + m.r.y + m.r.h * 0.5 / m.n)
   await p.waitForSelector('.sheet[role=dialog]', { timeout: 10000 })
   await p.waitForTimeout(1200)
-  await p.getByRole('button', { name: 'Ajouter à mes mots' }).click()
+  await p.getByRole('button', { name: 'Ajouter au carnet' }).click()
   await p.waitForTimeout(400)
-  check('word sheet: « Dans mes mots » after adding', await p.getByRole('button', { name: 'Dans mes mots' }).isVisible())
+  check('word sheet: « Dans le carnet » after adding', await p.getByRole('button', { name: 'Dans le carnet' }).isVisible())
   check('word sheet: its sentence shown', /駅前/.test(await p.locator('.sheet .ctx').innerText().catch(() => '')))
-  await p.getByRole('button', { name: 'Ajouter 駅 à mes mots' }).click()
+  await p.getByRole('button', { name: 'Ajouter 駅 au carnet' }).click()
   await p.waitForTimeout(400)
   check('kanji tile: « Ajouté »', /Ajouté/.test(await p.locator('.sheet .kanji .add').first().innerText()))
   await p.screenshot({ path: `/tmp/shots/w-sheet-${theme}.png` })
@@ -39,7 +39,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(52), ok ? 
   await p.screenshot({ path: `/tmp/shots/w-panel-${theme}.png` })
 
   await p.reload()
-  await p.locator('.tabbar .tab', { hasText: 'Mots' }).click()
+  await p.locator('.tabbar .tab', { hasText: 'Carnet' }).click()
   await p.waitForTimeout(800)
   const list = () => p.locator('.list li').allInnerTexts()
   const words = await list()
@@ -68,7 +68,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(52), ok ? 
   await p.locator('.chips button', { hasText: 'Tous' }).click(); await p.waitForTimeout(300)
   await p.locator('.list li button').first().click(); await p.waitForTimeout(1200)
   check('word row opens its sheet with its sentence', /駅前/.test(await p.locator('.sheet .ctx').innerText().catch(() => '')))
-  await p.getByRole('button', { name: 'Dans mes mots' }).click(); await p.waitForTimeout(300)
+  await p.getByRole('button', { name: 'Dans le carnet' }).click(); await p.waitForTimeout(300)
   await p.locator('.sheet button[aria-label="Fermer"]').click(); await p.waitForTimeout(400)
   check('word removed, empty state shown', (await p.locator('.empty').count()) === 1)
   await b.close()

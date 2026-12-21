@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Mes mots (mockup « Écrans de l'app », validated 2026-12-20): two tabs,
+  // Carnet, titled « Mon carnet » (name chosen by the user on 2026-12-21, was
+  // « Mes mots »; mockup « Écrans de l'app », validated 2026-12-20): two tabs,
   // Mots and Kanji, a search on the word, its reading or its English meaning,
   // filters « À travailler » (quiz mastery under 60 % or never asked) and
   // JLPT level. Touching a line opens its sheet; each line shows its mastery.
@@ -51,7 +52,7 @@
 <section class={['screen', { 'has-banner': any }]} aria-labelledby="words-title">
   <div class="screen-head">
     <div>
-      <h2 id="words-title">Mes mots</h2>
+      <h2 id="words-title">Mon carnet</h2>
       <div class="sub">
         Gardés sur ce téléphone uniquement
       </div>
@@ -83,7 +84,7 @@
     {#if !words.length}
       <div class="card empty">
         <p><b>Aucun mot pour l’instant.</b></p>
-        <p>Dans le panneau du bas du Scanner, touche un mot pour ouvrir sa fiche, puis « Ajouter à mes mots ». Il garde la phrase où tu l’as trouvé.</p>
+        <p>Dans le panneau du bas du Scanner, touche un mot pour ouvrir sa fiche, puis « Ajouter au carnet ». Il garde la phrase où tu l’as trouvé.</p>
       </div>
     {:else if !shownWords.length}
       <p class="none">Aucun mot ne correspond.</p>

@@ -12,7 +12,7 @@ import { settings as settingsStore, type Settings } from '../lib/settings'
 import { provideScanner, type ScanMode } from './bridge'
 import { openWordSheet, sheets } from '../lib/sheets'
 import { loadMyWords, myWords, wordId } from '../mywords'
-import { IMAGE_SIDE, THUMB_SIDE, jpeg, newScanId, putScan, sameText, type ScanEntry } from '../history'
+import { IMAGE_SIDE, THUMB_SIDE, japaneseCount, jpeg, loadScans, newScanId, putScan, samePage, scans, type ScanEntry } from '../history'
 
 // First of all: report of the previous crash, if there was one.
 const crash = startJournal()
@@ -1659,7 +1659,7 @@ async function wordsWithRuby(tokens: Token[]): Promise<Word[]> {
   })
 }
 
-// Panel lines of words already in Mes mots end with a small vermilion
+// Panel lines of words already in the Carnet end with a small vermilion
 // bookmark instead of ›.
 const BOOKMARK = '<svg width="13" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>'
 let savedIds = new Set<string>()
@@ -1953,51 +1953,70 @@ async function straighten() {
 
 // ---------- History (v1 milestone 4) ----------
 // Each read of a photo, a frozen image or a still moment of the camera is
-// kept (src/history.ts) with a reduced image and the reading. A new read of
-// the same photo (Tourner) replaces its scan; so does a still moment on the
-// same page a little later (the phone barely moved), instead of filling the
-// history with copies.
-let lastKept: { id: string; at: number; photo: number; source: ScanEntry['source']; text: string } | null = null
-const SAME_PAGE_MS = 3 * 60_000
-async function keepScan(sc: Scene, readW: number, readH: number) {
+// kept (src/history.ts) with a reduced image and the reading. A page already
+// in the history (`samePage`, asked by the user on 2026-12-21) is not added
+// again: its scan moves to the top, with the more complete of the two
+// readings (the new one unless the old one read clearly more). A new read of
+// the same photo (Tourner) always replaces its scan.
+let lastKept: { id: string; photo: number } | null = null
+let keeping: Promise<void> = Promise.resolve()
+
+function keepScan(sc: Scene, readW: number, readH: number) {
   const text = sc.items.map((it) => it.text).join('\n')
-  const japanese = [...text].filter((c) => /[\u3040-\u30ff\u3400-\u9fff]/.test(c)).length
-  if (japanese < 4 || !(sc.src.el instanceof ImageBitmap)) return
+  if (japaneseCount(text) < 4 || !(sc.src.el instanceof ImageBitmap)) return
   const source: ScanEntry['source'] = mode === 'photo' ? 'photo' : mode === 'frozen' ? 'frozen' : 'live'
-  const at = Date.now()
-  const again =
-    lastKept &&
-    ((source === 'photo' && lastKept.source === 'photo' && lastKept.photo === photoGen) ||
-      (source !== 'photo' && lastKept.source !== 'photo' && at - lastKept.at < SAME_PAGE_MS && sameText(lastKept.text, text)))
-  const id = again ? lastKept!.id : newScanId(at)
-  lastKept = { id, at, photo: photoGen, source, text }
+  const turned = source === 'photo' && lastKept?.photo === photoGen ? lastKept.id : null
+  const photo = photoGen
   // What the layout found, before anything else can change it.
   const prose = textShown()
   const nBubbles = bubbles.length
   const words = new Set(sc.tokens.flat().filter((t) => hasKanji(t.surface)).map((t) => t.base || t.surface))
+  const entry = {
+    at: Date.now(),
+    source,
+    kind: (prose ? 'livre' : nBubbles > 1 ? 'manga' : 'texte') as ScanEntry['kind'],
+    count: !prose && nBubbles > 1 ? nBubbles : words.size,
+    text,
+    readW,
+    readH,
+    // Plain copies: the worker's arrays are fine, but keep nothing shared.
+    items: sc.items.map((it) => ({ ...it })),
+    tokens: sc.tokens,
+  }
+  const el = sc.src.el
+  const { w, h } = sc.src
+  // One at a time: two quick reads of one page must find each other.
+  keeping = keeping.then(() => storeScan(entry, el, w, h, turned, photo))
+}
+
+async function storeScan(
+  entry: Omit<ScanEntry, 'id' | 'image' | 'thumb' | 'w' | 'h'>,
+  el: ImageBitmap,
+  w: number,
+  h: number,
+  turned: string | null,
+  photo: number,
+) {
   try {
     const t0 = performance.now()
-    const el = sc.src.el
-    const image = await jpeg(el, sc.src.w, sc.src.h, IMAGE_SIDE, 0.72)
-    const thumb = await jpeg(el, sc.src.w, sc.src.h, THUMB_SIDE, 0.6)
-    await putScan({
-      id,
-      at,
-      source,
-      kind: prose ? 'livre' : nBubbles > 1 ? 'manga' : 'texte',
-      count: !prose && nBubbles > 1 ? nBubbles : words.size,
-      text,
-      image: image.blob,
-      thumb: thumb.blob,
-      w: image.w,
-      h: image.h,
-      readW,
-      readH,
-      // Plain copies: the worker's arrays are fine, but keep nothing shared.
-      items: sc.items.map((it) => ({ ...it })),
-      tokens: sc.tokens,
-    })
-    log(`historique ${again ? 'mis à jour' : '+1'} (${Math.round(image.blob.size / 1024)} Ko, ${Math.round(performance.now() - t0)} ms)`)
+    let id = turned
+    if (!id) {
+      await loadScans()
+      const same = get(scans).find((e) => samePage(e.text, entry.text))
+      if (same && japaneseCount(same.text) > 1.15 * japaneseCount(entry.text)) {
+        // The page kept read more: it only moves to the top.
+        lastKept = { id: same.id, photo }
+        await putScan({ ...same, at: entry.at })
+        log('historique : page déjà là, remontée')
+        return
+      }
+      id = same?.id ?? null
+    }
+    const image = await jpeg(el, w, h, IMAGE_SIDE, 0.72)
+    const thumb = await jpeg(el, w, h, THUMB_SIDE, 0.6)
+    lastKept = { id: id ?? newScanId(entry.at), photo }
+    await putScan({ ...entry, id: lastKept.id, image: image.blob, thumb: thumb.blob, w: image.w, h: image.h })
+    log(`historique ${id ? 'mis à jour' : '+1'} (${Math.round(image.blob.size / 1024)} Ko, ${Math.round(performance.now() - t0)} ms)`)
   } catch (e) {
     log(`historique : ${e instanceof Error ? e.message : e}`)
   }
@@ -2118,7 +2137,7 @@ async function processOnce(maxSide: number) {
       trackingLost = false
       if (ref && mode === 'live') trackStep(true)
       draw()
-      if (mode === 'photo' || mode === 'frozen' || (mode === 'live' && hold)) void keepScan(scene, w, h)
+      if (mode === 'photo' || mode === 'frozen' || (mode === 'live' && hold)) keepScan(scene, w, h)
     }
     const total = performance.now() - t0
     lastText = ocr.items.map((it) => it.text).join('\n')
@@ -3146,7 +3165,7 @@ function charAt(x0t: number, y0t: number): { p: Placed; b: Bubble; idx: number }
 
 // The word last touched on the page (asked 2026-12-21: nothing showed which
 // word had been touched): its characters are highlighted on the page, and its
-// line in the panel. id: its key in Mes mots, once looked up.
+// line in the panel. id: its key in the Carnet, once looked up.
 let touched: { p: Placed; from: number; to: number; id?: string } | null = null
 
 // Returns true if the tap falls on a word with furigana (its sheet opens).

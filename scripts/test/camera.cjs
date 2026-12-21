@@ -60,7 +60,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   check('Reprendre: camera plays again', await playing())
   check('Reprendre: same stream, no new request', (await gum()) === first && (await sameTrack()))
 
-  await tab('Mots')
+  await tab('Carnet')
   await p.waitForTimeout(800)
   check('other tab: camera parked', await parkedLive())
   await tab('Scanner')

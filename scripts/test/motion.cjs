@@ -31,7 +31,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(56), ok ? 
   const views = () => p.locator('.view').count()
   const stageVisible = () => p.evaluate(() => getComputedStyle(document.getElementById('stage')).visibility === 'visible')
 
-  await p.locator('.tabbar .tab', { hasText: 'Mots' }).click()
+  await p.locator('.tabbar .tab', { hasText: 'Carnet' }).click()
   await p.waitForTimeout(90)
   check('scan → Mots: scanner still visible under the fade', await stageVisible())
   const op = await p.evaluate(() => +getComputedStyle(document.querySelector('.view')).opacity)
@@ -46,7 +46,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(56), ok ? 
   await p.waitForTimeout(400)
   check('Mots → Quiz: one screen afterwards', (await views()) === 1)
 
-  await p.locator('.tabbar .tab', { hasText: 'Mots' }).click()
+  await p.locator('.tabbar .tab', { hasText: 'Carnet' }).click()
   await p.waitForTimeout(400)
   const open = async () => {
     await p.locator('.list li button').first().click()

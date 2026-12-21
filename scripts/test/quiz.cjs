@@ -148,7 +148,7 @@ const kun = (r) => r.replace(/-/g, '').replace(/\.(.+)$/, '($1)')
   await p.waitForSelector('#end-title')
   check(`typed quiz all right (${r3}/5, ${typedSeen} typed)`, r3 === 5)
 
-  await p.locator('.tabbar .tab', { hasText: 'Mots' }).click()
+  await p.locator('.tabbar .tab', { hasText: 'Carnet' }).click()
   await p.waitForTimeout(600)
   const rows = await p.locator('.list li').allInnerTexts()
   check('Mes mots shows % or « nouveau » on each line', rows.length === 6 && rows.every((r) => /%|nouveau/.test(r)))

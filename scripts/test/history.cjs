@@ -3,8 +3,9 @@
 // (python3 scripts/test/gen-pages.py /tmp/synth) and the fake camera clip of
 // again.cjs (/tmp/vid/page.mjpeg):
 //   node scripts/test/history.cjs http://localhost:5200/ [dark|light]
-// Three photos read (one turned: same scan, updated), a frozen image of the
-// camera; the Historique tab lists them by day with thumbnail and line;
+// Three photos read (one turned: same scan, updated; one read again: not added,
+// moved to the top), a frozen image of the camera; the Historique tab lists
+// them by day with thumbnail and line;
 // search; reopening a scan shows the same bubbles without a new read, « ✕ »
 // comes back to the list; kept after a reload; export with and without
 // images (download), erase everything, import: all back. Screenshots in
@@ -39,12 +40,21 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   await read(() => p.setInputFiles('#photo-intro', '/tmp/synth/manga1.jpg'))
   const mangaBubbles = await bubbleTexts()
   check(`photo 1 kept (${await count()})`, (await count()) === 1)
-  await read(() => p.setInputFiles('#photo', '/tmp/synth/v1.jpg'))
+  // (The generated novel and text pages reuse the same sentences, so they
+  // count as one page: use pages that differ.)
+  await read(() => p.setInputFiles('#photo', '/tmp/synth/sparse.jpg'))
   check('photo 2 kept', (await count()) === 2)
-  await read(() => p.click('#rotate'))
-  check('turned photo: same scan updated, not a new one', (await count()) === 2)
   await read(() => p.setInputFiles('#photo', '/tmp/synth/h2.jpg'))
   check('photo 3 kept', (await count()) === 3)
+  await read(() => p.click('#rotate'))
+  check('turned photo: same scan updated, not a new one', (await count()) === 3)
+  // The same page again: no new scan, it moves to the top.
+  await read(() => p.setInputFiles('#photo', '/tmp/synth/sparse.jpg'))
+  const top = await p.evaluate(() => new Promise((res) => {
+    const rq = indexedDB.open('shiori1')
+    rq.onsuccess = () => { const g = rq.result.transaction('scans').objectStore('scans').getAll(); g.onsuccess = () => res(g.result.sort((a, b) => b.at - a.at)[0].text) }
+  }))
+  check(`same page again: not added (${await count()}), moved to the top`, (await count()) === 3 && /駅前/.test(top))
   const sizes = await p.evaluate(() => new Promise((res) => {
     const rq = indexedDB.open('shiori1')
     rq.onsuccess = () => { const g = rq.result.transaction('scans').objectStore('scans').getAll(); g.onsuccess = () => res(g.result.map((e) => [e.image.size, e.thumb.size, e.w, e.h, e.kind, e.count])) }
@@ -66,9 +76,14 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   check('thumbnails loaded', await p.evaluate(() => [...document.querySelectorAll('.list img')].every((i) => i.complete && i.naturalWidth > 0)))
   await p.screenshot({ path: `/tmp/shots/h-list-${theme}.png` })
   const first = (await p.locator('.list .t').allInnerTexts())
+  // (The generated pages share their sentences: a word of one is in the
+  // others. Check that the search keeps the matching rows and drops the rest.)
   await p.locator('.search input').fill(first[2].slice(0, 3))
   await p.waitForTimeout(200)
-  check('search narrows the list', (await rows.count()) >= 1 && (await rows.count()) < 3)
+  const found = await rows.count()
+  await p.locator('.search input').fill('猫猫猫')
+  await p.waitForTimeout(200)
+  check(`search filters the list (${found} then ${await rows.count()})`, found >= 1 && (await rows.count()) === 0)
   await p.locator('.search input').fill('')
 
   // Reopen the manga scan: same bubbles, no new read.
@@ -137,13 +152,19 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   check('wrong file refused with a message', /pas un export de Shiori/.test(await p.locator('.screen .error').innerText().catch(() => '')))
   // Frozen image of the camera: kept too. (The fake camera never stays
   // still long enough for the auto freeze here.)
+  // (A new scan, or the page already there moved to the top.)
+  const newest = () => p.evaluate(() => new Promise((res) => {
+    const rq = indexedDB.open('shiori1')
+    rq.onsuccess = () => { const g = rq.result.transaction('scans').objectStore('scans').getAll(); g.onsuccess = () => res(Math.max(0, ...g.result.map((e) => e.at))) }
+  }))
+  const t0 = Date.now()
   const before = await count()
   await p.locator('.tabbar .tab', { hasText: 'Scanner' }).click()
   await p.waitForTimeout(4000)
   await read(() => p.click('#freeze'))
-  let after = await count()
-  for (let i = 0; i < 60 && after === before; i++) { await p.waitForTimeout(1000); after = await count() }
-  check(`frozen image: one scan kept (${before} → ${after})`, after === before + 1)
+  for (let i = 0; i < 60 && (await newest()) < t0; i++) await p.waitForTimeout(1000)
+  const after = await count()
+  check(`frozen image: kept (${before} → ${after})`, (await newest()) >= t0 && after <= before + 1)
   console.log(bad ? `${bad} FAIL` : 'ALL OK')
   await b.close()
   process.exit(bad ? 1 : 0)

@@ -1,5 +1,5 @@
 // The app's IndexedDB database `shiori1` (apart from the prototype's
-// storage): `words` and `kanji` (Mes mots, src/mywords.ts), `scans` (history,
+// storage): `words` and `kanji` (Carnet, src/mywords.ts), `scans` (history,
 // src/history.ts, added in version 2).
 const DB = 'shiori1'
 const VERSION = 2

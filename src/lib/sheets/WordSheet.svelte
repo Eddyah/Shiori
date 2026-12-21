@@ -66,9 +66,9 @@
     <button type="button" class="btn ghost" onclick={() => speak(w.reading || w.word)}><Icon name="speaker" size={20} /> Écouter</button>
   {/if}
   {#if saved}
-    <button type="button" class="btn ghost added" aria-pressed="true" onclick={toggle}><Icon name="check" size={18} /> Dans mes mots</button>
+    <button type="button" class="btn ghost added" aria-pressed="true" onclick={toggle}><Icon name="check" size={18} /> Dans le carnet</button>
   {:else}
-    <button type="button" class="btn seal" aria-pressed="false" onclick={toggle}><Icon name="bookmark" size={17} filled /> Ajouter à mes mots</button>
+    <button type="button" class="btn seal" aria-pressed="false" onclick={toggle}><Icon name="bookmark" size={17} filled /> Ajouter au carnet</button>
   {/if}
 </div>
 {#if w.context && saved}<p class="ctx" lang="ja">{w.context}</p>{/if}
@@ -95,7 +95,7 @@
       </div>
     </div>
   {/each}
-  <p class="hint">Les kanji ajoutés vont dans Mes mots › Kanji.</p>
+  <p class="hint">Les kanji ajoutés vont dans le carnet, onglet Kanji.</p>
   {#if failed}<p class="small error">{failed}</p>{/if}
 {/if}
 

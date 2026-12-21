@@ -1,6 +1,6 @@
 <script lang="ts">
   // « Ajouter » / « Ajouté » for a kanji (mockup « Écrans de l'app »): saves
-  // it to Mes mots › Kanji; touching « Ajouté » takes it out again.
+  // it to the Carnet (Kanji tab); touching « Ajouté » takes it out again.
   import Icon from '../Icon.svelte'
   import { kanjiInfo, kanjiLevel, type KanjiInfo } from '../../kanji'
   import { myKanji, removeKanji, saveKanji } from '../../mywords'
@@ -15,7 +15,7 @@
   }
 </script>
 
-<button type="button" class={['add', { saved }]} aria-pressed={saved} aria-label={saved ? `${ch} est dans mes mots, toucher pour le retirer` : `Ajouter ${ch} à mes mots`} onclick={toggle}>
+<button type="button" class={['add', { saved }]} aria-pressed={saved} aria-label={saved ? `${ch} est dans le carnet, toucher pour le retirer` : `Ajouter ${ch} au carnet`} onclick={toggle}>
   {#if saved}<Icon name="check" size={15} /> Ajouté{:else}<Icon name="bookmark" size={14} filled /> Ajouter{/if}
 </button>
 
