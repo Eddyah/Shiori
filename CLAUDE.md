@@ -215,6 +215,19 @@ This file guides Claude when working in this repo.
   « Démarrer la caméra » come after. Every test script sets
   `shiori1.onboarded` so the presentation does not cover the app. Test:
   `scripts/test/onboarding.cjs` (both themes, a 375×667 screen too).
+- Hiding what is mastered (asked by the user on 2026-12-21, both off by
+  default, each with its own threshold, 50 to 100 %, default 80 %):
+  « Pas de furigana pour ce que je maîtrise » (`hideMasteredRuby`,
+  `hideMasteredRubyAt`): no furigana, on the image and in the panel text,
+  for a Carnet word mastered at the threshold (found as written, its
+  reading checked when the tokens give one, or as the dictionary form of a
+  conjugated token) or for a kanji group whose kanji are all mastered
+  Carnet kanji; the word stays in the panel's list and can still be tapped.
+  « Retirer du panneau les mots que je maîtrise » (`hideMasteredWords`,
+  `hideMasteredWordsAt`): those words leave the panel's word list. Logic in
+  `src/scan/mastered.ts` (mastery from `src/quiz.ts`); the page is redrawn
+  only when what is hidden changes (`masterySig`). Test:
+  `scripts/test/mastered.cjs`.
 - Journal: steps logged before `startJournal` (main.ts logs the viewport on
   resize, which iOS fires early in the home-screen app) are kept aside until
   it starts; written directly, they were taken for an unfinished previous
@@ -670,7 +683,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     themes). Transitions and swipe down: `scripts/test/motion.cjs`.
     History, reopening, export and import: `scripts/test/history.cjs`
     (both themes). Licences screen: `scripts/test/licences.cjs` (both
-    themes). First-launch presentation: `scripts/test/onboarding.cjs`.
+    themes). First-launch presentation: `scripts/test/onboarding.cjs`. Hiding
+    what is mastered: `scripts/test/mastered.cjs`.
 11. **Layout of every scan screen** (asked by the user on 2026-12-21, after
     the bottom strip was fixed for the camera but still there on an imported
     photo): check the bottom bar, the panel and the edges of the screen on an

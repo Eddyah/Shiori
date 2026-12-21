@@ -8,6 +8,10 @@ import type { Backend, ModelId } from '../protocol'
 // theme: "auto" follows the iPhone (light or dark mode).
 // quizWords, quizKanji, quizMode: last choices on the quiz start screen
 // (-1 = all; readings answered among choices, typed, or a mix).
+// hideMasteredRuby / hideMasteredRubyAt: no furigana for the Carnet's words
+// and kanji mastered (quiz) at that percentage or more. hideMasteredWords /
+// hideMasteredWordsAt: those words leave the panel's word list. Both off by
+// default (asked by the user on 2026-12-21).
 export type Theme = 'auto' | 'light' | 'dark'
 export type Settings = {
   model: ModelId
@@ -21,9 +25,13 @@ export type Settings = {
   quizWords: number
   quizKanji: number
   quizMode: 'choice' | 'typed' | 'mix'
+  hideMasteredRuby: boolean
+  hideMasteredRubyAt: number
+  hideMasteredWords: boolean
+  hideMasteredWordsAt: number
 }
 
-export const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false, known: 0, lens: 'macro', theme: 'dark', quizWords: 10, quizKanji: 5, quizMode: 'mix' }
+export const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false, known: 0, lens: 'macro', theme: 'dark', quizWords: 10, quizKanji: 5, quizMode: 'mix', hideMasteredRuby: false, hideMasteredRubyAt: 80, hideMasteredWords: false, hideMasteredWordsAt: 80 }
 
 const KEY = 'shiori1.settings'
 // Key of the prototype's settings: read once, at the first launch of this version.

@@ -11,7 +11,8 @@ import { get } from 'svelte/store'
 import { settings as settingsStore, type Settings } from '../lib/settings'
 import { provideScanner, type ScanMode } from './bridge'
 import { openWordSheet, sheets } from '../lib/sheets'
-import { loadMyWords, myWords, wordId } from '../mywords'
+import { loadMyWords, myKanji, myWords, wordId } from '../mywords'
+import { masteredFrom, masteredMask, rubyMastered, signature, type Mastered } from './mastered'
 import { IMAGE_SIDE, THUMB_SIDE, japaneseCount, jpeg, loadScans, newScanId, putScan, samePage, scans, type ScanEntry } from '../history'
 
 // First of all: report of the previous crash, if there was one.
@@ -1013,15 +1014,26 @@ function sentenceNear(b: Bubble, x: number, y: number): Bubble | null {
 
 // Kanji groups of a zone that get furigana (except known kanji).
 const isKnown = (text: string) => known.size > 0 && [...text].every((c) => !hasKanji(c) || known.has(c))
+// Words and kanji of the Carnet mastered at the chosen threshold (setting
+// « Pas de furigana pour ce que je maîtrise », src/scan/mastered.ts).
+let mastered: Mastered = masteredFrom(new Map(), new Map())
+const rubyOff = (tokens: Token[]) => {
+  if (!settings.hideMasteredRuby) return () => false
+  const min = settings.hideMasteredRubyAt
+  const mask = masteredMask(tokens, mastered, min)
+  return (ti: number, from: number, text: string) => rubyMastered(mask, ti, from, text, mastered, min)
+}
 function rubySegs(sc: Scene, p: Placed): Seg[] {
   const segs: Seg[] = []
-  for (const tk of sc.tokens[p.i] ?? []) {
-    if (!hasKanji(tk.surface)) continue
+  const tokens = sc.tokens[p.i] ?? []
+  const off = rubyOff(tokens)
+  tokens.forEach((tk, ti) => {
+    if (!hasKanji(tk.surface)) return
     for (const seg of splitFurigana(tk.surface, tk.reading)) {
-      if (!seg.ruby || isKnown(seg.text)) continue
+      if (!seg.ruby || isKnown(seg.text) || off(ti, seg.start, seg.text)) continue
       segs.push({ from: tk.start + seg.start, len: [...seg.text].length, ruby: seg.ruby })
     }
-  }
+  })
   return segs
 }
 
@@ -1550,7 +1562,7 @@ function refreshSheet() {
   if (!sheetMode) return
   const list = sheetMode === 'auto' ? tightBubbles : [focusedBubble()].filter((b): b is Bubble => !!b)
   if (!list.length) return closeSheet(false)
-  const key = list.map((b) => `${b.num}:${b.text}`).join('|') + `#${settings.known}`
+  const key = list.map((b) => `${b.num}:${b.text}`).join('|') + `#${settings.known}#${masteredSig}`
   sheet.hidden = false
   sheet.classList.toggle('peek', peeking())
   sheetTitle.textContent = sheetMode !== 'auto' ? 'Texte de la bulle' : sheetLabel(list)
@@ -1650,11 +1662,14 @@ async function fillSheet(list: Bubble[]) {
   }
 }
 
-// Words that got furigana (at least one kanji not known yet), once each.
+// Words that got furigana (at least one kanji not known yet), once each;
+// without the Carnet's mastered ones if the user asked so.
 async function wordsWithRuby(tokens: Token[]): Promise<Word[]> {
   const seen = new Set<string>()
+  const min = settings.hideMasteredWords ? settings.hideMasteredWordsAt : Infinity
   return (await lookupWords(tokens)).filter((w) => {
     if (isKnown(w.surface) || seen.has(w.lemma)) return false
+    if ((mastered.byId.get(wordId(w.lemma, w.reading)) ?? -1) >= min) return false
     seen.add(w.lemma)
     return true
   })
@@ -1675,6 +1690,30 @@ myWords.subscribe((m) => {
   savedIds = new Set(m.keys())
   document.querySelectorAll<HTMLElement>('#sheet-text .words li[data-id]').forEach(markSaved)
 })
+// Mastery changes (quiz, Carnet): redraw only if what is hidden changes.
+let masteredSig = ''
+function masterySig() {
+  return `${settings.hideMasteredRuby ? `r${settings.hideMasteredRubyAt}:${signature(mastered, settings.hideMasteredRubyAt)}` : ''}|${
+    settings.hideMasteredWords ? `w${settings.hideMasteredWordsAt}:${signature(mastered, settings.hideMasteredWordsAt)}` : ''
+  }`
+}
+function onMastery() {
+  const sig = masterySig()
+  if (sig === masteredSig) return
+  masteredSig = sig
+  layoutKey = null // the furigana to show change, and so does the room they take
+  refreshSheet()
+  draw()
+}
+let masteryReady = false
+const remaster = () => {
+  mastered = masteredFrom(get(myWords), get(myKanji))
+  if (masteryReady) onMastery()
+  else masteredSig = masterySig()
+}
+myWords.subscribe(remaster)
+myKanji.subscribe(remaster)
+masteryReady = true
 
 // List "word · reading · short meaning" under a bubble's text.
 function wordList(ws: Word[], context: string) {
@@ -1722,13 +1761,14 @@ function wordList(ws: Word[], context: string) {
 }
 
 function appendRuby(el: HTMLElement, tokens: Token[]) {
-  for (const tk of tokens) {
+  const off = rubyOff(tokens)
+  for (const [ti, tk] of tokens.entries()) {
     if (!hasKanji(tk.surface)) {
       el.append(tk.surface)
       continue
     }
     for (const seg of splitFurigana(tk.surface, tk.reading)) {
-      if (!seg.ruby || isKnown(seg.text)) {
+      if (!seg.ruby || isKnown(seg.text) || off(ti, seg.start, seg.text)) {
         el.append(seg.text)
         continue
       }
@@ -3154,6 +3194,7 @@ function onSettingsChange(next: Settings) {
     layoutKey = null // the furigana to show change, and so does the room they take
     refreshSheet()
   }
+  if (masterySig() !== masteredSig) onMastery()
   // Changing the model requires restarting the OCR worker (furigana shown stay).
   if (prev.model !== settings.model || prev.backend !== settings.backend) {
     setStatus('Chargement du modèle…')

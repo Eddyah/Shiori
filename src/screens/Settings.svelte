@@ -9,6 +9,8 @@
   let { onclose, onintro }: { onclose: () => void; onintro: () => void } = $props()
 
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) => settings.update((s) => ({ ...s, [key]: value }))
+  // Mastery thresholds (quiz), in %.
+  const LEVELS = [50, 60, 70, 80, 90, 100]
   const THEMES: { id: Theme; label: string }[] = [
     { id: 'auto', label: 'Suivre l’iPhone' },
     { id: 'light', label: 'Clair' },
@@ -76,6 +78,30 @@
         <option value="1">Tous ceux du JLPT (N5 à N1)</option>
       </select>
     </label>
+    <label class="field check">
+      <input type="checkbox" checked={$settings.hideMasteredRuby} onchange={(e) => set('hideMasteredRuby', e.currentTarget.checked)} />
+      <span>Pas de furigana pour ce que je maîtrise <small>(mots et kanji du carnet, d’après le quiz)</small></span>
+    </label>
+    {#if $settings.hideMasteredRuby}
+      <label class="field sub">
+        <span>Maîtrisé à partir de</span>
+        <select value={String($settings.hideMasteredRubyAt)} onchange={(e) => set('hideMasteredRubyAt', Number(e.currentTarget.value))}>
+          {#each LEVELS as l (l)}<option value={String(l)}>{l} %</option>{/each}
+        </select>
+      </label>
+    {/if}
+    <label class="field check">
+      <input type="checkbox" checked={$settings.hideMasteredWords} onchange={(e) => set('hideMasteredWords', e.currentTarget.checked)} />
+      <span>Retirer du panneau les mots que je maîtrise <small>(liste sous le texte)</small></span>
+    </label>
+    {#if $settings.hideMasteredWords}
+      <label class="field sub">
+        <span>Maîtrisé à partir de</span>
+        <select value={String($settings.hideMasteredWordsAt)} onchange={(e) => set('hideMasteredWordsAt', Number(e.currentTarget.value))}>
+          {#each LEVELS as l (l)}<option value={String(l)}>{l} %</option>{/each}
+        </select>
+      </label>
+    {/if}
     <label class="field">
       <span>Objectif de la caméra</span>
       <select value={$settings.lens} onchange={(e) => set('lens', e.currentTarget.value === 'main' ? 'main' : 'macro')}>
@@ -184,7 +210,9 @@
   .field:first-child { border-top: 0; }
   .field small { color: var(--mute); font-size: 13px; }
   .field.check { display: flex; align-items: center; gap: 12px; min-height: 48px; }
-  .field.check input { width: 22px; height: 22px; accent-color: var(--seal); }
+  .field.check input { width: 22px; height: 22px; flex: none; accent-color: var(--seal); }
+  .field.check small { display: block; }
+  .field.sub { border-top: 0; padding-top: 0; padding-left: 34px; grid-template-columns: 1fr auto; align-items: center; }
   select {
     min-height: 44px; font-size: 16px; border-radius: 10px; padding: 0 10px; background: var(--deep);
     border: 1px solid var(--line); color: var(--ink);
