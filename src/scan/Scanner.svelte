@@ -62,6 +62,14 @@
 
   <div id="status" aria-live="polite"></div>
 
+  <!-- Camera off (not opened since launch, or stopped after 10 min on
+       standby): opened only when asked, so the iOS permission request follows
+       a tap. -->
+  <div id="camera-off" hidden>
+    <p>La caméra est éteinte.</p>
+    <button id="open-camera" type="button" class="btn seal">Ouvrir la caméra</button>
+  </div>
+
   <!-- Labelled tools, as in the prototype: Photo (camera or library), the main
        button (Figer / Reprendre / Caméra) and Tourner on a photo. -->
   <nav id="bar" hidden>

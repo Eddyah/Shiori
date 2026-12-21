@@ -160,6 +160,10 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   const t0 = Date.now()
   const before = await count()
   await p.locator('.tabbar .tab', { hasText: 'Scanner' }).click()
+  await p.waitForTimeout(800)
+  // Camera never opened since launch: the scan screen offers to open it.
+  check('Scanner tab: « Ouvrir la caméra » shown', await p.isVisible('#open-camera'))
+  await p.click('#open-camera')
   await p.waitForTimeout(4000)
   await read(() => p.click('#freeze'))
   for (let i = 0; i < 60 && (await newest()) < t0; i++) await p.waitForTimeout(1000)

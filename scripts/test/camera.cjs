@@ -8,7 +8,8 @@
 // Counts the getUserMedia calls: Figer then Reprendre, another
 // tab and back, a scan reopened from the history then ✕ and the Scanner tab:
 // no new call, the same track comes back and frames play. Taking a photo stops
-// the camera for real (the iOS camera needs it): one new call after it.
+// the camera for real (the iOS camera needs it): closing the photo shows
+// « Ouvrir la caméra » (no call until it is tapped), then one new call.
 const { chromium } = require('playwright')
 const URL = process.argv[2]
 let bad = 0
@@ -78,10 +79,17 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   await p.setInputFiles('#photo', '/tmp/synth/manga1.jpg')
   await p.waitForFunction((prev) => { const s = document.getElementById('status').innerText; return /zones/.test(s) && s !== prev }, prev, { timeout: 240000 })
   await p.waitForTimeout(1500)
+  // The camera was stopped for the picker: closing the photo does not open
+  // it by itself (iOS would ask out of the blue), « Ouvrir la caméra » does.
   await p.click('#close')
-  check('after a photo: camera opens again', await playing())
+  await p.waitForTimeout(800)
+  check(`after a photo: camera off, button shown (${await mode()})`, (await mode()) === 'off' && (await p.isVisible('#open-camera')))
+  check('after a photo: no request without a tap', (await gum()) === first)
+  await p.click('#open-camera')
+  check('« Ouvrir la caméra »: camera opens', await playing())
+  check('« Ouvrir la caméra »: button gone', !(await p.isVisible('#open-camera')))
   const second = await gum()
-  check(`after a photo: new request (${first} → ${second})`, second > first)
+  check(`« Ouvrir la caméra »: one new request (${first} → ${second})`, second > first)
 
   // History: reopen a scan, ✕, then the Scanner tab.
   await tab('Historique')

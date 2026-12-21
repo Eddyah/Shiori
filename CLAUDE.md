@@ -66,6 +66,11 @@ This file guides Claude when working in this repo.
   parked (`PARK_MS`), before the iOS photo picker opens (the iOS camera
   needs ours stopped, else black screen), and when the lens setting
   changes. Still unavoidable: a prompt after a photo, and at each launch.
+  So that this prompt always follows a tap (validated by the user on
+  2026-12-21): going back to the camera without tapping it (closing a photo
+  or a frozen image, coming back to the tab or to the app) reuses a running
+  or parked camera, else shows « Ouvrir la caméra » on the black scan screen
+  (`toCamera`, `#camera-off`, mode `off`) instead of opening it.
   Test: `scripts/test/camera.cjs` (counts the `getUserMedia` calls).
 - Word and kanji sheets (milestone 2): `src/lib/sheets/` (`Sheets.svelte`
   shows the top of a stack kept in `src/lib/sheets.ts`: word → kanji → word…),

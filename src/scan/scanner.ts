@@ -365,6 +365,7 @@ let mode: Mode = 'intro'
 const stageEl_ = $('stage')
 function setMode(m: Mode) {
   mode = m
+  if (m !== 'off') $('camera-off').hidden = true
   stageEl_.dataset.mode = m
   for (const f of modeListeners) f(m)
 }
@@ -2373,6 +2374,7 @@ function parkCamera() {
   parked = { stream, label: liveLabel, timer }
   log('caméra en veille')
 }
+const parkedAlive = () => !!parked && parked.stream.getVideoTracks().some((t) => t.readyState === 'live')
 function stopParked() {
   if (!parked) return
   clearTimeout(parked.timer)
@@ -2448,7 +2450,7 @@ async function openCamera() {
   const track = stream.getVideoTracks()[0]
   // Camera stopped by iOS (call, other app): restart it if we are live.
   if (!kept) track?.addEventListener('ended', () => {
-    if (mode === 'live' && document.visibilityState === 'visible') void backToLive()
+    if (mode === 'live' && document.visibilityState === 'visible') toCamera()
   })
   // Video hidden until the right zoom: no framing jump when opening.
   video.style.opacity = '0'
@@ -2672,7 +2674,7 @@ stageEl.addEventListener('touchend', (e) => {
 
 // Back from background: iOS may have stopped the camera.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && mode === 'live' && !cameraLive()) void backToLive()
+  if (document.visibilityState === 'visible' && mode === 'live' && !cameraLive()) toCamera()
 })
 
 function showApp() {
@@ -2680,10 +2682,41 @@ function showApp() {
   bar.hidden = false
 }
 
+// Back to the camera without a tap on it (closing a photo, coming back to
+// the tab or to the app): only if the camera is running or parked. Else
+// (not opened since launch, stopped after 10 min parked, stopped for the iOS
+// photo picker or by iOS), opening it would make iOS ask for the permission
+// out of the blue: the scan screen shows « Ouvrir la caméra » instead, and
+// the request follows that tap (validated by the user on 2026-12-21).
+function toCamera() {
+  if (cameraLive() || parkedAlive()) return void backToLive()
+  log('caméra éteinte : bouton « Ouvrir la caméra »')
+  dropHold()
+  setFromHistory(false)
+  photoGen++
+  note(PHOTO_KEY, false)
+  rotateBtn.hidden = true
+  photoBitmap?.close()
+  photoBitmap = null
+  frozenBitmap?.close()
+  frozenBitmap = null
+  releaseStill()
+  closeSheet(false)
+  scene = null
+  anchor = null
+  draw()
+  setMode('off')
+  freezeBtn.textContent = 'Caméra'
+  freezeBtn.classList.add('on')
+  setStatus('')
+  $('camera-off').hidden = false
+}
+$('open-camera').addEventListener('click', () => void backToLive())
+
 // « Fermer » on a frozen image or a photo: back to the camera.
 $('close').addEventListener('click', () => {
   if (mode === 'photo' && fromHistory) return leaveHistoryScan()
-  if (mode === 'frozen' || mode === 'photo' || mode === 'off') void backToLive()
+  if (mode === 'frozen' || mode === 'photo' || mode === 'off') toCamera()
 })
 
 // Leaving the « Scanner » tab: the camera is parked (nothing read or drawn
@@ -2703,7 +2736,7 @@ function pause() {
 function resume() {
   if (!pausedByTab) return
   pausedByTab = false
-  if (mode === 'off') void backToLive()
+  if (mode === 'off') toCamera()
 }
 
 // Freezes the image: the last camera frame is kept and the camera parked
@@ -3038,7 +3071,7 @@ function cancelPicking() {
     return
   }
   // Otherwise back to the camera (the previous image was freed).
-  if (mode === 'picking' || (mode === 'photo' && !photoBitmap)) void backToLive()
+  if (mode === 'picking' || (mode === 'photo' && !photoBitmap)) toCamera()
 }
 
 for (const id of ['photo', 'photo-intro']) {
