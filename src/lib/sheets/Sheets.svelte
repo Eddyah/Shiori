@@ -36,11 +36,13 @@
   }
   // Swipe the sheet down to close it (asked by the user on 2026-12-21): from
   // its top bar, or from its content once scrolled to the top. Let go past
-  // a fifth of its height (160 pt at most), or flicked down, and it closes;
-  // otherwise it springs back.
+  // 70 pt, or flicked down, and it closes as fast as the bottom panel does
+  // (asked by the user on 2026-12-21: it felt slow); otherwise it springs back.
   let sheetEl = $state<HTMLElement>()
   let drag = $state(0)
   let settling = $state(false)
+  // Closed by a swipe: it leaves at once, from where the finger let go.
+  let swiped = false
   $effect(() => {
     const el = sheetEl
     if (!el) return
@@ -77,7 +79,10 @@
       if (mode === 'drag') {
         // px per ms over the last move, still moving when the finger left.
         const flick = e.timeStamp - lastT < 80 && speed > 0.5
-        if (drag > Math.min(160, el.offsetHeight / 5) || flick) closeSheets()
+        if (drag > 70 || flick) {
+          swiped = true
+          closeSheets()
+        }
         else {
           settling = true
           drag = 0
@@ -105,7 +110,11 @@
   function sheetOut(node: Element) {
     const h = (node as HTMLElement).offsetHeight
     const from = drag
+    if (swiped) return { duration: ms(110), easing: cubicOut, css: (_t: number, u: number) => `transform:translateY(${from + u * (h - from)}px)` }
     return { duration: ms(240), easing: cubicIn, css: (_t: number, u: number) => `transform:translateY(${from + u * (h - from)}px)` }
+  }
+  function fadeOut(node: Element) {
+    return fade(node, { duration: swiped ? 110 : 200 })
   }
   function slideIn(_: Element) {
     const x = 28 * dir
@@ -113,7 +122,10 @@
   }
   // Once closed, the next sheet starts undragged.
   $effect(() => {
-    if (!top) drag = 0
+    if (!top) {
+      drag = 0
+      setTimeout(() => (swiped = false), 150)
+    }
   })
 
   const onkey = (e: KeyboardEvent) => {
@@ -124,7 +136,7 @@
 <svelte:window onkeydown={onkey} />
 
 {#if top}
-  <div class="overlay" role="presentation" onclick={closeSheets} transition:fade style:opacity={drag ? Math.max(0.2, 1 - drag / 500) : undefined}></div>
+  <div class="overlay" role="presentation" onclick={closeSheets} in:fade out:fadeOut style:opacity={drag ? Math.max(0.2, 1 - drag / 500) : undefined}></div>
   <div
     class={['sheet', { settling }]}
     role="dialog"

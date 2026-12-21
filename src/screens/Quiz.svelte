@@ -423,11 +423,6 @@
   .choice.right { background: var(--ok); color: #fff; box-shadow: none; }
   .choice.wrong { background: var(--seal); color: var(--on-seal); box-shadow: none; }
   .choice.dim { opacity: 0.45; }
-  /* Micro-animations (off with « Animations »): the right answer glows, a wrong one shakes. */
-  .choice.right, .typed input.right { animation: glow 0.3s ease-out; }
-  .choice.wrong, .typed input.wrong { animation: shake 0.3s ease-in-out; }
-  @keyframes glow { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 70%, transparent); } to { box-shadow: 0 0 0 9px transparent; } }
-  @keyframes shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
   .typed { display: flex; flex-direction: column; gap: 10px; }
   .typed input {
     height: 56px; padding: 0 16px; border: 0; border-radius: 14px; background: var(--card); color: var(--ink);

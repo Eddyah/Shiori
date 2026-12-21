@@ -1211,12 +1211,10 @@ function bubbleAt(x: number, y: number) {
 // Micro-animations (asked by the user on 2026-12-21, all off with the
 // « Animations » setting): after a new read of a still image, the furigana
 // and the marks appear bubble by bubble, numbers popping (about 0.3 s in
-// all); a bubble touched pulses once. Only redraws of the overlay.
+// all). Only redraws of the overlay. (A pulse on the touched bubble was
+// removed at the user's request on 2026-12-21.)
 const REVEAL_FADE = 140
-const PULSE_MS = 320
 let reveal: { t0: number; idx: Map<Bubble, number>; step: number } | null = null
-let pulse: { b: Bubble; t0: number } | null = null
-let pulsedFocus: Bubble | null = null
 let drawA = 1 // reveal of the bubble being drawn, 0 to 1
 let animFrame = 0
 function revealOf(b: Bubble, now: number) {
@@ -1283,10 +1281,6 @@ function draw() {
 
   const focus = sheet.hidden ? null : focusedBubble()
   const now = performance.now()
-  if (focus !== pulsedFocus) {
-    pulsedFocus = focus
-    pulse = focus && moving() ? { b: focus, t0: now } : null
-  }
   drawTouched(ctx)
   // Numbers already drawn: bubbles and sentences keep away from each other.
   const taken: { x: number; y: number }[] = []
@@ -1337,10 +1331,9 @@ function draw() {
   drawA = 1
   lastBadges = taken
   updateShift()
-  // Still appearing or pulsing: draw again at the next frame.
+  // Still appearing: draw again at the next frame.
   if (reveal && now - reveal.t0 > (reveal.idx.size - 1) * reveal.step + REVEAL_FADE) reveal = null
-  if (pulse && now - pulse.t0 > PULSE_MS) pulse = null
-  if ((reveal || pulse) && !animFrame) animFrame = requestAnimationFrame(() => {
+  if (reveal && !animFrame) animFrame = requestAnimationFrame(() => {
     animFrame = 0
     draw()
   })
@@ -1394,19 +1387,6 @@ function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean, ta
     ctx.closePath()
   } else ctx.roundRect(b.r.x - pad, b.r.y - pad, b.r.w + 2 * pad, b.r.h + 2 * pad, 8)
   ctx.stroke()
-  // Touched: a halo that widens and fades, once.
-  if (focused && pulse?.b === b) {
-    const k = Math.min(1, (performance.now() - pulse.t0) / PULSE_MS)
-    const e = 1 - (1 - k) ** 2
-    const grow = pad + 2 + 9 * e
-    ctx.save()
-    ctx.globalAlpha = 0.55 * (1 - k)
-    ctx.lineWidth = 3
-    ctx.beginPath()
-    ctx.roundRect(b.r.x - grow, b.r.y - grow, b.r.w + 2 * grow, b.r.h + 2 * grow, 8 + 9 * e)
-    ctx.stroke()
-    ctx.restore()
-  }
   // Its number; hidden once the bubble is touched (its text is in the panel),
   // so that it never hides the text being read.
   if (b.num && !focused) {
@@ -1639,12 +1619,10 @@ function refreshSheet() {
   const list = sheetMode === 'auto' ? tightBubbles : [focusedBubble()].filter((b): b is Bubble => !!b)
   if (!list.length) return closeSheet(false)
   const key = list.map((b) => `${b.num}:${b.text}`).join('|') + `#${settings.known}#${masteredSig}`
-  // Opening: rises with a slight bounce (micro-animation).
+  // Opening: slides up, without a bounce (removed at the user's request on
+  // 2026-12-21).
   if (sheet.hidden && moving())
-    sheet.animate(
-      [{ transform: 'translateY(48px)', opacity: 0 }, { transform: 'translateY(-5px)', opacity: 1, offset: 0.65 }, { transform: 'translateY(0)', opacity: 1 }],
-      { duration: 280, easing: 'cubic-bezier(0.25, 0.8, 0.35, 1)' },
-    )
+    sheet.animate([{ transform: 'translateY(48px)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' })
   sheet.hidden = false
   sheet.classList.toggle('peek', peeking())
   sheetTitle.textContent = sheetMode !== 'auto' ? 'Texte de la bulle' : sheetLabel(list)
@@ -1975,10 +1953,10 @@ sheet.addEventListener('touchstart', (e) => {
 sheet.addEventListener('touchmove', (e) => {
   if (dragY === null) return
   dragDy = e.touches[0].clientY - dragY
-  // It follows the finger at once; pulled up, it only gives a little.
+  // It follows the finger at once, downwards only.
   sheet.style.transition = 'none'
   if (dragDy <= 0) {
-    sheet.style.transform = moving() && dragDy < 0 ? `translateY(${Math.max(-14, dragDy * 0.15)}px)` : ''
+    sheet.style.transform = ''
     return
   }
   e.preventDefault()
@@ -1991,8 +1969,8 @@ sheet.addEventListener('touchend', () => {
     sheet.style.transition = ''
     return closeSheet()
   }
-  // Let go: back in place with a slight bounce.
-  sheet.style.transition = moving() ? 'transform 0.28s cubic-bezier(0.34, 1.45, 0.64, 1)' : ''
+  // Let go: back in place, without a bounce.
+  sheet.style.transition = moving() ? 'transform 0.2s ease-out' : ''
   sheet.style.transform = ''
   setTimeout(() => dragY === null && (sheet.style.transition = ''), 300)
 })
@@ -2264,8 +2242,6 @@ async function processOnce(maxSide: number) {
   if (!src || busy) return
   busy = true
   pauseDownload(true)
-  // A still image being read: a thin glow sweeps it (CSS, #sweep).
-  if (mode !== 'live' || hold) stageEl_.classList.add('reading')
   let bitmap: ImageBitmap | null = null
   try {
     await straighten()
@@ -2341,7 +2317,6 @@ async function processOnce(maxSide: number) {
     bitmap?.close()
     busy = false
     pauseDownload(false)
-    stageEl_.classList.remove('reading')
   }
 }
 

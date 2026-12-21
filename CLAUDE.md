@@ -181,8 +181,9 @@ This file guides Claude when working in this repo.
   frozen image or a photo and back; sheets slide up, and down when closed;
   moving to another sheet of the stack slides its content sideways. Swipe a
   sheet down to close it (asked 2026-12-21): from its top bar, or from its
-  content once scrolled to the top; past a fifth of its height (160 pt at
-  most) or flicked, it closes from where the finger left it, else springs
+  content once scrolled to the top; past 70 pt (like the bottom panel) or
+  flicked, it closes from where the finger left it in 0.11 s (the user found
+  the first version, a fifth of its height and 0.24 s, slow), else springs
   back. Test: `scripts/test/motion.cjs`.
 - « Animations » setting (asked by the user on 2026-12-21, Réglages →
   Apparence, on by default, `motion`): off, or when the iPhone asks for
@@ -223,17 +224,19 @@ This file guides Claude when working in this repo.
   `scripts/test/launch.cjs`.
 - Micro-animations (asked by the user on 2026-12-21, each about 0.3 s at
   most, never delaying a read, all off with the setting): a cream flash
-  when the page freezes (`flash`, held frame or « Figer »); a thin glow
-  sweeping a still image while it is read (`#sweep`, class `reading` on
-  `#stage`); after a new read of a still image, furigana and marks appear
-  bubble by bubble, numbers popping (`startReveal`, redraws of the
-  overlay); a touched bubble pulses once (`pulse`); « Ajouter au carnet »
-  drops a small bookmark into the Carnet tab (`dropBookmark`); the panel
-  rises with a slight bounce, follows the finger and springs back, its word
-  lines come in one after the other; quiz: the right answer glows, a wrong
-  one shakes, the mastery bar fills from before to after. Not done, on
-  purpose: strokes drawn by themselves when the kanji sheet opens
-  (« Animer » does it on demand). Test: `scripts/test/anim.cjs`.
+  when the page freezes (`flash`, held frame or « Figer »); after a new read
+  of a still image, furigana and marks appear bubble by bubble, numbers
+  popping (`startReveal`, redraws of the overlay); the panel slides up
+  (no overshoot), follows the finger and slides back, its word lines come in
+  one after the other; quiz: the mastery bar fills from before to after.
+  Removed at her request after trying them on the iPhone (2026-12-21), do
+  not bring them back: a glow sweeping the page while it is read, a pulse
+  on the touched bubble, the panel's bounce (opening and spring-back, and
+  its upward give), the bookmark dropping into the Carnet tab on « Ajouter »,
+  the quiz's glow on the right answer and shake on a wrong one (the colours
+  still say it). Not done, on purpose: strokes drawn by themselves when the
+  kanji sheet opens (« Animer » does it on demand). Test:
+  `scripts/test/anim.cjs`.
 - History (milestone 4, 2026-12-21; spec = the plan's « Historique » and the
   validated mockup): `src/history.ts`, IndexedDB store `scans` (database
   version 2, now 3, opened in `src/db.ts`, shared with the Carnet). Each read of a

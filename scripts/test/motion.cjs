@@ -80,6 +80,12 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(56), ok ? 
   await p.waitForTimeout(400)
   const tf = await p.evaluate(() => document.querySelector('.sheet')?.style.transform || 'none')
   check(`short slow drag: springs back (${tf})`, (await p.locator('.sheet').count()) === 1 && tf === 'none')
+  // Slow drag of 90 pt, then let go: closes as fast as the bottom panel
+  // (past 70 pt, gone in about 0.11 s; asked 2026-12-21).
+  await drag(90, 10, 40)
+  await p.waitForTimeout(220)
+  check('slow drag past 70 pt: sheet gone within 0.22 s', (await p.locator('.sheet').count()) === 0)
+  await open()
   await drag(260)
   await p.waitForTimeout(500)
   check('long drag down: sheet closed', (await p.locator('.sheet').count()) === 0)

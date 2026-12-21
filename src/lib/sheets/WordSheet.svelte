@@ -2,7 +2,6 @@
   // Word sheet (mockup « Écrans de l'app », validated 2026-12-20): reading,
   // word, JLPT level, English senses (JMdict), Écouter, then its kanji as
   // tiles; touching one opens its full sheet.
-  import { dropBookmark } from '../motion'
   import Icon from '../Icon.svelte'
   import Stamp from './Stamp.svelte'
   import KanjiTile from './KanjiTile.svelte'
@@ -18,9 +17,8 @@
   let { w, onkanji }: { w: WordRef; onkanji: (ch: string) => void } = $props()
 
   const saved = $derived($myWords.has(wordId(w.word, w.reading)))
-  async function toggle(e?: Event) {
+  async function toggle() {
     if (saved) return void removeWord(wordId(w.word, w.reading))
-    dropBookmark(e?.currentTarget as Element | null)
     const lv = level ?? (await wordLevel(w.word, w.reading).catch(() => null))
     await saveWord({ word: w.word, reading: w.reading, senses: w.senses, level: lv, context: w.context, book: w.book })
   }

@@ -1,7 +1,6 @@
 <script lang="ts">
   // « Ajouter » / « Ajouté » for a kanji (mockup « Écrans de l'app »): saves
   // it to the Carnet (Kanji tab); touching « Ajouté » takes it out again.
-  import { dropBookmark } from '../motion'
   import Icon from '../Icon.svelte'
   import { kanjiInfo, kanjiLevel, type KanjiInfo } from '../../kanji'
   import { myKanji, removeKanji, saveKanji } from '../../mywords'
@@ -9,9 +8,8 @@
   let { ch, info, from, book }: { ch: string; info?: KanjiInfo | null; from?: string; book?: string } = $props()
 
   const saved = $derived($myKanji.has(ch))
-  async function toggle(e?: Event) {
+  async function toggle() {
     if (saved) return void removeKanji(ch)
-    dropBookmark(e?.currentTarget as Element | null)
     const k = info ?? (await kanjiInfo(ch).catch(() => null))
     await saveKanji({ ch, meanings: k?.m ?? [], on: k?.on ?? [], kun: k?.kun ?? [], level: kanjiLevel(ch), from, book })
   }

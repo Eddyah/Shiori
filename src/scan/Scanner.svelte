@@ -45,7 +45,6 @@
   <video id="video" playsinline muted autoplay></video>
   <canvas id="still" hidden></canvas>
   <canvas id="overlay"></canvas>
-  <div id="sweep" aria-hidden="true"></div>
   <div id="flash" aria-hidden="true"></div>
 
   <section id="intro">

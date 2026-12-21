@@ -2,10 +2,12 @@
 // setting. Usage, after a test build (VITE_TEST=1 npm run build, npx vite
 // preview --port 5200) and python3 scripts/test/gen-pages.py /tmp/synth:
 //   node scripts/test/anim.cjs http://localhost:5200/
-// With animations on: the glow sweeps the photo while it is read, the
-// furigana and marks appear bubble by bubble (alpha of the overlay rising
+// With animations on: no glow while the photo is read (removed 2026-12-21),
+// the furigana and marks appear bubble by bubble (alpha of the overlay rising
 // over several frames, under 0.5 s), the panel's word lines come in one
-// after the other, « Ajouter au carnet » drops a bookmark, the held page flashes.
+// after the other, the held page flashes. Removed at the user's request on
+// 2026-12-21, checked absent: the glow, the bookmark dropping into the Carnet
+// tab, the panel's bounce (it rises without overshooting).
 // Off: everything at once, nothing added. Screenshots in /tmp/shots/anim-*.png.
 const { chromium } = require('playwright')
 const URL = process.argv[2]
@@ -20,6 +22,15 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(66), ok ? 
     const p = await ctx.newPage()
     p.on('pageerror', (e) => { bad++; console.log('PAGEERROR', e.message) })
     p.on('console', (m) => { if (/Content.Security.Policy/i.test(m.text())) { bad++; console.log('CSP FAIL', m.text()) } })
+    // Keyframes of every animation of the bottom panel (no overshoot wanted).
+    await p.addInitScript(() => {
+      window.__sheetAnims = []
+      const animate = Element.prototype.animate
+      Element.prototype.animate = function (k, o) {
+        if (this.id === 'sheet') window.__sheetAnims.push(JSON.stringify(k))
+        return animate.call(this, k, o)
+      }
+    })
     await p.addInitScript((motion) => {
       localStorage.setItem('shiori1.onboarded', '1')
       localStorage.setItem('shiori1.settings', JSON.stringify({ backend: 'wasm', theme: 'dark', motion }))
@@ -40,21 +51,18 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(66), ok ? 
         const d = c.getImageData(0, 0, 108, 233).data
         let sum = 0
         for (let i = 3; i < d.length; i += 4) sum += d[i]
-        window.__frames.push({ t: performance.now() - t0, reading: document.getElementById('stage').classList.contains('reading'), sum })
+        window.__frames.push({ t: performance.now() - t0, sum })
         requestAnimationFrame(tick)
       }
       requestAnimationFrame(tick)
     })
     const prev = await p.evaluate(() => document.getElementById('status').innerText)
     await p.setInputFiles('#photo-intro', '/tmp/synth/manga1.jpg')
-    // Mid-read screenshot (the glow).
-    await p.waitForFunction(() => document.getElementById('stage').classList.contains('reading'), null, { timeout: 60000 }).catch(() => {})
     await p.waitForTimeout(600)
-    await p.screenshot({ path: `/tmp/shots/anim-${tag}-reading.png` })
+    check(`${tag}: no glow while the photo is read`, !(await p.evaluate(() => !!(document.getElementById('sweep') || document.querySelector('#stage.reading')))))
     await p.waitForFunction((prev) => { const s = document.getElementById('status').innerText; return /zones/.test(s) && s !== prev }, prev, { timeout: 240000 })
     await p.waitForTimeout(1200)
     const f = await p.evaluate(() => window.__frames)
-    check(`${tag}: glow class while the photo is read`, f.some((x) => x.reading) && !f[f.length - 1].reading)
     const max = Math.max(...f.map((x) => x.sum))
     const first = f.findIndex((x) => x.sum > max * 0.02)
     const full = f.findIndex((x) => x.sum >= max * 0.98)
@@ -68,7 +76,9 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(66), ok ? 
     const rise = await p.locator('#sheet-text .words li.rise').count()
     const lines = await p.locator('#sheet-text .words li').count()
     check(`${tag}: panel word lines ${motion ? 'cascade' : 'plain'} (${rise}/${lines})`, lines > 0 && (motion ? rise === lines : rise === 0))
-    // « Ajouter au carnet »: the bookmark dropping to the Carnet tab.
+    const sa = await p.evaluate(() => window.__sheetAnims)
+    check(`${tag}: panel ${motion ? 'rises without a bounce' : 'appears at once'} (${sa.length})`, motion ? sa.length > 0 && sa.every((k) => !/translateY\(-/.test(k)) : sa.length === 0)
+    // « Ajouter au carnet »: no bookmark dropping to the Carnet tab any more.
     await p.locator('#sheet-text .words li').first().click()
     const add = p.locator('.sheet button', { hasText: 'Ajouter au carnet' })
     await add.waitFor({ timeout: 5000 })
@@ -76,7 +86,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(66), ok ? 
     await p.waitForTimeout(60)
     const drop = await p.evaluate(() => [...document.body.children].some((e) => e.style.position === 'fixed' && e.style.zIndex === '300'))
     await p.screenshot({ path: `/tmp/shots/anim-${tag}-drop.png` })
-    check(`${tag}: « Ajouter au carnet » ${motion ? 'drops a bookmark' : 'drops nothing'}`, drop === motion)
+    check(`${tag}: « Ajouter au carnet » drops nothing`, !drop)
     await p.waitForTimeout(500)
     check(`${tag}: no bookmark left afterwards`, !(await p.evaluate(() => [...document.body.children].some((e) => e.style.zIndex === '300'))))
     await p.locator('.sheet button', { hasText: 'Dans le carnet' }).waitFor({ timeout: 3000 })
