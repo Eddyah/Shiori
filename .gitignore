@@ -26,6 +26,9 @@ public/jlpt-words.json
 *.y4m
 *.mp4
 *.mov
+*.m4v
+*.webm
+*.avif
 !public/icon-*.png
 captures/
 test-images/

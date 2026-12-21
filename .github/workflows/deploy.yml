@@ -58,6 +58,11 @@ jobs:
           mkdir -p shared/models shared/cache out
           build() { # $1: branch folder, $2: path on the site
             local dir="site/$1"
+            # No image other than the app icons may be in the repo (public).
+            # (Checked only once the branch has the script.)
+            if [ -f "$dir/scripts/check-images.sh" ]; then
+              (cd "$dir" && sh scripts/check-images.sh)
+            fi
             mkdir -p "$dir/public/models" "$dir/.cache"
             cp -r shared/models/. "$dir/public/models/"
             cp -r shared/cache/. "$dir/.cache/"
