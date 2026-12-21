@@ -4,7 +4,7 @@
   import { push } from '../lib/motion'
   import { settings, type Settings, type Theme } from '../lib/settings'
   import { scanner } from '../scan/bridge'
-  import { kanjiDate } from '../kanji'
+  import Licences from './Licences.svelte'
 
   let { onclose }: { onclose: () => void } = $props()
 
@@ -17,8 +17,7 @@
 
   let rows = $state<[string, string][]>([])
   let lastText = $state('')
-  let jmdict = $state('')
-  let kanjidic = $state('')
+  let licencesOpen = $state(false)
   let copied = $state('Copier les mesures')
   const version = __APP_VERSION__
   // During the tests, v1 is published at /v1/ next to the prototype.
@@ -32,8 +31,6 @@
 
   onMount(() => {
     void refresh()
-    void scanner.then((api) => api.jmdictDate()).then((d) => (jmdict = d))
-    void kanjiDate().then((d) => (kanjidic = d))
   })
 
   async function copy() {
@@ -155,21 +152,19 @@
   <div class="card group about">
     <p>Shiori, version {version}.</p>
     <p>Tout se passe sur ce téléphone : aucune image ni aucun texte n'est envoyé.</p>
-    <p>
-      Sens des mots : <a href="https://www.edrdg.org/jmdict/j_jmdict.html">JMdict</a>, propriété de l’<a href="https://www.edrdg.org/">Electronic Dictionary Research and Development Group</a>,
-      utilisé selon sa <a href="https://www.edrdg.org/edrdg/licence.html">licence</a> (CC BY-SA 4.0).{jmdict ? ` Version du ${jmdict}.` : ''}
-    </p>
-    <p>
-      Kanji : <a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project">KANJIDIC2</a> (même groupe, CC BY-SA 4.0){kanjidic ? `, version du ${kanjidic}` : ''} ;
-      ordre des traits : <a href="https://kanjivg.tagaini.net/">KanjiVG</a> d’Ulrich Apel (CC BY-SA 3.0).
-    </p>
-    <p>Lecture : PaddleOCR (Apache 2.0), ppu-paddle-ocr (MIT), ONNX Runtime (MIT). Mots : kuromoji.js (Apache 2.0), dictionnaire IPADIC. Listes du JLPT (kanji et vocabulaire) de Jonathan Waller (CC BY, tanos.co.uk), vocabulaire tenu à jour par Open Anki JLPT Decks (MIT).</p>
-    <p>Shiori © 2026 Eddyah, tous droits réservés. Licences complètes : <a href="THIRD_PARTY_NOTICES.txt">THIRD_PARTY_NOTICES.txt</a>.</p>
+    <p>Sens des mots et kanji : JMdict et KANJIDIC2 (EDRDG, CC BY-SA 4.0), ordre des traits : KanjiVG (CC BY-SA 3.0). Shiori © 2026 Eddyah, tous droits réservés.</p>
+    <button type="button" class="row-link" onclick={() => (licencesOpen = true)}>
+      <span>Licences et sources</span><Icon name="chevron" size={16} />
+    </button>
     {#if prototype}
       <p><a href={prototype}>Ouvrir le prototype</a> (l'ancienne version, toujours en ligne pendant les essais).</p>
     {/if}
   </div>
 </section>
+
+{#if licencesOpen}
+  <Licences onclose={() => (licencesOpen = false)} />
+{/if}
 
 <style>
   .settings { z-index: 25; padding-bottom: max(32px, var(--safe-bottom)); }
@@ -200,4 +195,9 @@
   .last-text { margin: 0; white-space: pre-wrap; font-size: 15px; color: var(--ink2); }
   .about { font-size: 14px; color: var(--ink2); padding: 8px 16px; }
   .about p { margin: 8px 0; }
+  .row-link {
+    display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 48px;
+    margin: 4px 0; padding: 0; border: 0; border-top: 1px solid var(--line); background: none;
+    color: var(--ink); font: inherit; font-size: 15px; font-weight: 700; text-align: left;
+  }
 </style>

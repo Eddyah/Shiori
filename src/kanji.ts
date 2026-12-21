@@ -18,12 +18,12 @@ export type KanjiInfo = {
 const SHARDS = 64
 const base = new URL('kanji/', location.href).href
 const shards = new Map<number, Promise<Record<string, KanjiInfo>>>()
-let meta: Promise<{ created: string }> | null = null
+let meta: Promise<{ created: string; kanjivg?: string }> | null = null
 
 function getMeta() {
   meta ??= fetch(`${base}meta.json`).then((r) => {
     if (!r.ok) throw new Error(`données des kanji introuvables (${r.status})`)
-    return r.json() as Promise<{ created: string }>
+    return r.json() as Promise<{ created: string; kanjivg?: string }>
   })
   meta.catch(() => (meta = null))
   return meta
@@ -43,6 +43,15 @@ export async function kanjiInfo(ch: string): Promise<KanjiInfo | null> {
     shards.set(n, p)
   }
   return (await p)[ch] ?? null
+}
+
+/** KanjiVG release (« 20250816 »), for the licences screen. */
+export async function kanjiVgVersion(): Promise<string> {
+  try {
+    return (await getMeta()).kanjivg ?? ''
+  } catch {
+    return ''
+  }
 }
 
 /** KANJIDIC2 date, for the licences screen. */

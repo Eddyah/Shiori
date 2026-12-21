@@ -647,7 +647,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     `scripts/test/touched.cjs`. Quiz: `scripts/test/quiz.cjs` (both
     themes). Transitions and swipe down: `scripts/test/motion.cjs`.
     History, reopening, export and import: `scripts/test/history.cjs`
-    (both themes).
+    (both themes). Licences screen: `scripts/test/licences.cjs` (both
+    themes).
 11. **Layout of every scan screen** (asked by the user on 2026-12-21, after
     the bottom strip was fixed for the camera but still there on an imported
     photo): check the bottom bar, the panel and the edges of the screen on an
@@ -747,11 +748,19 @@ Report (not legal advice): https://claude.ai/artifact/9afvQ6yEbvYuwtCM3jMify
   needed, run `npm run build`, read the diff of `THIRD_PARTY_NOTICES.txt`
   (check any new licence: copyleft, attribution) and commit it with the
   change. Licence texts missing from packages are in `licenses/`.
-- Show a "Licences" screen in the app: JMdict and KANJIDIC2 (EDRDG,
-  CC BY-SA 4.0), KanjiVG (Ulrich Apel, CC BY-SA 3.0), JLPT lists by Jonathan
-  Waller (CC BY), models and libraries used. Data derived from these sources
-  stays under the same licence. KANJIDIC2, KanjiVG and the JLPT vocabulary
-  lists are in `DATA` since v1 milestone 2.
+- Licences screen (v1 milestone 5, 2026-12-21): Réglages → « Licences et
+  sources » (`src/screens/Licences.svelte`). One card per data source or
+  model (JMdict, KANJIDIC2, KanjiVG, JLPT lists, IPADIC, PaddleOCR models):
+  what Shiori uses it for, its owner, its licence (linked), the version in
+  use (dates from `jmdict/meta.json` and `kanji/meta.json`) and what was
+  changed for Shiori (CC BY-SA asks for it), plus a link to the source.
+  Libraries and fonts are read at run time from the served
+  `THIRD_PARTY_NOTICES.txt` (the « npm packages included in the app »
+  section), so the list follows the dependencies; `LIBS_FR` only adds a
+  French description. When a data source or model is added, add its card
+  to `data` in that screen as well as to `DATA`. The « À propos » card of
+  Réglages keeps a one-line credit. Data derived from these sources stays
+  under the same licence.
 
 ### Kanji data (v1, milestone 2)
 
