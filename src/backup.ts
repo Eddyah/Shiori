@@ -1,11 +1,13 @@
 // Export and import in one file (v1 milestone 4, plan validated 2026-12-20):
 // saved words and kanji with their quiz results, settings, and the scan
-// history, with its images or only their thumbnails. A JSON file the user
+// history, with its images or only their thumbnails, and the books (scans,
+// words and kanji keep their `book`; an older app ignores them). A JSON file the user
 // keeps (Files, AirDrop…): nothing is sent anywhere.
 import { get } from 'svelte/store'
 import { settings, DEFAULTS, type Settings } from './lib/settings'
 import { importItems, loadMyWords, myKanji, myWords, type MyKanji, type MyWord } from './mywords'
 import { loadScans, MAX_SCANS, putScan, scans, type ScanEntry } from './history'
+import { books, importBooks, loadBooks, type Book } from './books'
 
 const APP = 'shiori'
 const FORMAT = 1
@@ -29,7 +31,7 @@ export function exportSize(images: boolean): number {
 /** The whole export, built piece by piece (one string per scan, not one
  *  huge string: lighter on the phone's memory). */
 export async function exportBlob(images: boolean): Promise<Blob> {
-  await Promise.all([loadMyWords(), loadScans()])
+  await Promise.all([loadMyWords(), loadScans(), loadBooks()])
   const head = {
     app: APP,
     format: FORMAT,
@@ -37,6 +39,7 @@ export async function exportBlob(images: boolean): Promise<Blob> {
     settings: get(settings),
     words: [...get(myWords).values()],
     kanji: [...get(myKanji).values()],
+    books: get(books),
   }
   const parts: string[] = [JSON.stringify(head).slice(0, -1), ',"scans":[']
   let first = true
@@ -77,7 +80,7 @@ export async function saveFile(blob: Blob, name: string): Promise<'shared' | 'do
   return 'downloaded'
 }
 
-export type ImportReport = { words: number; kanji: number; scans: number; known: number; settings: boolean }
+export type ImportReport = { words: number; kanji: number; scans: number; known: number; books: number; settings: boolean }
 
 /** Reads an export: adds what is missing (words, kanji, scans), keeps what
  *  is already here, and takes the file's settings. */
@@ -88,6 +91,7 @@ export async function importFile(file: File): Promise<ImportReport> {
     settings?: Partial<Settings>
     words?: MyWord[]
     kanji?: MyKanji[]
+    books?: Book[]
     scans?: ScanOut[]
   }
   try {
@@ -97,6 +101,7 @@ export async function importFile(file: File): Promise<ImportReport> {
   }
   if (data?.app !== APP || typeof data.format !== 'number') throw new Error('ce fichier n’est pas un export de Shiori')
   if (data.format > FORMAT) throw new Error('export d’une version plus récente de Shiori : mets l’app à jour')
+  const nBooks = await importBooks(Array.isArray(data.books) ? data.books : [])
   const added = await importItems(Array.isArray(data.words) ? data.words : [], Array.isArray(data.kanji) ? data.kanji : [])
   await loadScans()
   const have = new Set(get(scans).map((s) => s.id))
@@ -131,5 +136,5 @@ export async function importFile(file: File): Promise<ImportReport> {
     settings.update((s) => ({ ...s, ...keep }))
     took = true
   }
-  return { ...added, scans: nScans, known, settings: took }
+  return { ...added, scans: nScans, known, books: nBooks, settings: took }
 }

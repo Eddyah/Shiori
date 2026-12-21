@@ -14,7 +14,7 @@
   import { canSpeak, speak } from '../speak'
   import AddKanji from './AddKanji.svelte'
 
-  let { ch, from, onword }: { ch: string; from?: string; onword: (w: WordRef) => void } = $props()
+  let { ch, from, book, onword }: { ch: string; from?: string; book?: string; onword: (w: WordRef) => void } = $props()
 
   let k = $state<KanjiInfo | null | undefined>(undefined)
   let error = $state('')
@@ -55,7 +55,7 @@
   <div class="info">
     <p class="mean">{k?.m?.slice(0, 4).join(', ') ?? (k === null ? 'Kanji rare, absent de KANJIDIC2' : '…')}</p>
     {#if facts}<p class="small">{facts}</p>{/if}
-    {#if k !== undefined}<div class="addrow"><AddKanji {ch} info={k} {from} /></div>{/if}
+    {#if k !== undefined}<div class="addrow"><AddKanji {ch} info={k} {from} {book} /></div>{/if}
   </div>
   <Stamp level={kanjiLevel(ch)} />
 </div>

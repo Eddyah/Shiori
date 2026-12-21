@@ -6,12 +6,21 @@
   import './scanner.css'
   import Icon from '../lib/Icon.svelte'
   import { scanner, type ScanMode } from './bridge'
+  import BookPicker from '../lib/BookPicker.svelte'
+  import { books, currentBook, loadBooks } from '../books'
 
   let { active, onmode }: { active: boolean; onmode: (m: ScanMode) => void } = $props()
   let ready = $state(false)
   let mode = $state<ScanMode>('intro')
   let fromHistory = $state(false)
   const logo = `${import.meta.env.BASE_URL}logo.svg`
+
+  // Book in progress (src/books.ts): shown on the camera, the frozen image
+  // and the photo; touching it picks another one or « Aucun livre ».
+  void loadBooks()
+  let picking = $state(false)
+  const bookName = $derived($books.find((b) => b.id === $currentBook)?.title ?? '')
+  const showBook = $derived(!fromHistory && (mode === 'live' || mode === 'frozen' || mode === 'photo'))
 
   onMount(() => {
     void import('./scanner')
@@ -62,6 +71,12 @@
 
   <div id="status" aria-live="polite"></div>
 
+  {#if showBook}
+    <button id="book-chip" type="button" class={{ none: !bookName }} aria-label={bookName ? `Livre en cours : ${bookName}. Changer de livre` : 'Aucun livre en cours. Choisir un livre'} onclick={() => (picking = true)}>
+      <Icon name="book" size={15} /><span>{bookName || 'Aucun livre'}</span>
+    </button>
+  {/if}
+
   <!-- Camera off (not opened since launch, or stopped after 10 min on
        standby): opened only when asked, so the iOS permission request follows
        a tap. -->
@@ -97,3 +112,15 @@
   </section>
 
 </main>
+
+{#if picking}
+  <BookPicker
+    title="Livre en cours"
+    selected={$currentBook}
+    onpick={(id) => {
+      currentBook.set(id)
+      picking = false
+    }}
+    onclose={() => (picking = false)}
+  />
+{/if}

@@ -32,6 +32,7 @@ export type ScanEntry = {
   items: OcrItem[]
   tokens: Token[][]
   textMode?: 'manga' | 'texte' // « Manga / Texte » forced on that image
+  book?: string // book it belongs to (src/books.ts)
 }
 
 export const scans = writable<ScanEntry[]>([]) // newest first

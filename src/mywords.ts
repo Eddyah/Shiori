@@ -15,6 +15,7 @@ export type MyWord = {
   senses: string[]
   level: number | null
   context?: string // bubble or sentence where it was found
+  book?: string // book of the scan it was found in (src/books.ts)
   added: number
   quiz?: QuizResults
 }
@@ -25,6 +26,7 @@ export type MyKanji = {
   kun: string[]
   level: number | null
   from?: string // word it was saved from
+  book?: string // book of the scan it was found in
   added: number
   quiz?: QuizResults
 }
@@ -81,6 +83,8 @@ export async function saveWord(w: Omit<MyWord, 'id' | 'added'> & { added?: numbe
   if (rec.context === undefined) delete rec.context
   const prev = get(myWords).get(rec.id)
   if (prev?.quiz) rec.quiz = prev.quiz
+  rec.book ??= prev?.book
+  if (rec.book === undefined) delete rec.book
   myWords.update((m) => new Map(m).set(rec.id, rec))
   persist()
   await run('words', 'readwrite', (s) => s.put(rec)).catch(fail)
@@ -117,6 +121,8 @@ export async function saveKanji(k: Omit<MyKanji, 'added'> & { added?: number }) 
   if (rec.from === undefined) delete rec.from
   const prev = get(myKanji).get(rec.ch)
   if (prev?.quiz) rec.quiz = prev.quiz
+  rec.book ??= prev?.book
+  if (rec.book === undefined) delete rec.book
   myKanji.update((m) => new Map(m).set(rec.ch, rec))
   persist()
   await run('kanji', 'readwrite', (s) => s.put(rec)).catch(fail)
@@ -129,6 +135,22 @@ export async function removeKanji(ch: string) {
     return n
   })
   await run('kanji', 'readwrite', (s) => s.delete(ch)).catch(fail)
+}
+
+/** A book deleted (src/books.ts): its words and kanji stay, without a book. */
+export async function clearBook(book: string) {
+  for (const w of get(myWords).values()) {
+    if (w.book !== book) continue
+    const { book: _, ...next } = w
+    myWords.update((m) => new Map(m).set(w.id, next))
+    await run('words', 'readwrite', (s) => s.put(next)).catch(fail)
+  }
+  for (const k of get(myKanji).values()) {
+    if (k.book !== book) continue
+    const { book: _, ...next } = k
+    myKanji.update((m) => new Map(m).set(k.ch, next))
+    await run('kanji', 'readwrite', (s) => s.put(next)).catch(fail)
+  }
 }
 
 /** Import (src/backup.ts): adds the words and kanji not saved yet; those

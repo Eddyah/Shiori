@@ -16,6 +16,7 @@
   import { toKana } from '../romaji'
   import { lookupEntry, searchEnglish, searchJapanese, type Card } from '../dict'
   import { kanjiInfo, type KanjiInfo } from '../kanji'
+  import { books, loadBooks } from '../books'
 
   const KANJI = /[\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{3134f}]/u
   import { isWeak, mastery } from '../quiz'
@@ -25,7 +26,11 @@
   let tab = $state<'words' | 'kanji'>('words')
   let query = $state('')
   let filter = $state<'all' | 'weak' | 1 | 2 | 3 | 4 | 5>('all')
+  // Filter « par livre » (asked 2026-12-21): words and kanji saved from a
+  // scan of that book.
+  let bookFilter = $state('')
   void loadMyWords()
+  void loadBooks()
 
   const words = $derived([...$myWords.values()].sort((a, b) => b.added - a.added))
   const kanji = $derived([...$myKanji.values()].sort((a, b) => b.added - a.added))
@@ -39,14 +44,15 @@
   // Search in kana too: katakana typed or read match their hiragana.
   const norm = (s: string) => kataToHira(s.trim().toLowerCase())
   const q = $derived(norm(query))
-  const keep = (level: number | null, m: number | null) => (filter === 'all' ? true : filter === 'weak' ? isWeak(m) : level === filter)
+  const keep = (level: number | null, m: number | null, book?: string) =>
+    (!bookFilter || book === bookFilter) && (filter === 'all' ? true : filter === 'weak' ? isWeak(m) : level === filter)
   const shownWords = $derived(
-    words.filter((w) => keep(w.level, mw(w)) && (!q || norm(w.word).includes(q) || norm(w.reading).includes(q) || inReading(w.reading) || w.senses.some((s) => s.toLowerCase().includes(q)))),
+    words.filter((w) => keep(w.level, mw(w), w.book) && (!q || norm(w.word).includes(q) || norm(w.reading).includes(q) || inReading(w.reading) || w.senses.some((s) => s.toLowerCase().includes(q)))),
   )
   const shownKanji = $derived(
     kanji.filter(
       (k) =>
-        keep(k.level, mk(k)) &&
+        keep(k.level, mk(k), k.book) &&
         (!q || k.ch === query.trim() || [...k.on, ...k.kun].some((r) => { const n = norm(r).replace(/[.-]/g, ''); return n.includes(q) || (!!kana && n.includes(kana)) }) || k.meanings.some((m) => m.toLowerCase().includes(q))),
     ),
   )
@@ -142,6 +148,15 @@
       <button type="button" class={{ on: filter === l }} onclick={() => (filter = l)}>N{l}</button>
     {/each}
   </div>
+  {#if $books.length}
+    <label class={['bookf', { on: !!bookFilter }]}>
+      <Icon name="book" size={16} />
+      <select bind:value={bookFilter} aria-label="Filtrer par livre">
+        <option value="">Tous les livres</option>
+        {#each $books as b (b.id)}<option value={b.id}>{b.title}</option>{/each}
+      </select>
+    </label>
+  {/if}
 
   {#if $storeError}<p class="small error">{$storeError}</p>{/if}
 
@@ -288,6 +303,11 @@
     font-size: 13px; font-weight: 700;
   }
   .chips button.on { background: var(--strong); color: var(--on-strong); }
+  .bookf {
+    display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; margin: -4px 0 14px; border-radius: 12px; background: var(--card); color: var(--shu);
+  }
+  .bookf select { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--ink); font-size: 14px; font-weight: 700; outline: none; appearance: none; }
+  .bookf.on { box-shadow: inset 0 0 0 1.5px var(--shu); }
   .list { list-style: none; margin: 0; padding: 0; }
   .list li + li { border-top: 1px solid var(--line); }
   .list button {

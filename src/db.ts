@@ -1,8 +1,9 @@
 // The app's IndexedDB database `shiori1` (apart from the prototype's
 // storage): `words` and `kanji` (Carnet, src/mywords.ts), `scans` (history,
-// src/history.ts, added in version 2).
+// src/history.ts, added in version 2), `books` (books of the history,
+// src/books.ts, added in version 3).
 const DB = 'shiori1'
-const VERSION = 2
+const VERSION = 3
 let dbp: Promise<IDBDatabase> | null = null
 
 export function db(): Promise<IDBDatabase> {
@@ -13,6 +14,7 @@ export function db(): Promise<IDBDatabase> {
       if (!d.objectStoreNames.contains('words')) d.createObjectStore('words', { keyPath: 'id' })
       if (!d.objectStoreNames.contains('kanji')) d.createObjectStore('kanji', { keyPath: 'ch' })
       if (!d.objectStoreNames.contains('scans')) d.createObjectStore('scans', { keyPath: 'id' })
+      if (!d.objectStoreNames.contains('books')) d.createObjectStore('books', { keyPath: 'id' })
     }
     rq.onsuccess = () => {
       // Another tab opening a newer version: let it upgrade.
@@ -29,7 +31,7 @@ export function db(): Promise<IDBDatabase> {
   return dbp
 }
 
-export type StoreName = 'words' | 'kanji' | 'scans'
+export type StoreName = 'words' | 'kanji' | 'scans' | 'books'
 
 /** One request in its own transaction, resolved once it is written. */
 export function run<T>(store: StoreName, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {

@@ -32,7 +32,7 @@
     if (top?.kind !== 'kanji' || index < 0) return
     const ch = siblings[(index + d + siblings.length) % siblings.length]
     dir = d
-    sheets.update((s) => [...s.slice(0, -1), { kind: 'kanji', ch, from: top.from }])
+    sheets.update((s) => [...s.slice(0, -1), { kind: 'kanji', ch, from: top.from, book: top.book }])
   }
   // Swipe the sheet down to close it (asked by the user on 2026-12-21): from
   // its top bar, or from its content once scrolled to the top. Let go past
@@ -157,9 +157,9 @@
       {#key top}
         <div in:slideIn>
           {#if top.kind === 'word'}
-            <WordSheet w={top.w} onkanji={(ch) => pushSheet({ kind: 'kanji', ch, from: top.w.word })} />
+            <WordSheet w={top.w} onkanji={(ch) => pushSheet({ kind: 'kanji', ch, from: top.w.word, book: top.w.book })} />
           {:else}
-            <KanjiSheet ch={top.ch} from={top.from} onword={(w) => pushSheet({ kind: 'word', w })} />
+            <KanjiSheet ch={top.ch} from={top.from} book={top.book} onword={(w) => pushSheet({ kind: 'word', w: { ...w, book: top.book } })} />
           {/if}
         </div>
       {/key}

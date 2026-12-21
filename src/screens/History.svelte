@@ -2,17 +2,32 @@
   // Historique (mockup « Écrans de l'app », validated 2026-12-20): search in
   // the scans, Exporter / Importer, scans by day with a thumbnail, their
   // first line and « Livre · 9 mots · 1 ajouté · 07:42 ». Touching a scan
-  // reopens it on the Scanner (no new read). « Modifier » to erase some.
+  // reopens it on the Scanner (no new read). « Modifier » to erase some, or
+  // put them into a book. « Par jour / Par livre » (books asked by the user
+  // on 2026-12-21, src/books.ts): each book with its scans, words added, and
+  // « Livre en cours », Renommer, Supprimer.
   import { onDestroy } from 'svelte'
   import Icon from '../lib/Icon.svelte'
   import { firstLine, historyError, loadScans, removeScans, scans, type ScanEntry } from '../history'
   import { loadMyWords, myWords } from '../mywords'
   import { exportBlob, exportName, exportSize, importFile, saveFile } from '../backup'
   import { kataToHira } from '../kana'
+  import BookPicker from '../lib/BookPicker.svelte'
+  import { addBook, books, currentBook, loadBooks, removeBook, renameBook, setScansBook, type Book } from '../books'
 
   let { onsettings, onopen }: { onsettings: () => void; onopen: (e: ScanEntry) => void } = $props()
   void loadScans()
   void loadMyWords()
+  void loadBooks()
+
+  let view = $state<'days' | 'books'>('days')
+  let openBook = $state<string | null>(null) // a book's page ('' = scans without a book)
+  let filing = $state(false) // BookPicker for the scans picked
+  let newTitle = $state('')
+  let creating = $state(false)
+  let renaming = $state('')
+  let confirmDelete = $state(false)
+  const book = $derived(openBook ? $books.find((b) => b.id === openBook) : undefined)
 
   let query = $state('')
   let editing = $state(false)
@@ -32,7 +47,45 @@
   onDestroy(() => urls.forEach((u) => URL.revokeObjectURL(u)))
 
   const norm = (s: string) => kataToHira(s.trim().toLowerCase())
-  const shown = $derived(query.trim() ? $scans.filter((e) => norm(e.text.replace(/\n/g, '')).includes(norm(query))) : $scans)
+  const found = $derived(query.trim() ? $scans.filter((e) => norm(e.text.replace(/\n/g, '')).includes(norm(query))) : $scans)
+  const inBook = (e: ScanEntry, id: string) => (id ? e.book === id : !e.book || !$books.some((b) => b.id === e.book))
+  const shown = $derived(view === 'books' && openBook !== null ? found.filter((e) => inBook(e, openBook!)) : found)
+
+  // Books, with their scans (newest first), words added from them.
+  const shelf = $derived(
+    $books.map((b) => {
+      const list = found.filter((e) => e.book === b.id)
+      let words = 0
+      for (const w of $myWords.values()) if (w.book === b.id) words++
+      return { b, list, words, last: list[0]?.at ?? b.created }
+    }),
+  )
+  const loose = $derived(found.filter((e) => inBook(e, '')))
+  async function createBook(ev: SubmitEvent) {
+    ev.preventDefault()
+    if (!newTitle.trim()) return
+    await addBook(newTitle)
+    newTitle = ''
+    creating = false
+  }
+  function enterBook(id: string) {
+    openBook = id
+    renaming = ''
+    confirmDelete = false
+    editing = false
+    picked = new Set()
+  }
+  async function deleteBook(b: Book) {
+    await removeBook(b.id)
+    openBook = null
+    confirmDelete = false
+  }
+  async function file(id: string | null) {
+    await setScansBook([...picked], id)
+    filing = false
+    picked = new Set()
+    editing = false
+  }
 
   // Days, newest first: « Aujourd’hui », « Hier », « 18 décembre ».
   const dayKey = (t: number) => new Date(t).toDateString()
@@ -70,6 +123,8 @@
     const a = addedFrom(e)
     if (a) parts.push(`${a} ajouté${a > 1 ? 's' : ''}`)
     parts.push(new Date(e.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))
+    const t = view === 'days' && e.book ? $books.find((b) => b.id === e.book)?.title : ''
+    if (t) parts.push(t)
     return parts.join(' · ')
   }
 
@@ -123,7 +178,7 @@
     message = ''
     try {
       const r = await importFile(file)
-      const bits = [plural(r.words, 'mot'), `${r.kanji} kanji`, plural(r.scans, 'scan')]
+      const bits = [plural(r.words, 'mot'), `${r.kanji} kanji`, plural(r.scans, 'scan'), ...(r.books ? [plural(r.books, 'livre')] : [])]
       message = `Importé : ${bits.join(', ')}.${r.known ? ` ${plural(r.known, 'scan')} déjà là.` : ''}${r.settings ? ' Réglages repris.' : ''}`
     } catch (e) {
       error = `Import impossible : ${e instanceof Error ? e.message : String(e)}`
@@ -140,7 +195,7 @@
       <div class="sub">Gardé sur ce téléphone uniquement</div>
     </div>
     <div class="head-btns">
-      {#if $scans.length}
+      {#if $scans.length && !(view === 'books' && openBook === null)}
         <button type="button" class="text-btn" onclick={toggleEdit}>{editing ? 'OK' : 'Modifier'}</button>
       {/if}
       <button type="button" class="round" aria-label="Réglages" onclick={onsettings}><Icon name="gear" /></button>
@@ -163,7 +218,7 @@
   </div>
   {#if exporting}
     <div class="card export">
-      <p>Un fichier avec tes mots, tes kanji, ta maîtrise, tes réglages et l’historique. Rien n’est envoyé : tu le ranges où tu veux (Fichiers, AirDrop…).</p>
+      <p>Un fichier avec tes mots, tes kanji, ta maîtrise, tes réglages, l’historique et tes livres. Rien n’est envoyé : tu le ranges où tu veux (Fichiers, AirDrop…).</p>
       <button type="button" class="btn seal" disabled={!!busy} onclick={() => doExport(true)}>
         {busy === 'export' ? 'Préparation…' : `Avec les images (${mb(exportSize(true))})`}
       </button>
@@ -175,46 +230,160 @@
   {#if error}<p class="small error">{error}</p>{/if}
   {#if $historyError}<p class="small error">{$historyError}</p>{/if}
 
-  {#if !$scans.length}
-    <div class="card empty">
-      <p><b>Aucun scan pour l’instant.</b></p>
-      <p>Chaque lecture (photo, image figée, ou caméra immobile sur une page) est gardée ici avec une image réduite. La toucher la rouvre avec ses furigana et ses mots, sans relire la page. Les 200 dernières sont gardées.</p>
+  {#if $scans.length || $books.length}
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" aria-selected={view === 'days'} onclick={() => ((view = 'days'), (openBook = null))}>Par jour</button>
+      <button type="button" role="tab" aria-selected={view === 'books'} onclick={() => ((view = 'books'), (openBook = null), (editing = false), (picked = new Set()))}>Par livre · {$books.length}</button>
     </div>
-  {:else if !shown.length}
-    <p class="none">Aucun scan ne contient « {query.trim()} ».</p>
-  {:else}
-    {#each days as d (d.key)}
-      <h3 class="lbl day">{d.label}</h3>
-      <ul class="card list">
-        {#each d.list as e (e.id)}
+  {/if}
+
+  {#if view === 'books' && openBook === null}
+    {#if creating}
+      <form class="new" onsubmit={createBook}>
+        <!-- svelte-ignore a11y_autofocus -->
+        <input bind:value={newTitle} placeholder="Titre du livre" aria-label="Titre du nouveau livre" autocomplete="off" enterkeyhint="done" autofocus />
+        <button type="submit" class="btn seal" disabled={!newTitle.trim()}>Créer</button>
+        <button type="button" class="btn ghost" onclick={() => ((creating = false), (newTitle = ''))}>Annuler</button>
+      </form>
+    {:else}
+      <button type="button" class="addbook" onclick={() => (creating = true)}><Icon name="plus" size={18} />Nouveau livre</button>
+    {/if}
+    {#if !$books.length}
+      <div class="card empty">
+        <p><b>Aucun livre pour l’instant.</b></p>
+        <p>Crée un livre, puis choisis-le en haut de l’écran du Scanner (« Aucun livre ») : tes prochains scans y seront rangés. Avec « Modifier », tu peux aussi y ranger des scans déjà faits.</p>
+      </div>
+    {:else}
+      <ul class="card list books">
+        {#each shelf as s (s.b.id)}
           <li>
-            <button type="button" class={{ picked: picked.has(e.id) }} onclick={() => tap(e)} aria-pressed={editing ? picked.has(e.id) : undefined}>
-              {#if editing}
-                <span class="check" aria-hidden="true">{#if picked.has(e.id)}<Icon name="check" size={16} />{/if}</span>
-              {/if}
-              <img class="thumb" src={thumbUrl(e)} alt="" />
+            <button type="button" onclick={() => enterBook(s.b.id)}>
+              {#if s.list[0]}<img class="thumb" src={thumbUrl(s.list[0])} alt="" />{:else}<span class="thumb cover" aria-hidden="true"><Icon name="book" size={22} /></span>{/if}
               <span class="main">
-                <span class="t" lang="ja">{firstLine(e.text)}</span>
-                <span class="m">{meta(e)}</span>
+                <span class="bt">{s.b.title}</span>
+                <span class="m">{[plural(s.list.length, 'page'), ...(s.words ? [`${s.words} mot${s.words > 1 ? 's' : ''} ajouté${s.words > 1 ? 's' : ''}`] : []), dayLabel(s.last)].join(' · ')}</span>
+                {#if $currentBook === s.b.id}<span class="cur">Livre en cours</span>{/if}
               </span>
-              {#if !editing}<span class="chev" aria-hidden="true"><Icon name="chevron" size={18} /></span>{/if}
+              <span class="chev" aria-hidden="true"><Icon name="chevron" size={18} /></span>
             </button>
           </li>
         {/each}
+        {#if loose.length}
+          <li>
+            <button type="button" onclick={() => enterBook('')}>
+              <span class="thumb cover none" aria-hidden="true"></span>
+              <span class="main"><span class="bt dim">Sans livre</span><span class="m">{plural(loose.length, 'scan')}</span></span>
+              <span class="chev" aria-hidden="true"><Icon name="chevron" size={18} /></span>
+            </button>
+          </li>
+        {/if}
       </ul>
-    {/each}
+    {/if}
+  {:else}
+    {#if view === 'books'}
+      <div class="bookhead">
+        <button type="button" class="back" onclick={() => (openBook = null)}><Icon name="back" size={18} />Livres</button>
+        {#if book}
+          {#if renaming}
+            <form class="new" onsubmit={(ev) => { ev.preventDefault(); void renameBook(book.id, renaming).then(() => (renaming = '')) }}>
+              <input bind:value={renaming} aria-label="Nouveau titre" autocomplete="off" enterkeyhint="done" />
+              <button type="submit" class="btn seal" disabled={!renaming.trim()}>OK</button>
+            </form>
+          {:else}
+            <h3 class="booktitle">{book.title}</h3>
+          {/if}
+          <div class="bookbtns">
+            {#if $currentBook === book.id}
+              <button type="button" class="chip on" onclick={() => currentBook.set(null)}><Icon name="check" size={14} />Livre en cours</button>
+            {:else}
+              <button type="button" class="chip" onclick={() => currentBook.set(book.id)}>En faire le livre en cours</button>
+            {/if}
+            <button type="button" class="chip" onclick={() => (renaming = book.title)}>Renommer</button>
+            <button type="button" class="chip" onclick={() => (confirmDelete = !confirmDelete)}>Supprimer</button>
+          </div>
+          {#if confirmDelete}
+            <div class="card confirm">
+              <p>Supprimer « {book.title} » ? Ses scans et ses mots restent, sans livre.</p>
+              <button type="button" class="btn ghost" onclick={() => (confirmDelete = false)}>Annuler</button>
+              <button type="button" class="btn seal" onclick={() => deleteBook(book)}>Supprimer</button>
+            </div>
+          {/if}
+        {:else}
+          <h3 class="booktitle dim">Sans livre</h3>
+        {/if}
+      </div>
+    {/if}
+
+    {#if !$scans.length}
+      <div class="card empty">
+        <p><b>Aucun scan pour l’instant.</b></p>
+        <p>Chaque lecture (photo, image figée, ou caméra immobile sur une page) est gardée ici avec une image réduite. La toucher la rouvre avec ses furigana et ses mots, sans relire la page. Les 200 dernières sont gardées.</p>
+      </div>
+    {:else if !shown.length}
+      <p class="none">{query.trim() ? `Aucun scan ne contient « ${query.trim()} ».` : 'Aucun scan dans ce livre pour l’instant.'}</p>
+    {:else}
+      {#each days as d (d.key)}
+        <h3 class="lbl day">{d.label}</h3>
+        <ul class="card list">
+          {#each d.list as e (e.id)}
+            <li>
+              <button type="button" class={{ picked: picked.has(e.id) }} onclick={() => tap(e)} aria-pressed={editing ? picked.has(e.id) : undefined}>
+                {#if editing}
+                  <span class="check" aria-hidden="true">{#if picked.has(e.id)}<Icon name="check" size={16} />{/if}</span>
+                {/if}
+                <img class="thumb" src={thumbUrl(e)} alt="" />
+                <span class="main">
+                  <span class="t" lang="ja">{firstLine(e.text)}</span>
+                  <span class="m">{meta(e)}</span>
+                </span>
+                {#if !editing}<span class="chev" aria-hidden="true"><Icon name="chevron" size={18} /></span>{/if}
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/each}
+    {/if}
   {/if}
 </section>
 
 {#if editing}
   <div class="erase">
-    <button type="button" class="btn ghost" onclick={() => erase($scans.map((e) => e.id))}>Tout effacer</button>
+    <button type="button" class="btn ghost" onclick={() => erase(shown.map((e) => e.id))}>Tout effacer</button>
+    <button type="button" class="btn ghost" disabled={!picked.size} onclick={() => (filing = true)}>Ranger{picked.size ? ` (${picked.size})` : ''}</button>
     <button type="button" class="btn seal" disabled={!picked.size} onclick={() => erase([...picked])}>Effacer{picked.size ? ` (${picked.size})` : ''}</button>
   </div>
 {/if}
 
+{#if filing}
+  <BookPicker title={`Ranger ${plural(picked.size, 'scan')} dans`} selected={null} noneLabel="Aucun livre (les sortir de leur livre)" onpick={file} onclose={() => (filing = false)} />
+{/if}
+
 <style>
   .editing { padding-bottom: calc(var(--tabbar-h) + 90px); }
+  .erase .btn { padding: 0 8px; font-size: 14px; }
+  .tabs { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 12px; background: var(--deep); }
+  .tabs button { flex: 1; height: 36px; border: 0; border-radius: 9px; background: transparent; color: var(--mute); font-size: 14px; font-weight: 700; }
+  .tabs button[aria-selected='true'] { background: var(--card); color: var(--ink); }
+  .addbook {
+    width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; margin-bottom: 12px; border: 0; border-radius: 12px;
+    background: var(--card); color: var(--shu); font-size: 14px; font-weight: 700;
+  }
+  .new { display: flex; gap: 8px; margin-bottom: 12px; }
+  .new input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--card); color: var(--ink); font-size: 16px; outline: none; }
+  .new .btn { height: 44px; padding: 0 14px; }
+  .bt { font-size: 17px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dim { color: var(--ink2); font-weight: 600; }
+  .cur { align-self: flex-start; margin-top: 2px; padding: 2px 8px; border-radius: 10px; background: var(--seal); color: var(--on-seal); font-size: 11px; font-weight: 700; }
+  .cover { display: flex; align-items: center; justify-content: center; background: var(--deep); color: var(--shu); }
+  .cover.none { background: var(--deep); }
+  .bookhead { margin-bottom: 6px; }
+  .back { display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 4px; border: 0; background: none; color: var(--shu); font-size: 15px; font-weight: 700; }
+  .booktitle { margin: 6px 2px 10px; font-size: 22px; }
+  .bookbtns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: var(--card); color: var(--ink); font-size: 13px; font-weight: 700; }
+  .chip.on { background: var(--seal); color: var(--on-seal); }
+  .confirm { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px; margin-top: 12px; }
+  .confirm p { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--ink2); }
   .head-btns { display: flex; align-items: center; gap: 8px; }
   .text-btn { height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: var(--card); color: var(--ink); font-weight: 700; font-size: 14px; }
   .search {
@@ -256,7 +425,7 @@
   .empty b { color: var(--ink); }
   .none { margin: 18px 0; text-align: center; color: var(--mute); font-size: 14px; }
   .erase {
-    position: fixed; z-index: 11; left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + 10px); display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+    position: fixed; z-index: 11; left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + 10px); display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;
     padding: 10px; border-radius: 16px; background: var(--card); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   }
 </style>

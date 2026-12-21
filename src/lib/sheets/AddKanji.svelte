@@ -5,13 +5,13 @@
   import { kanjiInfo, kanjiLevel, type KanjiInfo } from '../../kanji'
   import { myKanji, removeKanji, saveKanji } from '../../mywords'
 
-  let { ch, info, from }: { ch: string; info?: KanjiInfo | null; from?: string } = $props()
+  let { ch, info, from, book }: { ch: string; info?: KanjiInfo | null; from?: string; book?: string } = $props()
 
   const saved = $derived($myKanji.has(ch))
   async function toggle() {
     if (saved) return void removeKanji(ch)
     const k = info ?? (await kanjiInfo(ch).catch(() => null))
-    await saveKanji({ ch, meanings: k?.m ?? [], on: k?.on ?? [], kun: k?.kun ?? [], level: kanjiLevel(ch), from })
+    await saveKanji({ ch, meanings: k?.m ?? [], on: k?.on ?? [], kun: k?.kun ?? [], level: kanjiLevel(ch), from, book })
   }
 </script>
 

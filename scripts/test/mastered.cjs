@@ -26,8 +26,8 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(64), ok ? 
   await p.goto(URL)
   await p.evaluate(async () => {
     const db = await new Promise((res) => {
-      const rq = indexedDB.open('shiori1', 2)
-      rq.onupgradeneeded = () => { rq.result.createObjectStore('words', { keyPath: 'id' }); rq.result.createObjectStore('kanji', { keyPath: 'ch' }); rq.result.createObjectStore('scans', { keyPath: 'id' }) }
+      const rq = indexedDB.open('shiori1', 3)
+      rq.onupgradeneeded = () => { rq.result.createObjectStore('words', { keyPath: 'id' }); rq.result.createObjectStore('kanji', { keyPath: 'ch' }); rq.result.createObjectStore('scans', { keyPath: 'id' }); rq.result.createObjectStore('books', { keyPath: 'id' }) }
       rq.onsuccess = () => res(rq.result)
     })
     const tx = db.transaction(['words', 'kanji'], 'readwrite')

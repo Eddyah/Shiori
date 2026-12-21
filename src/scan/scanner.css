@@ -37,6 +37,21 @@
 }
 #status span { display: inline-block; background: rgba(28, 28, 28, 0.78); color: #ede6d6; padding: 5px 12px; border-radius: 14px; }
 
+/* Book in progress (src/books.ts), under the status / top bar, on the right. */
+#book-chip {
+  position: absolute; z-index: 3; top: calc(max(12px, env(safe-area-inset-top)) + 54px); right: 16px; max-width: 52%;
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: 16px;
+  background: rgba(28, 28, 28, 0.78); color: #ede6d6; font-size: 13px; font-weight: 700;
+}
+#book-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#book-chip svg { flex: none; color: #e5715f; }
+#book-chip.none { color: #b9b2a5; font-weight: 500; }
+/* Frozen image or photo: in the top bar, right of the « Photo » pill (the
+   status line takes the row below). */
+#stage[data-mode='frozen'] #book-chip, #stage[data-mode='photo'] #book-chip {
+  top: calc(max(12px, env(safe-area-inset-top)) + 5px); max-width: calc(50% - 86px); height: 34px; border-radius: 17px;
+}
+
 /* Live: photo, Figer (centre), above the tab bar. */
 #bar {
   position: absolute; z-index: 3; left: 0; right: 0; bottom: var(--tabbar-h); display: flex; align-items: center;

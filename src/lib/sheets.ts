@@ -3,9 +3,10 @@
 import { writable } from 'svelte/store'
 
 // context: the bubble or sentence the word was found in (kept with the word
-// when it is saved).
-export type WordRef = { word: string; reading: string; senses: string[]; context?: string }
-export type SheetEntry = { kind: 'word'; w: WordRef } | { kind: 'kanji'; ch: string; from?: string }
+// when it is saved); book: the book of the scan it was found in (kept with
+// the word or kanji saved from that sheet, Carnet filter « par livre »).
+export type WordRef = { word: string; reading: string; senses: string[]; context?: string; book?: string }
+export type SheetEntry = { kind: 'word'; w: WordRef } | { kind: 'kanji'; ch: string; from?: string; book?: string }
 
 export const sheets = writable<SheetEntry[]>([])
 
