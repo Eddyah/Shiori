@@ -40,15 +40,25 @@ export async function buildJmdict(root) {
   if (!(await exists(src)) || (await stat(src)).size === 0) {
     await mkdir(cacheDir, { recursive: true })
     const tmp = src + '.part'
-    try {
-      const res = await fetch(SOURCE, { signal: AbortSignal.timeout(300000) })
-      if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
-      await pipeline(Readable.fromWeb(res.body), createWriteStream(tmp))
-      await rename(tmp, src)
-    } catch (e) {
-      await rm(tmp, { force: true })
-      console.warn(`JMdict not downloaded: ${e.message}`)
-      return false
+    // ftp.edrdg.org sometimes drops connections: a few tries, further apart.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const res = await fetch(SOURCE, { signal: AbortSignal.timeout(300000) })
+        if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
+        await pipeline(Readable.fromWeb(res.body), createWriteStream(tmp))
+        await rename(tmp, src)
+        break
+      } catch (e) {
+        await rm(tmp, { force: true })
+        const why = `${e.message}${e.cause ? ` (${e.cause.code ?? e.cause.message ?? e.cause})` : ''}`
+        if (attempt >= 4) {
+          console.warn(`JMdict not downloaded: ${why}`)
+          return false
+        }
+        const wait = 15000 * 2 ** attempt
+        console.warn(`JMdict download failed: ${why}, retrying in ${wait / 1000} s`)
+        await new Promise((r) => setTimeout(r, wait))
+      }
     }
   }
   // The plain JMdict_e.gz used before 2026-12-21 is no longer needed.

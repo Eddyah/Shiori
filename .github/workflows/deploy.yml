@@ -55,13 +55,16 @@ jobs:
       # Dictionaries (JMdict and KANJIDIC2 from the EDRDG, KanjiVG): renewed
       # monthly, as the EDRDG licence asks (up-to-date data). Bump the
       # prefix when a new dictionary file is needed (v2: JMdict_e_examp.gz):
-      # a cache that was found is never saved again.
+      # a cache that was found is never saved again. The old cache of the
+      # same month is restored meanwhile, so only the new file is downloaded
+      # (a new month restores nothing: everything is renewed).
       - id: month
         run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: shared/cache
           key: dictionaries-v2-${{ steps.month.outputs.month }}
+          restore-keys: dictionaries-${{ steps.month.outputs.month }}
       - name: Build both apps
         run: |
           set -euo pipefail
