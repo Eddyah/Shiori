@@ -13,19 +13,22 @@
 // shards: { "明日": [["あした、あす", ["明日", "明日は雨だ。", "It will rain tomorrow."], …]] }
 //   per entry: its readings, then up to EXAMPLES sentences (form of the word
 //   used in the sentence, Japanese, English), from its first senses.
+// Search indexes (Carnet search): public/jmdict/r/ and en/, see
+// build-search.mjs.
 import { createWriteStream } from 'node:fs'
 import { access, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { gunzipSync } from 'node:zlib'
+import { buildSearchIndex, ENGLISH_BUCKETS, priority, READING_BUCKETS } from './build-search.mjs'
 
 export const SHARDS = 128
 export const JMDICT_FILE = 'JMdict_e_examp.gz'
 const SOURCE = `http://ftp.edrdg.org/pub/Nihongo/${JMDICT_FILE}`
 export const EXAMPLES = 3
 // Bump when the output changes.
-const FORMAT = 2
+const FORMAT = 3
 const COMMON = /^(news1|ichi1|spec1|spec2|gai1)$/
 
 const exists = (p) => access(p).then(() => true, () => false)
@@ -94,7 +97,7 @@ export async function buildJmdict(root) {
   }
 
   const xml = gunzipSync(await readFile(src)).toString('utf8')
-  const { created, shards, exShards, entries, words, examples } = parseJmdict(xml)
+  const { created, shards, exShards, entries, words, examples, prio } = parseJmdict(xml)
   if (entries < 100000) throw new Error(`JMdict incomplete (${entries} entries)`)
   if (withExamples && examples < 10000) throw new Error(`JMdict: too few example sentences (${examples}), is it JMdict_e_examp?`)
   await rm(out, { recursive: true, force: true })
@@ -112,9 +115,23 @@ export async function buildJmdict(root) {
     exBytes += json.length
     await writeFile(path.join(out, 'ex', `${i}.json`), json)
   }
-  await writeFile(metaPath, JSON.stringify({ created, shards: SHARDS, entries, words, examples, format: FORMAT, srcTime }))
-  console.log(`JMdict ${created}: ${entries} entries, ${words} kanji words, ${Math.round(bytes / 1e6)} MB in ${SHARDS} shards; ${examples} examples, ${Math.round(exBytes / 1e6)} MB`)
+  const jlpt = JSON.parse(await readFile(path.join(root, 'data', 'jlpt-words.json'), 'utf8'))
+  const search = await writeSearchIndex(out, shards, jlpt, prio)
+  await writeFile(metaPath, JSON.stringify({ created, shards: SHARDS, entries, words, examples, ...search, format: FORMAT, srcTime }))
+  console.log(`JMdict ${created}: ${entries} entries, ${words} kanji words, ${Math.round(bytes / 1e6)} MB in ${SHARDS} shards; ${examples} examples, ${Math.round(exBytes / 1e6)} MB; search: ${search.readings} readings, ${search.english} English words`)
   return true
+}
+
+// Search indexes (build-search.mjs): public/jmdict/r/ and en/.
+export async function writeSearchIndex(out, shards, jlpt, prio) {
+  const { rd, en, readings, english } = buildSearchIndex(shards, jlpt, prio)
+  if (readings < 100000 || english < 20000) throw new Error(`JMdict search index too small (${readings} readings, ${english} English words)`)
+  for (const [dir, list, n] of [['r', rd, READING_BUCKETS], ['en', en, ENGLISH_BUCKETS]]) {
+    await rm(path.join(out, dir), { recursive: true, force: true })
+    await mkdir(path.join(out, dir), { recursive: true })
+    for (let i = 0; i < n; i++) await writeFile(path.join(out, dir, `${i}.json`), JSON.stringify(list[i]))
+  }
+  return { readings, english }
 }
 
 // Entries of JMdict's XML → word shards and example shards.
@@ -125,11 +142,13 @@ export function parseJmdict(xml) {
   let entries = 0
   let words = 0
   let examples = 0
+  const prio = new Map()
   for (const m of xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
     const e = m[1]
     const kEls = [...e.matchAll(/<k_ele>([\s\S]*?)<\/k_ele>/g)].map((k) => ({
       keb: all(k[1], 'keb')[0],
       common: all(k[1], 'ke_pri').some((p) => COMMON.test(p)),
+      prio: priority(all(k[1], 'ke_pri')),
     }))
     if (!kEls.length) continue
     const rEls = [...e.matchAll(/<r_ele>([\s\S]*?)<\/r_ele>/g)].map((r) => ({
@@ -150,8 +169,9 @@ export function parseJmdict(xml) {
         .filter((x) => x.ja && x.en),
     }))
     entries++
-    for (const { keb, common } of kEls) {
+    for (const { keb, common, prio: pr } of kEls) {
       if (!keb) continue
+      prio.set(keb, Math.min(prio.get(keb) ?? 99, pr))
       const readings = rEls.filter((r) => !r.nokanji && (!r.restr.length || r.restr.includes(keb)))
       const own = senses.filter((s) => !s.stagk.length || s.stagk.includes(keb))
       const mine = own
@@ -182,5 +202,5 @@ export function parseJmdict(xml) {
       }
     }
   }
-  return { created, shards, exShards, entries, words, examples }
+  return { created, shards, exShards, entries, words, examples, prio }
 }

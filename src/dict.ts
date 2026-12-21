@@ -164,3 +164,84 @@ export async function lookupExamples(word: string, reading = ''): Promise<Exampl
   const entry = list.find((e) => e[0].split('、').some((x) => kataToHira(x) === r)) ?? list[0]
   return (entry.slice(1) as [string, string, string][]).map(([form, ja, en]) => ({ form, ja, en }))
 }
+
+// Search (Carnet, « Dans le dictionnaire », 2026-12-21): indexes by reading
+// (public/jmdict/r/N.json) and by English word (en/N.json), built by
+// scripts/build-search.mjs; each card is "word|reading|1 if common|gloss".
+export type Card = { word: string; reading: string; common: boolean; gloss: string }
+type Index = Record<string, string[]>
+
+const READING_BUCKETS = 256
+const ENGLISH_BUCKETS = 1024
+// Same as `bucket` in scripts/build-search.mjs.
+export function bucket(key: string, n: number) {
+  let h = 0
+  for (const c of key) h = (Math.imul(h, 31) + c.codePointAt(0)!) >>> 0
+  return h % n
+}
+const STOP = new Set('a an the to of in on at for by with be is as or and from into up out someone something sb sth etc'.split(' '))
+const englishWords = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .split(/[^a-z0-9'-]+/)
+    .map((w) => w.replace(/^['-]+|['-]+$/g, ''))
+    .filter((w) => w.length > 1 && !STOP.has(w))
+
+const indexes = new Map<string, Promise<Index>>()
+function index(dir: 'r' | 'en', n: number): Promise<Index> {
+  const key = `${dir}/${n}`
+  let p = indexes.get(key)
+  if (!p) {
+    p = getMeta().then((m) => fetch(`${base}${key}.json?v=${encodeURIComponent(m.created)}`)).then((r) => {
+      if (!r.ok) throw new Error(`index de recherche introuvable (${r.status})`)
+      return r.json() as Promise<Index>
+    })
+    p.catch(() => indexes.delete(key))
+    indexes.set(key, p)
+  }
+  return p
+}
+const card = (s: string): Card => {
+  const [word, reading, common, gloss] = s.split('|')
+  return { word, reading, common: common === '1', gloss: gloss ?? '' }
+}
+// Lists of the keys equal to q, then those starting with it (shortest first).
+function gather(idx: Index, q: string, prefix: boolean): string[] {
+  const keys = prefix ? Object.keys(idx).filter((k) => k.startsWith(q)) : idx[q] ? [q] : []
+  keys.sort((a, b) => (a === q ? -1 : b === q ? 1 : a.length - b.length || (a < b ? -1 : 1)))
+  return keys.flatMap((k) => idx[k])
+}
+
+const KANJI = /[\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{3134f}]/u
+const KANA_ONLY = /^[\u3041-\u3096\u30a1-\u30fa\u30fc]+$/
+
+/** Words with kanji whose spelling starts with q (has kanji), or whose reading starts with q (kana). */
+export async function searchJapanese(q: string, max = 30): Promise<Card[]> {
+  q = q.replace(/\s+/g, '')
+  if (!q) return []
+  if (KANJI.test(q)) {
+    const sh = await shard(q)
+    const keys = Object.keys(sh).filter((k) => k.startsWith(q))
+    keys.sort((a, b) => (a === q ? -1 : b === q ? 1 : 0) || Number(sh[b].some((r) => r[1])) - Number(sh[a].some((r) => r[1])) || [...a].length - [...b].length)
+    return keys.slice(0, max).flatMap((k) => sh[k].map((r) => ({ word: k, reading: r[0].split('、')[0], common: !!r[1], gloss: String(r[2] ?? '').split('; ')[0] })))
+  }
+  if (!KANA_ONLY.test(q)) return []
+  const r = kataToHira(q)
+  const key = [...r].slice(0, 2).join('')
+  // One kana: only the one-kana readings (き, め…).
+  return gather(await index('r', bucket(key, READING_BUCKETS)), r, [...r].length > 1).slice(0, max).map(card)
+}
+
+/** Words whose first two senses have this English word (the longest of the query). */
+export async function searchEnglish(q: string, max = 30): Promise<Card[]> {
+  const words = englishWords(q)
+  if (!words.length) return []
+  const t = words.reduce((a, b) => (b.length > a.length ? b : a))
+  const list = gather(await index('en', bucket(t.slice(0, 3), ENGLISH_BUCKETS)), t, t.length > 2).map(card)
+  // The other words of the query: cards whose gloss has them all first.
+  const others = words.filter((w) => w !== t)
+  const all = (c: Card) => others.every((w) => englishWords(c.gloss).includes(w))
+  const seen = new Set<string>()
+  return [...list.filter(all), ...list.filter((c) => !all(c))].filter((c) => !seen.has(c.word + '|' + c.reading) && seen.add(c.word + '|' + c.reading)).slice(0, max)
+}
