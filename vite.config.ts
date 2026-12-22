@@ -90,6 +90,46 @@ function boundRecognitionBatches(): Plugin {
   }
 }
 
+// Correcting a misread character (« Correction v2 », 2026-12-22): the app offers
+// the signs the recogniser hesitated on. ppu-paddle-ocr only keeps the most
+// likely class at each step; for each character it emits, this keeps the
+// RUNNERS_UP next Japanese signs of the same step, most likely first. The
+// worker collects them in globalThis.__hesitations (one entry per line read:
+// its text and confidence, its characters and the runners-up of each), so
+// that nothing changes in what the library returns.
+const RUNNERS_UP = 16
+function keepRunnersUp(): Plugin {
+  const start = 'let positions=[];for(let t=0;t<sequenceLength;t++){'
+  const emit = 'emitted.push(char);confidenceSum+=maxProb;confidenceCount++;positions.push((t+0.5)/sequenceLength)}}lastCharIndex=maxIndex}'
+  const end = 'return{text:emitted.join(""),confidence,positions}'
+  const helper =
+    'const __SIGN=/^[\\u3001-\\u3002\\u3005-\\u301c\\u3041-\\u30ff\\u3400-\\u9fff\\uf900-\\ufaff\\uff01\\uff1f]$/;' +
+    'const __runnersUp=(p,base,n,dict,best)=>{let top=[],min=0;for(let c=1;c<n;c++){let v=p[base+c];if(v<=min||c===best||!__SIGN.test(dict[c]??""))continue;' +
+    `let i=top.length;while(i>0&&top[i-1][0]<v)i--;top.splice(i,0,[v,dict[c]]);if(top.length>${RUNNERS_UP})top.pop();if(top.length===${RUNNERS_UP})min=top[${RUNNERS_UP - 1}][0]}` +
+    'return top.map((x)=>x[1]).join("")};'
+  return {
+    name: 'keep-runners-up',
+    transform(code, id) {
+      if (!id.includes('ppu-paddle-ocr')) return null
+      const parts = [start, emit, end].map((s) => code.split(s).length - 1)
+      // Build: ctc.js file; development: library bundled by Vite.
+      if (parts.some((n) => n !== 1)) {
+        if (/recognition.ctc\.js/.test(id)) throw new Error(`keep-runners-up: patterns not found in ${id} (${parts})`)
+        return null
+      }
+      return {
+        code:
+          helper +
+          code
+            .replace(start, () => `let __others=new Map;${start}`)
+            .replace(emit, () => emit.replace('}}lastCharIndex', ';if(globalThis.__hesitations)__others.set((t+0.5)/sequenceLength,__runnersUp(logits,base,numClasses,charDict,maxIndex))}}lastCharIndex'))
+            .replace(end, () => `globalThis.__hesitations?.push({text:emitted.join(""),confidence,chars:emitted,others:positions.map((p)=>__others.get(p)??"")});${end}`),
+        map: null,
+      }
+    },
+  }
+}
+
 const notices = thirdPartyNotices()
 
 // Content Security Policy (security review), as a meta tag: GitHub Pages
@@ -118,13 +158,14 @@ const CSP = [
 export default defineConfig({
   base: './',
   define: { __APP_VERSION__: JSON.stringify(version) },
-  worker: { format: 'es', plugins: () => [capGpuBufferCache(), boundRecognitionBatches(), notices.worker()] },
+  worker: { format: 'es', plugins: () => [capGpuBufferCache(), boundRecognitionBatches(), keepRunnersUp(), notices.worker()] },
   build: { target: 'es2022' },
   optimizeDeps: { exclude: ['onnxruntime-web'] },
   plugins: [
     svelte(),
     capGpuBufferCache(),
     boundRecognitionBatches(),
+    keepRunnersUp(),
     notices.main,
     {
       name: 'content-security-policy',

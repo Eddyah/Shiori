@@ -65,6 +65,25 @@ if (typeof GPUAdapter !== 'undefined') {
   }
 }
 
+// What the reader hesitated on, line by line (plugin `keepRunnersUp` in
+// vite.config.ts): the signs that came next at each character it read.
+type Hesitation = { text: string; confidence: number; chars: string[]; others: string[] }
+const heard: { __hesitations?: Hesitation[] } = globalThis as never
+
+// The other signs of each character of a line just read, most likely first.
+// The library hands the text on without them: the line is found again by its
+// confidence (a text cut out of a longer line keeps it) and its text.
+function altsOf(text: string, confidence: number): string[] | undefined {
+  for (const h of heard.__hesitations ?? []) {
+    const at = h.confidence === confidence ? h.text.indexOf(text) : -1
+    if (at < 0) continue
+    const all = h.chars.flatMap((c, i) => [...c].map(() => h.others[i] ?? ''))
+    const from = [...h.text.slice(0, at)].length
+    return all.slice(from, from + [...text].length)
+  }
+  return undefined
+}
+
 let service: PaddleOcrService | null = null
 let canvas: OffscreenCanvas | null = null
 
@@ -438,7 +457,7 @@ async function rereadTilted(ctx: OffscreenCanvasRenderingContext2D, items: OcrIt
         const mx = (Math.min(...xs) + Math.max(...xs)) / 2
         const my = (Math.min(...ys) + Math.max(...ys)) / 2
         core.set(r.text + mx + my, { x: mx - r.box.width / 2, y: my - r.box.height / 2, width: r.box.width, height: r.box.height })
-        return { text: r.text + '', box, confidence: r.confidence, ink: findInk(ctx, r.text, box), key: r.text + mx + my }
+        return { text: r.text + '', box, confidence: r.confidence, ink: findInk(ctx, r.text, box), alts: altsOf(r.text, r.confidence), key: r.text + mx + my }
       })
     // The thin lines of the zone (not glued to a neighbour) were already read
     // well upright: we keep them, and drop their reread.
@@ -718,7 +737,7 @@ async function rereadSlanted(ctx: OffscreenCanvasRenderingContext2D, items: OcrI
     const across = 2 * halfB(l)
     const box = l.vertical ? { x: mid.x - across / 2, y: mid.y - toMid, width: across, height: arc } : { x: mid.x - toMid, y: mid.y - across / 2, width: arc, height: across }
     const tilt = l.vertical ? l.theta - Math.PI / 2 : l.theta
-    fresh.push({ text: r.text, box, confidence: r.confidence, angle: (tilt * 180) / Math.PI, path })
+    fresh.push({ text: r.text, box, confidence: r.confidence, angle: (tilt * 180) / Math.PI, path, alts: altsOf(r.text, r.confidence) })
   }
   if (!fresh.length) return
   // An old fat box covering several reread lines (lines glued
@@ -748,11 +767,12 @@ async function run(id: number, bitmap: ImageBitmap) {
   ctx.drawImage(bitmap, 0, 0)
   bitmap.close()
   const t0 = performance.now()
+  heard.__hesitations = []
   const result = await service.recognize(canvas, { flatten: true, noCache: true })
   const ms = Math.round(performance.now() - t0)
   const items: OcrItem[] = result.results
     .filter((r) => r.text.trim().length > 0)
-    .map((r) => ({ text: r.text, box: r.box, confidence: r.confidence, ink: findInk(ctx, r.text, r.box) }))
+    .map((r) => ({ text: r.text, box: r.box, confidence: r.confidence, ink: findInk(ctx, r.text, r.box), alts: altsOf(r.text, r.confidence) }))
   const map = lastMap
   lastMap = null
   tilted = []
@@ -760,6 +780,7 @@ async function run(id: number, bitmap: ImageBitmap) {
   await rereadSlanted(ctx, items, map)
   await rereadTilted(ctx, items)
   if (import.meta.env.DEV && tilted.length) console.log('tilted zones reread: ' + tilted.join(', '))
+  heard.__hesitations = []
   findWalls(ctx, items)
   if (import.meta.env.DEV) {
     const mb = (n: number) => Math.round(n / 1048576)
@@ -772,6 +793,21 @@ async function run(id: number, bitmap: ImageBitmap) {
   post({ type: 'result', id, ms, items, detect: lastDetect + (slanted ? ` · ${slanted}` : '') + (tilted.length ? ` · relu penché ${tilted.join(', ')}` : ''), gpuCache: (globalThis as { __ortFree?: number }).__ortFree ?? 0 })
 }
 
+// A line of a scan kept without its `alts`, read again (src/scan/scanner.ts).
+async function readLine(id: number, bitmap: ImageBitmap) {
+  if (!service) throw new Error('OCR pas encore prêt')
+  const c = new OffscreenCanvas(bitmap.width, bitmap.height)
+  c.getContext('2d')!.drawImage(bitmap, 0, 0)
+  bitmap.close()
+  heard.__hesitations = []
+  const [r] = await service.recognizeBoxes(c, [{ x: 0, y: 0, width: c.width, height: c.height }])
+  const text = r?.text ?? ''
+  const alts = text ? altsOf(text, r.confidence) : undefined
+  heard.__hesitations = []
+  c.width = c.height = 0
+  post({ type: 'line', id, text, alts })
+}
+
 self.onmessage = async (event: MessageEvent<OcrRequest>) => {
   const msg = event.data
   try {
@@ -781,6 +817,7 @@ self.onmessage = async (event: MessageEvent<OcrRequest>) => {
       await init(msg.model, msg.backend)
     }
     else if (msg.type === 'run') await run(msg.id, msg.bitmap)
+    else if (msg.type === 'line') await readLine(msg.id, msg.bitmap)
     else if (msg.type === 'dispose') {
       // Worker replacement (every N reads): release everything right away.
       try {
@@ -794,6 +831,6 @@ self.onmessage = async (event: MessageEvent<OcrRequest>) => {
       post({ type: 'disposed' })
     }
   } catch (e) {
-    post({ type: 'error', id: msg.type === 'run' ? msg.id : undefined, message: e instanceof Error ? e.message : String(e) })
+    post({ type: 'error', id: msg.type === 'run' || msg.type === 'line' ? msg.id : undefined, message: e instanceof Error ? e.message : String(e) })
   }
 }

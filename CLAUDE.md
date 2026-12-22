@@ -527,6 +527,35 @@ This file guides Claude when working in this repo.
     (`src/removed.ts`, `src/lib/Undo.svelte`, shared with Historique) brings it
     back as it was, mastery included; « Ajouter » touched meanwhile does too.
   Tests: `scripts/test/pages.cjs`, `scripts/test/seen.cjs` (both themes).
+- Correcting a misread character (asked by the user on 2026-12-22; mockups
+  « Correction v1 » and « v2 », sources in `/mnt/project-files/design/correction/vN/`,
+  her choice: v2, option A). One pencil in the panel's header (`#sheet-fix`)
+  corrects the active bubble or sentence. **Add nothing to the panel's list**:
+  a button under each bubble (v1) was « lourd, vite illisible ». Hidden while the
+  panel is collapsed and on a moving image; on a held image it freezes it.
+  - The sheet (`src/scan/FixSheet.svelte`): the page cut out beside the
+    characters; for the one touched, 6 other signs, typing, « Effacer », or
+    « Sa lecture » (the readings JMdict has for the word); « Retaper la bulle »
+    when the reader skipped a character; arrows to the other bubbles. Then
+    « Annuler » for 7 s. The app never corrects by itself, and the reader learns
+    nothing from it.
+  - The other signs are the reader's own: at each character, the 16 next
+    Japanese signs of the recogniser (`keepRunnersUp` in `vite.config.ts` patches
+    ppu-paddle-ocr, the build fails if it changes; `alts` on `OcrItem`). Those
+    KANJIDIC2 lacks are dropped, those out of use step back (`stepBack`). A scan
+    from before has none: its line is cut out of the kept image and read again
+    (`line` request of the OCR worker), except a slanted one.
+  - Rules in `src/scan/fix.ts` (pure): a correction is a `Fix`, what was read,
+    what is printed and a few characters around. `fixes` stay with the scan
+    (`ScanEntry`, exported too); its items, tokens and text are the corrected
+    ones, so the search of Historique finds them. When the page is scanned again
+    or turned, `storeScan` puts them back on the new reading (`refix`), on screen
+    too. A chosen reading (`Token.said`) also picks the dictionary entry.
+  - Carnet: words and kanji saved from that text get its new wording (`context`).
+    Those that were only a misreading are asked about (« Et dans ton carnet ? »):
+    replaced (same date, book and page, quiz back to « nouveau ») or kept.
+    « Annuler » also puts the Carnet back.
+  Test: `scripts/test/correct.cjs` (both themes, and `live` for the camera).
 - Search in Historique that opens on the text (asked by the user on
   2026-12-22): a page opened from a search opens its panel on the first bubble
   or sentence with that text, in reading order (`showFound` in `scanner.ts`);
@@ -1070,7 +1099,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     sheet: `scripts/test/examples.cjs` (both themes). Carnet and
     dictionary search: `scripts/test/search.cjs`. Books:
     `scripts/test/books.cjs`. « Voir la page », pages of a book swiped, « Annuler »
-    in the Carnet: `scripts/test/pages.cjs`; « Vu dans 3 pages »: `scripts/test/seen.cjs` (both themes). Search in Historique
+    in the Carnet: `scripts/test/pages.cjs`; « Vu dans 3 pages »: `scripts/test/seen.cjs` (both themes).
+    Correcting a misread character: `scripts/test/correct.cjs` (both themes, and `live`). Search in Historique
     opening on the text: `scripts/test/find.cjs` (both themes). Cross of the search
     fields: `scripts/test/clear.cjs` (both themes). Word and kanji merged in the Carnet:
     `scripts/test/merge.cjs`. Launch screen and « Animations »:

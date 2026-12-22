@@ -100,8 +100,9 @@ export async function lookupWords(tokens: Token[], onMissing?: () => void): Prom
       continue
     }
     let found: Word | null = null
-    // Longest compound word first (at least two pieces).
-    for (let k = Math.min(tokens.length, i + MAX); k > i + 1 && !found; k--) {
+    // Longest compound word first (at least two pieces). A word whose reading was
+    // chosen by hand stands alone.
+    for (let k = tk.said ? 0 : Math.min(tokens.length, i + MAX); k > i + 1 && !found; k--) {
       const part = tokens.slice(i, k)
       const s = part.map((t) => t.surface).join('')
       const lemma = part.slice(0, -1).map((t) => t.surface).join('') + part[part.length - 1].base
@@ -118,7 +119,7 @@ export async function lookupWords(tokens: Token[], onMissing?: () => void): Prom
       for (const key of inflected ? [tk.base, tk.surface] : [tk.surface]) {
         const list = loaded.get(key)
         if (!list) continue
-        const p = pick(list, tk.reading, key === tk.surface)
+        const p = tk.said ? pick(list, kataToHira(tk.said), true) : pick(list, tk.reading, key === tk.surface)
         if (p) {
           found = { start: tk.start, len: [...tk.surface].length, surface: tk.surface, lemma: key, reading: p.reading, senses: p.raw.slice(2) as string[] }
           break
@@ -148,6 +149,15 @@ export async function lookupEntry(word: string, reading = ''): Promise<{ reading
   const list = (await shard(word))[word]
   const p = list && pick(list, kataToHira(reading), true)
   return p ? { reading: p.reading, senses: p.raw.slice(2) as string[] } : null
+}
+
+/** Every reading the dictionary has for a word as written, common entries
+ *  first, each with its first sense (correcting a reading, src/scan/fix.ts). */
+export async function lookupReadings(word: string): Promise<{ reading: string; sense: string }[]> {
+  const list = [...((await shard(word))[word] ?? [])].sort((a, b) => b[1] - a[1])
+  const out = new Map<string, string>()
+  for (const raw of list) for (const r of raw[0].split('、')) if (!out.has(r)) out.set(r, raw[2] ?? '')
+  return [...out].map(([reading, sense]) => ({ reading, sense }))
 }
 
 // Example sentences (Tatoeba, CC BY 2.0 FR, linked to JMdict's senses by the

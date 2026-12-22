@@ -9,11 +9,16 @@ export type Box = { x: number; y: number; width: number; height: number }
 // Slanted or curved line reread straightened (rereadSlanted): box is the
 // line's box as if it were straight, path its real centre line
 // (x0, y0, x1, y1…), angle its mean slope in degrees. See src/bend.ts.
-export type OcrItem = { text: string; box: Box; confidence: number; ink?: Box; walls?: number[]; angle?: number; path?: number[] }
+// alts: for each character of the text, the other signs the reader hesitated
+// on, most likely first (none in the scans kept before 2026-12-22). fixed: a
+// line corrected by hand (src/scan/fix.ts), never dropped as noise.
+export type OcrItem = { text: string; box: Box; confidence: number; ink?: Box; walls?: number[]; angle?: number; path?: number[]; alts?: string[]; fixed?: true }
 
 export type OcrRequest =
   | { type: 'init'; model: ModelId; backend: Backend; detThresh?: number; detPixels?: number }
   | { type: 'run'; id: number; bitmap: ImageBitmap }
+  // One line cropped from a page, read again for its `alts` only.
+  | { type: 'line'; id: number; bitmap: ImageBitmap }
   | { type: 'dispose' }
 
 export type OcrResponse =
@@ -29,6 +34,7 @@ export type OcrResponse =
   // First launch: bytes of the models downloaded so far.
   | { type: 'progress'; got: number; total: number }
   | { type: 'result'; id: number; ms: number; items: OcrItem[]; detect?: string; gpuCache?: number }
+  | { type: 'line'; id: number; text: string; alts?: string[] }
   | { type: 'disposed' }
   | { type: 'error'; id?: number; message: string }
 
@@ -37,6 +43,7 @@ export type Token = {
   reading: string // in hiragana, empty if unknown
   base: string // dictionary form (行っ → 行く)
   start: number // position of the first character in the line's text
+  said?: string // reading of `base` chosen by hand (src/scan/fix.ts)
 }
 
 export type LangRequest = { type: 'tokenize'; id: number; texts: string[] }

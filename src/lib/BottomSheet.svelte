@@ -1,6 +1,7 @@
 <script lang="ts">
   // A sheet from the bottom of the screen, with its title and ✕: choosing a
-  // book (BookPicker.svelte), adding pages to a book (AddPages.svelte). It
+  // book (BookPicker.svelte), adding pages to a book (AddPages.svelte),
+  // correcting a misread character (scan/FixSheet.svelte). It
   // moves like the word sheet: slides up, swiped down or ✕ or a tap outside to
   // close. Moved to <body>: a screen is a layer below the tab bar, which would
   // otherwise cover the bottom of the sheet.
@@ -15,10 +16,12 @@
     sub,
     lead,
     tall = false,
+    typing = false,
+    tools,
     foot,
     children,
     onclose,
-  }: { title: string; sub?: Snippet; lead?: Snippet; tall?: boolean; foot?: Snippet; children: Snippet; onclose: () => void } = $props()
+  }: { title: string; sub?: Snippet; lead?: Snippet; tall?: boolean; typing?: boolean; tools?: Snippet; foot?: Snippet; children: Snippet; onclose: () => void } = $props()
 
   let sheet = $state<HTMLElement>()
   let scroller = $state<HTMLElement>()
@@ -37,6 +40,20 @@
         onclose()
       },
     })
+  })
+  // typing: the sheet has a field; it sits on the keyboard, which covers the
+  // bottom of the page on the iPhone (as the quiz does).
+  let vv = $state<{ bottom: number; h: number } | null>(null)
+  $effect(() => {
+    const v = window.visualViewport
+    if (!v || !typing) return
+    const upd = () => (vv = v.height < window.innerHeight - 80 ? { bottom: Math.max(0, window.innerHeight - v.offsetTop - v.height), h: v.height } : null)
+    v.addEventListener('resize', upd)
+    v.addEventListener('scroll', upd)
+    return () => {
+      v.removeEventListener('resize', upd)
+      v.removeEventListener('scroll', upd)
+    }
   })
   function toBody(node: HTMLElement) {
     document.body.append(node)
@@ -62,7 +79,7 @@
 <div class="layer" {@attach toBody}>
   <div class="overlay" role="presentation" onclick={onclose} in:fade|global={{ duration: SHEET_IN }} out:fadeOut|global style:opacity={drag ? Math.max(0.2, 1 - drag / 500) : undefined}></div>
   <div
-    class={['bottom', { tall, settling }]}
+    class={['bottom', { tall, settling, typing }]}
     role="dialog"
     aria-modal="true"
     aria-label={title}
@@ -70,6 +87,8 @@
     in:sheetIn|global
     out:sheetOut|global
     style:transform={drag ? `translateY(${drag}px)` : undefined}
+    style:bottom={vv ? `${vv.bottom}px` : undefined}
+    style:max-height={vv ? `${vv.h - 8}px` : undefined}
   >
     <div class="bar">
       <span class="grip" aria-hidden="true"></span>
@@ -78,6 +97,7 @@
         <h2>{title}</h2>
         {#if sub}<p>{@render sub()}</p>{/if}
       </div>
+      {@render tools?.()}
       <button type="button" class="round" aria-label="Fermer" onclick={onclose}><Icon name="close" size={18} /></button>
     </div>
     <div class={['scroll', { last: !foot }]} bind:this={scroller}>{@render children()}</div>
@@ -93,6 +113,7 @@
     background: var(--washi) 0 0 / 320px, var(--bg); color: var(--ink); border-radius: 26px 26px 0 0; box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.4);
   }
   .bottom.tall { top: max(72px, calc(env(safe-area-inset-top) + 40px)); max-height: none; }
+  .bottom.typing { max-height: 94%; }
   .bottom.settling { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1); }
   .bar { position: relative; flex: none; touch-action: none; display: flex; align-items: center; gap: 12px; padding: 20px 16px 12px 18px; }
   .grip { position: absolute; top: 6px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: var(--line); }
