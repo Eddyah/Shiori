@@ -20,7 +20,7 @@
   async function toggle() {
     if (saved) return void removeWord(wordId(w.word, w.reading))
     const lv = level ?? (await wordLevel(w.word, w.reading).catch(() => null))
-    await saveWord({ word: w.word, reading: w.reading, senses: w.senses, level: lv, context: w.context, book: w.book })
+    await saveWord({ word: w.word, reading: w.reading, senses: w.senses, level: lv, context: w.context, book: w.book, scan: w.scan })
   }
 
   const chars = $derived(kanjiOf(w.word))
@@ -90,7 +90,7 @@
         <Stamp level={kanjiLevel(ch)} size={34} />
       </button>
       <div class="foot">
-        <AddKanji {ch} info={infos[ch]} from={w.word} context={w.context} book={w.book} />
+        <AddKanji {ch} info={infos[ch]} from={w.word} context={w.context} book={w.book} scan={w.scan} />
         <button type="button" class="more" onclick={() => onkanji(ch)}>Fiche complète <Icon name="chevron" size={14} /></button>
       </div>
     </div>

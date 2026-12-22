@@ -3,25 +3,26 @@
   // the scans, Exporter / Importer, scans by day with a thumbnail, their
   // first line and « Livre · 9 mots · 1 ajouté · 07:42 ». Touching a scan
   // reopens it on the Scanner (no new read). « Sélectionner » to put some into
-  // a book, or erase them. « Par jour / Par livre » (books asked by the user
+  // a book, or erase them (on a book's page, only take them out of it). « Par jour / Par livre » (books asked by the user
   // on 2026-12-21, src/books.ts): each book with its scans, words added, and
-  // « Livre en cours », Renommer, Supprimer. Look validated on 2026-12-22:
+  // Renommer, Supprimer. Look validated on 2026-12-22:
   // scans mounted on cream paper, books as Japanese-bound covers
   // (src/lib/BookCover.svelte). Filing scans made visible the same day (she had
   // not found « Modifier » → « Ranger »; mockup validated): a bookmark at the
   // right of each scan, in its book's colour or empty, opens the books; a
   // book's page has « Ajouter des pages » (src/lib/AddPages.svelte).
-  import { onDestroy } from 'svelte'
+  import { onDestroy, tick } from 'svelte'
   import Icon from '../lib/Icon.svelte'
-  import { firstLine, historyError, isFrom, loadScans, removeScans, scans, type ScanEntry } from '../history'
+  import { firstLine, historyError, loadScans, removeScans, scans, type ScanEntry } from '../history'
   import { loadMyWords, myWords } from '../mywords'
   import { exportSize } from '../backup'
   import { mb, plural, runExport, runImport } from '../lib/backupText'
   import { kataToHira } from '../kana'
+  import { fold, lift, viewIn, widen } from '../lib/motion'
   import AddPages from '../lib/AddPages.svelte'
   import BookCover from '../lib/BookCover.svelte'
   import BookPicker from '../lib/BookPicker.svelte'
-  import { addBook, books, currentBook, loadBooks, removeBook, renameBook, setScansBook, type Book } from '../books'
+  import { addBook, books, comesFrom, loadBooks, removeBook, renameBook, setScansBook, type Book } from '../books'
 
   let { onsettings, onopen }: { onsettings: () => void; onopen: (e: ScanEntry) => void } = $props()
   void loadScans()
@@ -33,7 +34,7 @@
   let filing = $state(false) // BookPicker, for the scans in `toFile`
   let toFile = $state<string[]>([])
   let adding = $state(false) // « Ajouter des pages » to the open book
-  let added = $state('') // « 3 pages ajoutées »
+  let done = $state('') // « 3 pages ajoutées », « 1 page retirée du livre »
   let newTitle = $state('')
   let creating = $state(false)
   let renaming = $state('')
@@ -89,7 +90,7 @@
     openBook = id
     renaming = ''
     confirmDelete = false
-    added = ''
+    done = ''
     editing = false
     picked = new Set()
   }
@@ -98,11 +99,29 @@
     openBook = null
     confirmDelete = false
   }
+  // Scans erased or moved out of the list close up; those a search leaves out
+  // go at once.
+  let going = false
+  const leave = (node: Element) => fold(node, going ? {} : { duration: 0 })
+  async function softly(f: () => Promise<void>) {
+    going = true
+    await f()
+    await tick()
+    going = false
+  }
   async function file(id: string | null) {
     filing = false
     picked = new Set()
     editing = false
-    await setScansBook(toFile, id)
+    await softly(() => setScansBook(toFile, id))
+  }
+  // On a book's page, scans are taken out of the book, never erased (asked by
+  // the user on 2026-12-22).
+  async function takeOut(ids: string[]) {
+    picked = new Set()
+    editing = false
+    await softly(() => setScansBook(ids, null))
+    done = ids.length > 1 ? `${ids.length} pages retirées du livre, toujours dans l’historique` : '1 page retirée du livre, toujours dans l’historique'
   }
   function pickBook(ids: string[]) {
     toFile = ids
@@ -113,7 +132,7 @@
   async function addPages(b: Book, ids: string[]) {
     adding = false
     await setScansBook(ids, b.id)
-    added = `${plural(ids.length, 'page')} ajoutée${ids.length > 1 ? 's' : ''}`
+    done = `${plural(ids.length, 'page')} ajoutée${ids.length > 1 ? 's' : ''}`
   }
 
   // Days, newest first: « Aujourd’hui », « Hier », « 18 décembre ».
@@ -138,10 +157,10 @@
   }
   const days = $derived(byDay(shown))
 
-  // Words saved from that scan: their sentence is part of its text.
+  // Words saved from that scan.
   function addedFrom(e: ScanEntry) {
     let n = 0
-    for (const w of $myWords.values()) if (isFrom(e, w.context)) n++
+    for (const w of $myWords.values()) if (comesFrom(e, w)) n++
     return n
   }
   const KIND = { livre: 'Livre', manga: 'Manga', texte: 'Texte' }
@@ -164,11 +183,11 @@
   }
   function toggleEdit() {
     editing = !editing
-    added = ''
+    done = ''
     picked = new Set()
   }
   async function erase(ids: string[]) {
-    await removeScans(ids)
+    await softly(() => removeScans(ids))
     for (const id of ids) {
       const u = urls.get(id)
       if (u) URL.revokeObjectURL(u)
@@ -218,7 +237,7 @@
   </span>
 {/snippet}
 {#snippet mark(e: ScanEntry, b: Book | undefined)}
-  <button type="button" class={['mark', { has: b }]} style:color={b ? `var(--c${b.look ?? 0})` : undefined} aria-label={b ? `Livre : ${b.title}. Changer de livre` : 'Ranger dans un livre'} onclick={() => pickBook([e.id])}>
+  <button type="button" transition:widen class={['mark', { has: b }]} style:color={b ? `var(--c${b.look ?? 0})` : undefined} aria-label={b ? `Livre : ${b.title}. Changer de livre` : 'Ranger dans un livre'} onclick={() => pickBook([e.id])}>
     <Icon name="bookmark" size={28} filled={!!b} />
   </button>
 {/snippet}
@@ -292,16 +311,16 @@
       <button type="button" class="addbook" onclick={() => (creating = true)}><Icon name="plus" size={18} />Nouveau livre</button>
     {/if}
     {#if !$books.length}
-      <div class="card empty">
+      <div class="card empty" in:viewIn={{ duration: 300 }}>
         <p><b>Aucun livre pour l’instant.</b></p>
-        <p>Crée un livre, puis choisis-le en haut de l’écran du Scanner (« Aucun livre ») : tes prochains scans y seront rangés. Pour y ranger des scans déjà faits, touche « Ajouter des pages » dans le livre.</p>
+        <p>Crée un livre, puis touche « Ajouter des pages » dans ce livre. Tu peux aussi ranger une page juste après l’avoir scannée, avec « Ranger » en haut de l’écran.</p>
       </div>
     {:else}
-      <ul class="books">
+      <ul class="books" in:viewIn|global={{ duration: 300 }}>
         {#each shelf as s (s.b.id)}
           <li>
             <button type="button" onclick={() => enterBook(s.b.id)}>
-              <BookCover title={s.b.title} look={s.b.look} current={$currentBook === s.b.id} />
+              <BookCover title={s.b.title} look={s.b.look} />
               <span class="bt">{s.b.title}</span>
               <span class="m">{bookMeta(s)}</span>
             </button>
@@ -320,11 +339,11 @@
     {/if}
   {:else}
     {#if view === 'books'}
-      <div class="bookhead">
+      <div class="bookhead" in:viewIn|global={{ duration: 300 }}>
         <button type="button" class="back" onclick={() => (openBook = null)}><Icon name="back" size={18} />Livres</button>
         {#if book}
           <div class="bookrow">
-            <div class="bookcover"><BookCover title={book.title} look={book.look} current={$currentBook === book.id} /></div>
+            <div class="bookcover"><BookCover title={book.title} look={book.look} /></div>
             <div class="bookinfo">
               {#if renaming}
                 <form class="new" onsubmit={(ev) => { ev.preventDefault(); void renameBook(book.id, renaming).then(() => (renaming = '')) }}>
@@ -336,27 +355,22 @@
               {/if}
               {#if own}<p class="m">{bookMeta(own)}</p>{/if}
               <div class="bookbtns">
-                {#if $currentBook === book.id}
-                  <button type="button" class="chip on" onclick={() => currentBook.set(null)}><Icon name="check" size={14} />Livre en cours</button>
-                {:else}
-                  <button type="button" class="chip" onclick={() => currentBook.set(book.id)}>En faire le livre en cours</button>
-                {/if}
                 <button type="button" class="chip" onclick={() => (renaming = book.title)}>Renommer</button>
                 <button type="button" class="chip" onclick={() => (confirmDelete = !confirmDelete)}>Supprimer</button>
               </div>
             </div>
           </div>
           {#if confirmDelete}
-            <div class="card confirm">
+            <div class="card confirm" transition:fold>
               <p>Supprimer « {book.title} » ? Ses scans et ses mots restent, sans livre.</p>
               <button type="button" class="btn ghost" onclick={() => (confirmDelete = false)}>Annuler</button>
               <button type="button" class="btn seal" onclick={() => deleteBook(book)}>Supprimer</button>
             </div>
           {/if}
           {#if $scans.length && !editing}
-            <button type="button" class="addbook addpages" onclick={() => ((adding = true), (added = ''))}><Icon name="plus" size={18} />Ajouter des pages</button>
+            <button type="button" class="addbook addpages" transition:fold onclick={() => ((adding = true), (done = ''))}><Icon name="plus" size={18} />Ajouter des pages</button>
           {/if}
-          {#if added}<p class="note" role="status">{added}</p>{/if}
+          {#if done}<p class="note" role="status" transition:fold>{done}</p>{/if}
         {:else}
           <h3 class="booktitle dim">Sans livre</h3>
         {/if}
@@ -364,7 +378,7 @@
     {/if}
 
     {#if !$scans.length}
-      <div class="card empty">
+      <div class="card empty" in:viewIn={{ duration: 300 }}>
         <p><b>Aucun scan pour l’instant.</b></p>
         <p>Chaque lecture (photo, image figée, ou caméra immobile sur une page) est gardée ici avec une image réduite. La toucher la rouvre avec ses furigana et ses mots, sans relire la page. Les 200 dernières sont gardées.</p>
       </div>
@@ -372,31 +386,38 @@
       <p class="none">{query.trim() ? `Aucun scan ne contient « ${query.trim()} ».` : 'Aucun scan dans ce livre pour l’instant.'}</p>
     {:else}
       {#each days as d (d.key)}
-        <h3 class="lbl day">{d.label}</h3>
-        <ul class="card list">
-          {#each d.list as e (e.id)}
-            <li>
-              <button type="button" class={['open', { picked: picked.has(e.id) }]} onclick={() => tap(e)} aria-pressed={editing ? picked.has(e.id) : undefined}>
-                {#if editing}
-                  <span class="check" aria-hidden="true">{#if picked.has(e.id)}<Icon name="check" size={16} />{/if}</span>
-                {/if}
-                {@render row(e)}
-                {#if !editing && !marks}<span class="chev" aria-hidden="true"><Icon name="chevron" size={18} /></span>{/if}
-              </button>
-              {#if marks}{@render mark(e, bookOf(e))}{/if}
-            </li>
-          {/each}
-        </ul>
+        <div out:leave|global>
+          <h3 class="lbl day">{d.label}</h3>
+          <ul class="card list">
+            {#each d.list as e (e.id)}
+              <li out:leave>
+                <button type="button" class={['open', { picked: picked.has(e.id) }]} onclick={() => tap(e)} aria-pressed={editing ? picked.has(e.id) : undefined}>
+                  {#if editing}
+                    <span class="check" aria-hidden="true" transition:widen={{ gap: 14 }}>{#if picked.has(e.id)}<Icon name="check" size={16} />{/if}</span>
+                  {/if}
+                  {@render row(e)}
+                  {#if !editing && !marks}<span class="chev" aria-hidden="true" transition:widen={{ gap: 14 }}><Icon name="chevron" size={18} /></span>{/if}
+                </button>
+                {#if marks}{@render mark(e, bookOf(e))}{/if}
+              </li>
+            {/each}
+          </ul>
+        </div>
       {/each}
     {/if}
   {/if}
 </section>
 
 {#if editing}
-  <div class="erase">
-    <button type="button" class="btn seal file" disabled={!picked.size} onclick={() => pickBook([...picked])}><Icon name="bookmark" size={18} />{picked.size ? `Ranger ${plural(picked.size, 'page')} dans un livre` : 'Ranger dans un livre'}</button>
-    <button type="button" class="btn ghost" disabled={!picked.size} onclick={() => erase([...picked])}>Effacer{picked.size ? ` (${picked.size})` : ''}</button>
-    <button type="button" class="btn ghost" onclick={() => erase(shown.map((e) => e.id))}>Tout effacer</button>
+  <div class="erase" transition:lift>
+    {#if view === 'books' && openBook}
+      <button type="button" class="btn seal file" disabled={!picked.size} onclick={() => takeOut([...picked])}><Icon name="close" size={18} />{picked.size ? `Retirer ${plural(picked.size, 'page')} du livre` : 'Retirer du livre'}</button>
+      <button type="button" class="btn ghost file" disabled={!picked.size} onclick={() => pickBook([...picked])}>Ranger dans un autre livre</button>
+    {:else}
+      <button type="button" class="btn seal file" disabled={!picked.size} onclick={() => pickBook([...picked])}><Icon name="bookmark" size={18} />{picked.size ? `Ranger ${plural(picked.size, 'page')} dans un livre` : 'Ranger dans un livre'}</button>
+      <button type="button" class="btn ghost" disabled={!picked.size} onclick={() => erase([...picked])}>Effacer{picked.size ? ` (${picked.size})` : ''}</button>
+      <button type="button" class="btn ghost" onclick={() => erase(shown.map((e) => e.id))}>Tout effacer</button>
+    {/if}
   </div>
 {/if}
 
@@ -409,7 +430,8 @@
 {/if}
 
 <style>
-  .editing { padding-bottom: calc(var(--tabbar-h) + 146px); }
+  .screen { transition: padding-bottom 0.34s ease; }
+  .screen.editing { padding-bottom: calc(var(--tabbar-h) + 146px); }
   .erase .btn { padding: 0 8px; font-size: 14px; }
   .erase .file { grid-column: 1 / -1; font-size: 15px; }
   .tabs { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 12px; background: var(--deep); }
@@ -442,7 +464,6 @@
   .booktitle { margin: 0 0 2px; font-size: 23px; line-height: 1.25; overflow-wrap: anywhere; }
   .bookbtns { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: var(--card); color: var(--ink); font-size: 13px; font-weight: 700; }
-  .chip.on { background: var(--seal); color: var(--on-seal); }
   .confirm { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px; margin-top: 12px; }
   .confirm p { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--ink2); }
   .head-btns { display: flex; align-items: center; gap: 8px; }
@@ -470,7 +491,7 @@
   .list li + li { border-top: 1px solid var(--line); }
   .list li { display: flex; align-items: stretch; }
   .list .open {
-    flex: 1; display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 0; background: none; color: var(--ink); text-align: left;
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 0; background: none; transition: background 0.2s ease; color: var(--ink); text-align: left;
   }
   .list .mark { flex: none; width: 52px; display: flex; align-items: center; justify-content: center; padding: 0 6px 0 0; border: 0; background: none; color: var(--mute); }
   /* The covers' dark colours, lighter on a dark card. */

@@ -192,10 +192,13 @@ This file guides Claude when working in this repo.
   previous one (which stays still under it; towards the scanner it fades
   out over the camera, and the scanner is hidden only once the next screen
   is in); Réglages slides from the right; the tab bar slides down for a
-  frozen image or a photo and back; sheets slide up in 0.48 s, and down when closed;
+  frozen image or a photo and back; sheets slide up in 0.4 s, and down when closed;
   moving to another sheet of the stack (word → kanji) slides its content
-  sideways in 0.38 s (0.3 and 0.22 s at first, too fast for the user,
-  2026-12-22). Swipe a
+  sideways in 0.32 s (0.3 and 0.22 s were too fast for the user, then 0.48
+  and 0.38 s « juste un peu » too slow, 2026-12-22). In Historique, what used
+  to jump takes 0.34 s (`SOFT`, asked the same day): the ticks, bookmarks and
+  buttons of « Sélectionner » open and close, erased or moved scans fold up
+  (not those a search leaves out), so does the « Supprimer » confirmation. Swipe a
   sheet down to close it (asked 2026-12-21): from its top bar, or from its
   content once scrolled to the top; past 70 pt (like the bottom panel) or
   flicked, it closes from where the finger left it, at the finger's speed
@@ -258,8 +261,7 @@ This file guides Claude when working in this repo.
     scan is mounted on cream paper, laid a little askew (its small ribbon
     became the bookmark button of « Filing scans » below); « Par livre » shows the books as
     Japanese-bound covers in two columns (`src/lib/BookCover.svelte`: 6
-    colours `--c0` to `--c5`, one motif each, title on a paper slip, vermilion
-    bookmark on the « livre en cours »), and « Sans livre » as a dashed tile
+    colours `--c0` to `--c5`, one motif each, title on a paper slip), and « Sans livre » as a dashed tile
     with two of its scans; a book's page has its cover next to the same buttons
     as before. A book keeps its cover: `look` (0 to 5) in the database, the
     least used one when it is created, given at load to older books. Local
@@ -368,40 +370,38 @@ This file guides Claude when working in this repo.
   indexes from the copied shards (`writeSearchIndex`). Test:
   `scripts/test/search.cjs`.
 - Books (asked by the user on 2026-12-21, plan validated): `src/books.ts`,
-  IndexedDB store `books` (database version 3), a book is only a title. The
-  « livre en cours » (localStorage `shiori1.book`) shows as a chip on the
-  scan screen (under the status live, next to the « Photo » pill on a photo
-  or frozen image; tap → `BookPicker.svelte`: « Aucun livre », the books,
-  create one). Every new scan takes it (`keepScan`; a page already in the
-  history keeps its book, or takes this one if it had none); picking a book
-  while a new scan without a book is on screen puts it in. Words and kanji
-  saved from a scan keep its book (`book` on the sheets' refs) and follow it
-  when it moves (« Filing scans » below). Historique:
-  « Par jour / Par livre »; a book's page (« Livre en cours », Renommer,
+  IndexedDB store `books` (database version 3), a book is only a title. A new
+  scan is in no book until she files it (asked by the user on 2026-12-22). Do
+  not bring back the « livre en cours », which took every new scan (localStorage
+  `shiori1.book`, now erased at launch). A page scanned again keeps its scan
+  and so its book. Words and kanji saved from a scan keep that scan and its book
+  (`scan` and `book` on the sheets' refs) and follow it when it moves (« Filing
+  scans » below). Historique: « Par jour / Par livre »; a book's page (Renommer,
   Supprimer: its scans and words stay, without a book). Carnet:
   « Tous les livres » filter. Books go into the export (`books`) and come
   back with an import. Test: `scripts/test/books.cjs`.
 - Filing scans into a book (asked by the user on 2026-12-22: she had not found
   « Modifier » → « Ranger »; mockup validated the same day, sources in
-  `/mnt/project-files/design/ranger/`), four ways, none of which changes the
-  « livre en cours »: in « Par jour » (and « Sans livre ») a bookmark at the
+  `/mnt/project-files/design/ranger/`), four ways: in « Par jour » (and « Sans livre ») a bookmark at the
   right of each scan, empty without a book, else in its book's colour, opens
   the books; « Sélectionner » → tick → « Ranger N pages dans un livre », the
-  main button, above Effacer / Tout effacer; on a book's page, « Ajouter des
+  main button, above Effacer / Tout effacer (on a book's page « Retirer N pages
+  du livre » and « Ranger dans un autre livre » instead: a page is never erased
+  from a book, asked on 2026-12-22; its words stay in the Carnet); on a book's page, « Ajouter des
   pages » (`src/lib/AddPages.svelte`: the scans without a book, by day, « Tout
-  cocher » per day); on a scan reopened from the history, a button at the top
-  right (`#scan-book`: « Ranger », or its book with a ribbon), not to be
-  confused with the chip of the « livre en cours » (`#book-chip`), which such a
-  scan does not show. `BookPicker` and `AddPages` sit in
+  cocher » per day); on a photo or a frozen image, just read or reopened from the
+  history, a button at the top right (`#scan-book`: « Ranger », or its book with
+  a ribbon), as soon as the page is in the history (`onShown` in the bridge;
+  not on the live camera). `BookPicker` and `AddPages` sit in
   `src/lib/BottomSheet.svelte`, moved to `<body>` (a screen is a layer under
   the tab bar, which used to cover the bottom of the picker); its swipe down is
   shared with the word sheets (`src/lib/swipeDown.ts`). The words and kanji
   saved from a page follow it (approved by the user on 2026-12-22; before, those
   saved while the page was loose were missing from the Carnet's book filter):
   `itemsFollow` in `src/books.ts`, on every move of a scan. They must come from
-  that page (`isFrom` in `src/history.ts`, on the sentence kept with them,
-  `context`, which kanji keep too since then; an older kanji goes with the word
-  it was saved from) and be in its old book or in none; words of another book,
+  that page (`comesFrom`: the `scan` kept with them since then, else, for older
+  ones or an erased scan, `isFrom` in `src/history.ts` on the sentence kept with
+  them, `context`; an older kanji goes with the word it was saved from) and be in its old book or in none; words of another book,
   or also found on a page still in the old book, stay. `isFrom` does not expect
   the lines in reading order: a plain search missed most bubbles of several
   columns (it also gives the « ajoutés » counts of Historique). Pages filed

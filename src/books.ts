@@ -1,10 +1,9 @@
-// Books of the history (asked by the user on 2026-12-21, plan validated):
-// she creates a book (a title is enough) and picks it as the « livre en
-// cours »; every new scan goes into it (`book` on the scan, src/history.ts)
-// until she picks another one or « Aucun livre ». The app cannot recognise
-// a book by itself. Words and kanji saved from a scan of a book keep that
-// book too (Carnet filter « par livre »). IndexedDB store `books` (src/db.ts);
-// the book in progress is in localStorage (this phone only).
+// Books of the history (asked by the user on 2026-12-21, plan validated): she
+// creates a book (a title is enough) and files her pages into it by hand. A
+// new scan is never in a book: the « livre en cours », which took every new
+// scan until she picked another one, was removed at her request on
+// 2026-12-22. Words and kanji saved from a scan of a book keep that book too
+// (Carnet filter « par livre »). IndexedDB store `books` (src/db.ts).
 import { get, writable } from 'svelte/store'
 import { run } from './db'
 import { historyError, isFrom, loadScans, putScan, scans, type ScanEntry } from './history'
@@ -27,12 +26,8 @@ export const books = writable<Book[]>([]) // newest first
 export const booksError = writable('')
 const fail = (e: unknown) => booksError.set(`Livres : ${e instanceof Error ? e.message : String(e)}`)
 
-const CURRENT = 'shiori1.book'
-export const currentBook = writable<string | null>(localStorage.getItem(CURRENT))
-currentBook.subscribe((id) => {
-  if (id) localStorage.setItem(CURRENT, id)
-  else localStorage.removeItem(CURRENT)
-})
+// The « livre en cours » of earlier versions.
+try { localStorage.removeItem('shiori1.book') } catch { /* storage unavailable */ }
 
 let loaded: Promise<void> | null = null
 export function loadBooks(): Promise<void> {
@@ -46,9 +41,6 @@ export function loadBooks(): Promise<void> {
         void run('books', 'readwrite', (s) => s.put(b)).catch(fail)
       }
       books.set(all)
-      // The book in progress was deleted (or another phone's backup).
-      const cur = get(currentBook)
-      if (cur && !all.some((b) => b.id === cur)) currentBook.set(null)
     })
     .catch((e) => {
       loaded = null
@@ -78,7 +70,6 @@ export async function renameBook(id: string, title: string) {
 /** Deletes a book: its scans, words and kanji stay, without a book. */
 export async function removeBook(id: string) {
   books.update((l) => l.filter((x) => x.id !== id))
-  if (get(currentBook) === id) currentBook.set(null)
   try {
     await run('books', 'readwrite', (s) => s.delete(id))
     await setScansBook(
@@ -107,12 +98,18 @@ export async function setScansBook(ids: string[], book: string | null) {
   }
 }
 
+let ids = new Set<string>() // the scans of the history
+scans.subscribe((list) => (ids = new Set(list.map((e) => e.id))))
+/** Was it saved from that scan? By the scan kept with it; without one (saved
+ *  before 2026-12-22, or the scan was erased) by its sentence. */
+export const comesFrom = (e: ScanEntry, x: MyWord | MyKanji) => (x.scan && ids.has(x.scan) ? x.scan === e.id : isFrom(e, x.context))
+
 /** The words with this test, and the kanji saved with them. A kanji saved
  *  before 2026-12-22 has no sentence of its own: it goes with its word. */
 function savedItems(test: (x: MyWord | MyKanji) => boolean): [MyWord[], MyKanji[]] {
   const ws = [...get(myWords).values()].filter(test)
   const names = new Set(ws.map((w) => w.word))
-  return [ws, [...get(myKanji).values()].filter((k) => (k.context === undefined ? !!k.from && names.has(k.from) : test(k)))]
+  return [ws, [...get(myKanji).values()].filter((k) => (k.context === undefined && !k.scan ? !!k.from && names.has(k.from) : test(k)))]
 }
 
 /** A scan moved from its book (`e`, as it was) to another one, or out of any
@@ -126,7 +123,7 @@ export async function itemsFollow(e: ScanEntry, book: string | null) {
   const old = e.book ?? null
   const others = old ? get(scans).filter((x) => x.id !== e.id && x.book === old) : []
   const mine = (b?: string) => (b ? b === old : !!book)
-  const [ws, ks] = savedItems((x) => mine(x.book) && isFrom(e, x.context) && !(x.book && others.some((o) => isFrom(o, x.context))))
+  const [ws, ks] = savedItems((x) => mine(x.book) && comesFrom(e, x) && !(x.book && others.some((o) => comesFrom(o, x))))
   await setItemsBook(ws, ks.filter((k) => mine(k.book)), book)
 }
 
@@ -137,14 +134,15 @@ export async function catchUpItems() {
   await Promise.all([loadMyWords(), loadScans(), loadBooks()])
   const known = new Set(get(books).map((b) => b.id))
   const all = get(scans)
+  const lost = (x: MyWord | MyKanji) => !x.book && !(x.scan && ids.has(x.scan))
   const home = new Map<string, string>() // sentence → the book of its pages
-  for (const c of new Set([...get(myWords).values(), ...get(myKanji).values()].filter((x) => !x.book && x.context).map((x) => x.context!))) {
+  for (const c of new Set([...get(myWords).values(), ...get(myKanji).values()].filter((x) => lost(x) && x.context).map((x) => x.context!))) {
     const from = new Set(all.filter((e) => isFrom(e, c)).map((e) => e.book))
     const [b] = from
     if (from.size === 1 && b && known.has(b)) home.set(c, b)
   }
   for (const b of new Set(home.values())) {
-    const [ws, ks] = savedItems((x) => !x.book && !!x.context && home.get(x.context) === b)
+    const [ws, ks] = savedItems((x) => lost(x) && !!x.context && home.get(x.context) === b)
     await setItemsBook(ws, ks.filter((k) => !k.book), b)
   }
 }

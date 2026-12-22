@@ -7,7 +7,7 @@
   import Icon from '../lib/Icon.svelte'
   import { scanner, type ScanMode } from './bridge'
   import BookPicker from '../lib/BookPicker.svelte'
-  import { books, currentBook, loadBooks, setScansBook } from '../books'
+  import { books, loadBooks, setScansBook } from '../books'
   import { scans } from '../history'
 
   let { active, onmode }: { active: boolean; onmode: (m: ScanMode) => void } = $props()
@@ -16,20 +16,15 @@
   let fromHistory = $state(false)
   const logo = `${import.meta.env.BASE_URL}logo.svg`
 
-  // Book in progress (src/books.ts): shown on the camera, the frozen image
-  // and the photo; touching it picks another one or « Aucun livre ».
+  // The photo or frozen image shown, once kept in the history: a button at the
+  // top right files it into a book (mockup validated on 2026-12-22 for a scan
+  // reopened from the history; for new ones too since the « livre en cours »
+  // was removed the same day). It shows the book it is in, or « Ranger ».
   void loadBooks()
-  let picking = $state(false)
-  const bookName = $derived($books.find((b) => b.id === $currentBook)?.title ?? '')
-  const showBook = $derived(!fromHistory && (mode === 'live' || mode === 'frozen' || mode === 'photo'))
-
-  // A scan reopened from the history has a button of its own at the same
-  // place (mockup validated on 2026-12-22): the book it is in, or « Ranger ».
-  // It files that scan only, never the book in progress.
-  let openedId = $state<string | null>(null)
+  let shownId = $state<string | null>(null)
   let filing = $state(false)
-  const opened = $derived(fromHistory && mode === 'photo' ? $scans.find((e) => e.id === openedId) : undefined)
-  const openedBook = $derived(opened?.book ? $books.find((b) => b.id === opened.book) : undefined)
+  const shown = $derived(mode === 'photo' || mode === 'frozen' ? $scans.find((e) => e.id === shownId) : undefined)
+  const shownBook = $derived(shown?.book ? $books.find((b) => b.id === shown.book) : undefined)
 
   onMount(() => {
     void import('./scanner')
@@ -38,9 +33,9 @@
         mode = m
         onmode(m)
       })
-      api.onOrigin((h, id) => {
-        fromHistory = h
-        openedId = id
+      api.onOrigin((h) => (fromHistory = h))
+      api.onShown((id) => {
+        shownId = id
         filing = false
       })
       ready = true
@@ -73,26 +68,19 @@
     </div>
   </section>
 
-  <div id="topbar" class={{ history: fromHistory }}>
+  <div id="topbar">
     <button id="close" type="button" class="round" aria-label={fromHistory ? 'Fermer et revenir à l’historique' : 'Fermer et revenir à la caméra'}><Icon name="close" /></button>
     <span class="pill">
       <Icon name="pause" size={14} />
       {fromHistory ? 'Historique' : mode === 'photo' ? 'Photo' : 'Image figée'}
     </span>
-    <span class="round-spacer" aria-hidden="true"></span>
   </div>
 
   <div id="status" aria-live="polite"></div>
 
-  {#if showBook}
-    <button id="book-chip" type="button" class={{ none: !bookName }} aria-label={bookName ? `Livre en cours : ${bookName}. Changer de livre` : 'Aucun livre en cours. Choisir un livre'} onclick={() => (picking = true)}>
-      <Icon name="book" size={15} /><span>{bookName || 'Aucun livre'}</span>
-    </button>
-  {/if}
-
-  {#if opened}
-    <button id="scan-book" type="button" class={{ none: !openedBook }} aria-label={openedBook ? `Livre : ${openedBook.title}. Changer de livre` : 'Ranger cette page dans un livre'} onclick={() => (filing = true)}>
-      {#if openedBook}<i style:background="var(--c{openedBook.look ?? 0})" aria-hidden="true"></i>{:else}<Icon name="book" size={15} />{/if}<span>{openedBook?.title ?? 'Ranger'}</span>
+  {#if shown}
+    <button id="scan-book" type="button" class={{ none: !shownBook }} aria-label={shownBook ? `Livre : ${shownBook.title}. Changer de livre` : 'Ranger cette page dans un livre'} onclick={() => (filing = true)}>
+      {#if shownBook}<i style:background="var(--c{shownBook.look ?? 0})" aria-hidden="true"></i>{:else}<Icon name="book" size={15} />{/if}<span>{shownBook?.title ?? 'Ranger'}</span>
     </button>
   {/if}
 
@@ -132,23 +120,12 @@
 
 </main>
 
-{#if picking}
-  <BookPicker
-    title="Livre en cours"
-    selected={$currentBook}
-    onpick={(id) => {
-      currentBook.set(id)
-      picking = false
-    }}
-    onclose={() => (picking = false)}
-  />
-{/if}
-{#if filing && opened}
+{#if filing && shown}
   <BookPicker
     title="Ranger cette page dans"
-    selected={openedBook?.id ?? null}
+    selected={shownBook?.id ?? null}
     onpick={(id) => {
-      void setScansBook([opened.id], id)
+      void setScansBook([shown.id], id)
       filing = false
     }}
     onclose={() => (filing = false)}

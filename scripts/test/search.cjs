@@ -41,7 +41,9 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
   await p.locator('.tabbar .tab', { hasText: 'Carnet' }).click(); await p.waitForTimeout(500)
   const input = p.locator('.search input')
   async function search(text) {
-    await input.fill(text)
+    // Emptied first: the previous results stay listed until the new ones come.
+    await input.fill(''); await p.waitForTimeout(100)
+    await input.fill(text); await p.waitForTimeout(50)
     await p.waitForFunction(() => !/Recherche…/.test(document.querySelector('section.screen')?.innerText ?? ''), null, { timeout: 15000 })
     await p.waitForTimeout(500)
     return p.evaluate(() => {

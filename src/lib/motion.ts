@@ -4,7 +4,7 @@
 // phone asks for reduced motion; the root then gets class `still`, which also
 // cuts every CSS transition and animation (app.css).
 import { get } from 'svelte/store'
-import { cubicIn, cubicOut } from 'svelte/easing'
+import { cubicIn, cubicInOut, cubicOut } from 'svelte/easing'
 import type { TransitionConfig } from 'svelte/transition'
 import { settings } from './settings'
 
@@ -62,4 +62,34 @@ export function bar(node: Element, { duration = 220 } = {}): TransitionConfig {
 /** Plain fade (the dimmed backdrop under a sheet). */
 export function fade(_: Element, { duration = 200 } = {}): TransitionConfig {
   return { duration: ms(duration), css: (t) => `opacity:${t}` }
+}
+
+/** Lists and buttons that open, close or go away in Historique: they used to
+ *  jump (« trop rapide » for the user, 2026-12-22). */
+export const SOFT = 340
+
+/** A block that opens or closes in height, pushing what is below. */
+export function fold(node: Element, { duration = SOFT } = {}): TransitionConfig {
+  const s = getComputedStyle(node)
+  const css = ['height', 'padding-top', 'padding-bottom', 'margin-top', 'margin-bottom'].map((k) => [k, parseFloat(s.getPropertyValue(k)) || 0] as const)
+  return {
+    duration: ms(duration),
+    easing: cubicInOut,
+    css: (t) => `overflow:hidden;min-height:0;pointer-events:none;opacity:${t};${css.map(([k, v]) => `${k}:${v * t}px`).join(';')}`,
+  }
+}
+
+/** An item of a flex row that opens or closes in width; `gap`: that of the
+ *  row. Rows out of the screen do not move (200 scans at most). */
+export function widen(node: Element, { gap = 0, duration = SOFT } = {}): TransitionConfig {
+  const r = node.getBoundingClientRect()
+  if (still || r.bottom < 0 || r.top > innerHeight) return { duration: 0 }
+  const w = (node as HTMLElement).offsetWidth
+  return { duration, easing: cubicInOut, css: (t, u) => `min-width:0;overflow:hidden;opacity:${t};width:${w * t}px;margin-right:${-gap * u}px` }
+}
+
+/** A floating block that comes up from the bottom, and goes back. */
+export function lift(node: Element, { duration = SOFT } = {}): TransitionConfig {
+  const h = (node as HTMLElement).offsetHeight || 120
+  return { duration: ms(duration), easing: cubicOut, css: (t, u) => `pointer-events:${t < 1 ? 'none' : 'auto'};opacity:${t};transform:translateY(${u * h * 0.6}px)` }
 }

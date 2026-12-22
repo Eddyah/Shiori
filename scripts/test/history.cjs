@@ -171,6 +171,8 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   for (let i = 0; i < 60 && (await newest()) < t0; i++) await p.waitForTimeout(1000)
   const after = await count()
   check(`frozen image: kept (${before} → ${after})`, (await newest()) >= t0 && after <= before + 1)
+  await p.waitForTimeout(500)
+  check('frozen image: « Ranger » offered', (await p.locator('#stage').getAttribute('data-mode')) === 'frozen' && /Ranger/.test(await p.locator('#scan-book').innerText()))
   console.log(bad ? `${bad} FAIL` : 'ALL OK')
   await b.close()
   process.exit(bad ? 1 : 0)

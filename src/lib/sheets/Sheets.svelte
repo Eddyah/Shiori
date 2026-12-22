@@ -33,7 +33,7 @@
     if (top?.kind !== 'kanji' || index < 0) return
     const ch = siblings[(index + d + siblings.length) % siblings.length]
     dir = d
-    sheets.update((s) => [...s.slice(0, -1), { kind: 'kanji', ch, from: top.from, context: top.context, book: top.book }])
+    sheets.update((s) => [...s.slice(0, -1), { kind: 'kanji', ch, from: top.from, context: top.context, book: top.book, scan: top.scan }])
   }
   // Swipe the sheet down to close it (src/lib/swipeDown.ts).
   let sheetEl = $state<HTMLElement>()
@@ -58,7 +58,7 @@
   // Opening slides the sheet up, slowly enough to be followed (0.3 s was too
   // fast for the user, 2026-12-22); closing slides it down from where the
   // finger left it.
-  const OPEN = 480
+  const OPEN = 400
   function sheetIn(node: Element) {
     const h = (node as HTMLElement).offsetHeight
     return { duration: ms(OPEN), easing: quadOut, css: (_t: number, u: number) => `transform:translateY(${u * h}px)` }
@@ -74,7 +74,7 @@
   }
   function slideIn(_: Element) {
     const x = 44 * dir
-    return { duration: ms(380), easing: quadOut, css: (t: number, u: number) => `opacity:${t};transform:translateX(${u * x}px)` }
+    return { duration: ms(320), easing: quadOut, css: (t: number, u: number) => `opacity:${t};transform:translateX(${u * x}px)` }
   }
   // Once closed, the next sheet starts undragged.
   $effect(() => {
@@ -125,9 +125,9 @@
       {#key top}
         <div in:slideIn>
           {#if top.kind === 'word'}
-            <WordSheet w={top.w} onkanji={(ch) => pushSheet({ kind: 'kanji', ch, from: top.w.word, context: top.w.context, book: top.w.book })} />
+            <WordSheet w={top.w} onkanji={(ch) => pushSheet({ kind: 'kanji', ch, from: top.w.word, context: top.w.context, book: top.w.book, scan: top.w.scan })} />
           {:else}
-            <KanjiSheet ch={top.ch} from={top.from} context={top.context} book={top.book} onword={(w) => pushSheet({ kind: 'word', w: { ...w, book: top.book } })} />
+            <KanjiSheet ch={top.ch} from={top.from} context={top.context} book={top.book} scan={top.scan} onword={(w) => pushSheet({ kind: 'word', w: { ...w, book: top.book, scan: top.scan } })} />
           {/if}
         </div>
       {/key}

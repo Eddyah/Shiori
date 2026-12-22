@@ -15,7 +15,6 @@ import { openWordSheet, sheets } from '../lib/sheets'
 import { loadMyWords, myKanji, myWords, wordId } from '../mywords'
 import { masteredFrom, masteredMask, rubyMastered, signature, type Mastered } from './mastered'
 import { IMAGE_SIDE, THUMB_SIDE, japaneseCount, jpeg, loadScans, newScanId, putScan, samePage, scans, type ScanEntry } from '../history'
-import { currentBook, itemsFollow, setScansBook } from '../books'
 import { moving, release, RELEASE } from '../lib/motion'
 
 // First of all: report of the previous crash, if there was one.
@@ -1239,6 +1238,7 @@ function startReveal() {
 }
 
 function draw() {
+  syncShown()
   const ctx = sizeCanvas(overlay)
   const W = overlay.clientWidth
   const H = overlay.clientHeight
@@ -1831,7 +1831,7 @@ function wordList(ws: Word[], context: string) {
       // Brief pressed look (iOS shows no :active without a touch handler).
       li.classList.add('press')
       setTimeout(() => li.classList.remove('press'), 220)
-      openWordSheet({ word: w.lemma, reading: w.reading, senses: w.senses, context, book: shownBook })
+      openWordSheet({ word: w.lemma, reading: w.reading, senses: w.senses, context, ...page() })
     })
     ul.append(li)
   }
@@ -2119,24 +2119,26 @@ async function straighten() {
 // the same photo (Tourner) always replaces its scan.
 let lastKept: { id: string; photo: number } | null = null
 let keeping: Promise<void> = Promise.resolve()
-// Books (src/books.ts): a new scan goes into the book in progress; the book
-// of the scan on screen goes with the words and kanji saved from it.
-let shownBook: string | undefined
-// Picking a book while a new scan with no book is on screen puts it there
-// too (the first page, read before the book was chosen).
-let bookSeen = false
-currentBook.subscribe((b) => {
-  // (Called at once with the book at launch: nothing on screen yet.)
-  if (!bookSeen) return void (bookSeen = true)
-  if (!b || fromHistory || !lastKept || !(mode === 'photo' || mode === 'frozen' || (mode === 'live' && hold))) return
-  const id = lastKept.id
-  void keeping.then(async () => {
-    const e = get(scans).find((x) => x.id === id)
-    if (!e || e.book) return
-    await setScansBook([id], b)
-    shownBook = b
-  })
-})
+// Scan of the history whose image is on screen, new or reopened: the button at
+// the top right files it into a book (src/books.ts), and the words and kanji
+// saved from it get its book. A new scan has none until the user files it
+// (asked by her on 2026-12-22). `el`: the image it was read from.
+let kept: { id: string; el: Source['el'] } | null = null
+let shownScan: string | null = null
+const shownListeners: ((id: string | null) => void)[] = []
+/** At every draw, which follows each change of image. */
+function syncShown() {
+  const id = kept && scene?.src.el === kept.el ? kept.id : null
+  if (id === shownScan) return
+  shownScan = id
+  for (const f of shownListeners) f(id)
+}
+function setKept(id: string, el: Source['el']) {
+  kept = { id, el }
+  syncShown()
+}
+/** The page a word is saved from, for its sheet. */
+const page = () => ({ scan: shownScan ?? undefined, book: get(scans).find((e) => e.id === shownScan)?.book })
 
 function keepScan(sc: Scene, readW: number, readH: number) {
   const text = sc.items.map((it) => it.text).join('\n')
@@ -2148,12 +2150,9 @@ function keepScan(sc: Scene, readW: number, readH: number) {
   const prose = textShown()
   const nBubbles = bubbles.length
   const words = new Set(sc.tokens.flat().filter((t) => hasKanji(t.surface)).map((t) => t.base || t.surface))
-  const book = get(currentBook) ?? undefined
-  shownBook = book
   const entry = {
     at: Date.now(),
     source,
-    book,
     kind: (prose ? 'livre' : nBubbles > 1 ? 'manga' : 'texte') as ScanEntry['kind'],
     count: !prose && nBubbles > 1 ? nBubbles : words.size,
     text,
@@ -2170,7 +2169,7 @@ function keepScan(sc: Scene, readW: number, readH: number) {
 }
 
 async function storeScan(
-  entry: Omit<ScanEntry, 'id' | 'image' | 'thumb' | 'w' | 'h'>,
+  entry: Omit<ScanEntry, 'id' | 'image' | 'thumb' | 'w' | 'h' | 'book'>,
   el: ImageBitmap,
   w: number,
   h: number,
@@ -2184,11 +2183,10 @@ async function storeScan(
       await loadScans()
       const same = get(scans).find((e) => samePage(e.text, entry.text))
       if (same && japaneseCount(same.text) > 1.15 * japaneseCount(entry.text)) {
-        // The page kept read more: it only moves to the top (into the book
-        // in progress if it had none).
+        // The page kept read more: it only moves to the top.
         lastKept = { id: same.id, photo }
-        await putScan({ ...same, at: entry.at, ...(same.book || !entry.book ? {} : { book: entry.book }) })
-        if (!same.book && entry.book) await itemsFollow(same, entry.book)
+        await putScan({ ...same, at: entry.at })
+        setKept(same.id, el)
         log('historique : page déjà là, remontée')
         return
       }
@@ -2198,13 +2196,11 @@ async function storeScan(
     const thumb = await jpeg(el, w, h, THUMB_SIDE, 0.6)
     lastKept = { id: id ?? newScanId(entry.at), photo }
     // A page already kept stays in its book.
-    const before = id ? get(scans).find((e) => e.id === id) : undefined
-    const book = before?.book ?? entry.book
+    const book = id ? get(scans).find((e) => e.id === id)?.book : undefined
     const rec: ScanEntry = { ...entry, id: lastKept.id, image: image.blob, thumb: thumb.blob, w: image.w, h: image.h }
     if (book) rec.book = book
-    else delete rec.book
     await putScan(rec)
-    if (before && !before.book && book) await itemsFollow(before, book)
+    setKept(rec.id, el)
     log(`historique ${id ? 'mis à jour' : '+1'} (${Math.round(image.blob.size / 1024)} Ko, ${Math.round(performance.now() - t0)} ms)`)
   } catch (e) {
     log(`historique : ${e instanceof Error ? e.message : e}`)
@@ -2214,23 +2210,15 @@ async function storeScan(
 // Reopens a scan of the history: its image with its furigana and its panel,
 // from what was read then (no new read). ✕ goes back to the history.
 let fromHistory = false
-let openedScan: string | null = null
-const originListeners: ((h: boolean, id: string | null) => void)[] = []
-function setFromHistory(h: boolean, id: string | null = null) {
+const originListeners: ((h: boolean) => void)[] = []
+function setFromHistory(h: boolean) {
   fromHistory = h
-  openedScan = id
-  for (const f of originListeners) f(h, id)
+  for (const f of originListeners) f(h)
 }
-// Filed into another book while it is open (its button, top right): the words
-// saved from it from now on go into that book.
-scans.subscribe((list) => {
-  const e = openedScan && list.find((x) => x.id === openedScan)
-  if (e) shownBook = e.book
-})
 async function openScan(e: ScanEntry) {
   const gen = ++photoGen
   setMode('photo')
-  setFromHistory(true, e.id)
+  setFromHistory(true)
   dropHold()
   parkCamera()
   releaseStill()
@@ -2251,13 +2239,13 @@ async function openScan(e: ScanEntry) {
   if (gen !== photoGen) return bitmap.close()
   straightened.add(bitmap) // already straightened when it was read
   photoBitmap = bitmap
-  shownBook = e.book
   still_ = { s: 1, x: 0, y: 0 }
   rotateBtn.hidden = true
   showStill()
   drawStill()
   const src: Source = { el: bitmap, w: bitmap.width, h: bitmap.height, fit: 'contain' }
   scene = { src, ratio: bitmap.width / e.readW, items: e.items, tokens: e.tokens }
+  setKept(e.id, bitmap)
   textMode = e.textMode ?? 'auto'
   view = { s: 1, x: 0, y: 0 }
   layoutKey = null
@@ -3437,10 +3425,10 @@ function showWordAt(x: number, y: number): boolean {
       draw()
       markTouched()
       if (tight) return
-      openWordSheet(w ? { word: w.lemma, reading: w.reading, senses: w.senses, context, book: shownBook } : { word: tk.surface, reading: kataToHira(tk.reading), senses: [], context, book: shownBook })
+      openWordSheet(w ? { word: w.lemma, reading: w.reading, senses: w.senses, context, ...page() } : { word: tk.surface, reading: kataToHira(tk.reading), senses: [], context, ...page() })
     })
     .catch(() => {
-      if (mine === wordSeq && !tight) openWordSheet({ word: tk.surface, reading: kataToHira(tk.reading), senses: [], context, book: shownBook })
+      if (mine === wordSeq && !tight) openWordSheet({ word: tk.surface, reading: kataToHira(tk.reading), senses: [], context, ...page() })
     })
   draw()
   return !tight
@@ -3592,7 +3580,11 @@ provideScanner({
   openScan: (e) => void openScan(e),
   onOrigin: (f) => {
     originListeners.push(f)
-    f(fromHistory, openedScan)
+    f(fromHistory)
+  },
+  onShown: (f) => {
+    shownListeners.push(f)
+    f(shownScan)
   },
   onLeave: (f) => {
     leaveListeners.push(f)

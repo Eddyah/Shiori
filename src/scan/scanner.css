@@ -39,25 +39,8 @@
 }
 #status span { display: inline-block; background: rgba(28, 28, 28, 0.78); color: #ede6d6; padding: 5px 12px; border-radius: 14px; }
 
-/* Book in progress (src/books.ts), under the status / top bar, on the right. */
-#book-chip {
-  position: absolute; z-index: 3; top: calc(max(12px, env(safe-area-inset-top)) + 54px); right: 16px; max-width: 52%;
-  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: 16px;
-  background: rgba(28, 28, 28, 0.78); color: #ede6d6; font-size: 13px; font-weight: 700;
-}
-#book-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#book-chip svg { flex: none; color: #e5715f; }
-#book-chip.none { color: #b9b2a5; font-weight: 500; }
-/* Frozen image or photo: in the top bar, right of the « Photo » pill (the
-   status line takes the row below). */
-#stage[data-mode='frozen'] #book-chip, #stage[data-mode='photo'] #book-chip {
-  top: calc(max(12px, env(safe-area-inset-top)) + 5px); max-width: calc(50% - 86px); height: 34px; border-radius: 17px;
-}
-
-/* Scan reopened from the history: « Historique » goes next to ✕ to leave room
-   for the title of its book, with a ribbon in that book's colour. */
-#topbar.history { justify-content: flex-start; }
-#topbar.history .round-spacer { display: none; }
+/* Photo or frozen image kept in the history: the title of its book, with a
+   ribbon in that book's colour, or « Ranger ». */
 #scan-book {
   position: absolute; z-index: 3; top: calc(max(12px, env(safe-area-inset-top)) + 5px); right: 16px; max-width: calc(100% - 204px);
   display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px; border: 0; border-radius: 17px;
@@ -88,14 +71,13 @@
 /* Frozen image or photo: full screen, close at the top left. */
 #topbar {
   position: absolute; z-index: 3; top: max(12px, env(safe-area-inset-top)); left: 16px; right: 16px; display: none;
-  align-items: center; justify-content: space-between; gap: 8px;
+  align-items: center; gap: 8px;
 }
 #topbar .round { background: rgba(28, 28, 28, 0.75); color: #f4eee1; }
 #topbar .pill {
   display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 17px;
   background: #1c1c1c; color: #ede6d6; font-size: 13px; font-weight: 700;
 }
-#topbar .round-spacer { width: 44px; flex: none; }
 #stage[data-mode='frozen'] #topbar, #stage[data-mode='photo'] #topbar { display: flex; }
 #stage[data-mode='picking'] #bar { display: none; }
 /* Frozen image or photo (no tab bar): the bar stays, at the bottom of the

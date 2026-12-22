@@ -1,8 +1,7 @@
 <script lang="ts">
   // Choosing a book (asked by the user on 2026-12-21): from the scan screen
-  // (book in progress, or the book of a scan reopened from the history) or
-  // the history (put scans into a book). « Aucun livre », the books (newest
-  // first) with their small covers, and a field to create one.
+  // (the page shown) or the history (put scans into a book). « Aucun livre »,
+  // the books (newest first) with their small covers, and a field to create one.
   import type { Snippet } from 'svelte'
   import BookCover from './BookCover.svelte'
   import BottomSheet from './BottomSheet.svelte'

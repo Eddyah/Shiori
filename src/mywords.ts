@@ -16,6 +16,7 @@ export type MyWord = {
   level: number | null
   context?: string // bubble or sentence where it was found
   book?: string // book of the scan it was found in (src/books.ts)
+  scan?: string // that scan (since 2026-12-22)
   added: number
   quiz?: QuizResults
 }
@@ -28,6 +29,7 @@ export type MyKanji = {
   from?: string // word it was saved from
   context?: string // bubble or sentence of that word (since 2026-12-22)
   book?: string // book of the scan it was found in
+  scan?: string // that scan (since 2026-12-22)
   added: number
   quiz?: QuizResults
 }
@@ -90,6 +92,7 @@ export async function saveWord(w: Omit<MyWord, 'id' | 'added'> & { added?: numbe
   // IndexedDB cannot store.
   const rec: MyWord = { ...w, senses: [...w.senses], id: wordId(w.word, w.reading), added: w.added ?? Date.now() }
   if (rec.context === undefined) delete rec.context
+  if (rec.scan === undefined) delete rec.scan
   const prev = get(myWords).get(rec.id)
   if (prev?.quiz) rec.quiz = prev.quiz
   rec.book ??= prev?.book
@@ -129,6 +132,7 @@ export async function saveKanji(k: Omit<MyKanji, 'added'> & { added?: number }) 
   const rec: MyKanji = { ...k, meanings: [...k.meanings], on: [...k.on], kun: [...k.kun], added: k.added ?? Date.now() }
   if (rec.from === undefined) delete rec.from
   if (rec.context === undefined) delete rec.context
+  if (rec.scan === undefined) delete rec.scan
   const prev = get(myKanji).get(rec.ch)
   if (prev?.quiz) rec.quiz = prev.quiz
   rec.book ??= prev?.book

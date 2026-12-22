@@ -20,7 +20,7 @@
     onclose,
   }: { title: string; sub?: Snippet; lead?: Snippet; tall?: boolean; foot?: Snippet; children: Snippet; onclose: () => void } = $props()
 
-  const OPEN = 480 // as the word sheet (0.3 s was too fast for the user)
+  const OPEN = 400 // as the word sheet (0.3 s was too fast for the user)
   let sheet = $state<HTMLElement>()
   let scroller = $state<HTMLElement>()
   let drag = $state(0)

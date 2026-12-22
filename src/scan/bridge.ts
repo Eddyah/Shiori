@@ -16,10 +16,11 @@ export type ScannerApi = {
   lastText: () => string
   jmdictDate: () => Promise<string>
   // History: reopen a scan (its image and reading, no new read); whether the
-  // image shown comes from the history, and that scan's id; ✕ on such a scan
-  // (back to the list).
+  // image shown comes from the history; ✕ on such a scan (back to the list).
   openScan: (e: ScanEntry) => void
-  onOrigin: (f: (fromHistory: boolean, id: string | null) => void) => void
+  onOrigin: (f: (fromHistory: boolean) => void) => void
+  // Scan of the history shown, new or reopened (null: none, or not kept yet).
+  onShown: (f: (id: string | null) => void) => void
   onLeave: (f: () => void) => void
   // Word segmentation with readings (kuromoji, the scanner's worker), for
   // the furigana of example sentences. Empty lists if it is unavailable.
