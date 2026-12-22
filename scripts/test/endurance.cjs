@@ -5,7 +5,8 @@
 // same file (ZONES line), renderer memory in a sawtooth with no upward trend.
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
-const rss = () => { const out = execSync("ps -eo rss,args | grep -E 'chrom' | grep -v grep || true").toString().trim().split('\n'); let tot = 0, ren = 0, gpu = 0; for (const l of out) { const kb = +l.trim().split(/\s+/)[0]; if (!kb) continue; tot += kb; if (/--type=renderer/.test(l)) ren += kb; if (/--type=gpu-process/.test(l)) gpu += kb } return `total ${Math.round(tot/1024)} Mo, renderer ${Math.round(ren/1024)} Mo, gpu ${Math.round(gpu/1024)} Mo` };
+// Only this script's browser: other tests may run at the same time.
+const rss = () => { const all = execSync('ps -eo pid,ppid,rss,args').toString().trim().split('\n').slice(1).map((l) => l.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(.*)/)).filter(Boolean); const mine = new Set([String(process.pid)]); for (let n = 0; n !== mine.size;) { n = mine.size; for (const [, pid, ppid] of all) if (mine.has(ppid)) mine.add(pid) } let tot = 0, ren = 0, gpu = 0; for (const [, pid, , rssKb, l] of all) { const kb = +rssKb; if (!kb || !mine.has(pid) || !/chrom/.test(l)) continue; tot += kb; if (/--type=renderer/.test(l)) ren += kb; if (/--type=gpu-process/.test(l)) gpu += kb } return `total ${Math.round(tot/1024)} Mo, renderer ${Math.round(ren/1024)} Mo, gpu ${Math.round(gpu/1024)} Mo` };
 (async () => {
   const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   const ctx = await b.newContext({ viewport: { width: 440, height: 956 } });

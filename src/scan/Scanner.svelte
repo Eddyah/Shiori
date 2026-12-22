@@ -5,7 +5,9 @@
   import { onMount } from 'svelte'
   import './scanner.css'
   import Icon from '../lib/Icon.svelte'
-  import { scanner, type ScanMode } from './bridge'
+  import { scanner, type FixApi, type FixView, type ScanMode } from './bridge'
+  import FixSheet from './FixSheet.svelte'
+  import Undo from '../lib/Undo.svelte'
   import BookPicker from '../lib/BookPicker.svelte'
   import { bookPages, books, loadBooks, setScansBook } from '../books'
   import { scans } from '../history'
@@ -30,6 +32,21 @@
   // (scanner.ts, « Turning the pages »).
   const pages = $derived(fromHistory ? bookPages(shown, $scans, $books) : [])
 
+  // Correcting a misread character: the panel's pencil opens the sheet, then
+  // « Annuler » shows for 7 s, as after an erasing.
+  let fixing = $state<{ api: FixApi; view: FixView } | null>(null)
+  let fixed = $state<{ message: string; undo: () => Promise<void> } | null>(null)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  function corrected(message: string, undo: () => Promise<void>) {
+    clearTimeout(timer)
+    fixed = { message, undo }
+    timer = setTimeout(() => (fixed = null), 7000)
+  }
+  function takeBack() {
+    void fixed?.undo()
+    fixed = null
+  }
+
   onMount(() => {
     void import('./scanner')
     void scanner.then((api) => {
@@ -41,6 +58,12 @@
       api.onShown((id) => {
         shownId = id
         filing = false
+      })
+      api.onFix(() => {
+        const view = api.fix.open()
+        if (!view) return
+        fixed = null
+        fixing = { api: api.fix, view }
       })
       ready = true
     })
@@ -125,6 +148,7 @@
     <div class="row">
       <h2 id="sheet-title">Texte de la bulle</h2>
       <button id="sheet-mode" type="button"><span data-m="manga">Manga</span><span data-m="texte">Texte</span></button>
+      <button id="sheet-fix" type="button" class="round small-round" aria-label="Corriger la bulle"><Icon name="pencil" size={18} /></button>
       <button id="sheet-close" type="button" class="round small-round" aria-label="Fermer le panneau"><Icon name="close" size={18} /></button>
     </div>
     <p id="sheet-note" class="small" hidden></p>
@@ -132,6 +156,13 @@
   </section>
 
 </main>
+
+{#if fixing}
+  <FixSheet api={fixing.api} first={fixing.view} ondone={corrected} onclose={() => (fixing = null)} />
+{/if}
+{#if fixed && active}
+  <Undo low={mode === 'photo' || mode === 'frozen'} onundo={takeBack}>{fixed.message}</Undo>
+{/if}
 
 {#if filing && shown}
   <BookPicker

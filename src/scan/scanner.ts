@@ -5,14 +5,17 @@ import { MIN_RUBY, fitRuby, layoutRuby, maxRubySize, type Glyph, type Seg } from
 import { bendPoint, makeBend, unbendPoint, type Bend } from '../bend'
 import { grabThumb, estimateMotion, pyramid, THUMB_W, type Pyramid } from '../track'
 import type { Backend, LangResponse, ModelId, OcrItem, OcrResponse, Token } from '../protocol'
-import { dictDate, lookupWords, type Word } from '../dict'
+import { dictDate, lookupReadings, lookupWords, type Word } from '../dict'
 import { pauseDownload } from '../offline'
 import { measureSkew, rotateBitmap } from '../deskew'
 import { get } from 'svelte/store'
 import { settings as settingsStore, type Settings } from '../lib/settings'
-import { provideScanner, type PageMark, type ScanMode } from './bridge'
+import { provideScanner, type FixApi, type FixDone, type FixGone, type FixView, type FixWord, type PageMark, type ScanMode } from './bridge'
+import { altsFrom, applyCells, applyFixes, applyReadings, readingAs, readingFix, type CharRef, type Fix } from './fix'
 import { openWordSheet, sheets } from '../lib/sheets'
-import { loadMyWords, myKanji, myWords, wordId } from '../mywords'
+import { loadMyWords, myKanji, myWords, rewriteItems, wordId, type MyKanji, type MyWord } from '../mywords'
+import { wordLevel } from '../jlptWords'
+import { kanjiInfo, kanjiLevel } from '../kanji'
 import { masteredFrom, masteredMask, rubyMastered, signature, type Mastered } from './mastered'
 import { IMAGE_SIDE, THUMB_SIDE, japaneseCount, jpeg, loadScans, newScanId, putScan, samePage, scans, type ScanEntry } from '../history'
 import { bookPages, books, rightToLeft } from '../books'
@@ -184,6 +187,9 @@ let ocrReady: Promise<void>
 let ocrFailed: string | null = null // models that cannot be loaded
 let pendingOcr = new Map<number, (r: OcrResult) => void>()
 let ocrErrorsInRow = 0
+// One line read again for its alternatives (« Correcting a misread character »).
+type LineResult = { text: string; alts?: string[] } | null
+let pendingLine = new Map<number, (r: LineResult) => void>()
 
 const timeout = <T,>(p: Promise<T>, ms: number, message: string) =>
   Promise.race([p, new Promise<T>((_, reject) => setTimeout(() => reject(new Error(message)), ms))])
@@ -191,6 +197,8 @@ const timeout = <T,>(p: Promise<T>, ms: number, message: string) =>
 function abortPendingOcr() {
   pendingOcr.forEach((resolve) => resolve({ ms: 0, items: [], aborted: true }))
   pendingOcr = new Map()
+  pendingLine.forEach((resolve) => resolve(null))
+  pendingLine = new Map()
 }
 
 // Memory safety net (crash of 2026-12-20, request: read 100 pages
@@ -267,9 +275,16 @@ function startOcrWorker() {
         gpuCacheMb = Math.round((m.gpuCache ?? 0) / 1048576)
         pendingOcr.get(m.id)?.({ ms: m.ms, items: m.items, detect: m.detect })
         pendingOcr.delete(m.id)
+      } else if (m.type === 'line') {
+        pendingLine.get(m.id)?.({ text: m.text, alts: m.alts })
+        pendingLine.delete(m.id)
       } else if (m.type === 'error') {
         lastError = `OCR : ${m.message}`
         if (m.id === undefined) reject(new Error(m.message))
+        else if (pendingLine.has(m.id)) {
+          pendingLine.get(m.id)?.(null)
+          pendingLine.delete(m.id)
+        }
         else {
           ocrErrorsInRow++
           pendingOcr.get(m.id)?.({ ms: 0, items: [], aborted: true })
@@ -345,6 +360,19 @@ const runOcr = (bitmap: ImageBitmap) =>
     log(`lecture ${bitmap.width}×${bitmap.height}${env.providers.startsWith('webgpu') ? ` · réserve GPU ${gpuCacheMb} Mo` : ''}`)
     ocrWorker.postMessage({ type: 'run', id, bitmap }, [bitmap])
   })
+const runLine = (bitmap: ImageBitmap) =>
+  new Promise<LineResult>((resolve) => {
+    const id = ++seq
+    const timer = setTimeout(() => {
+      pendingLine.delete(id)
+      resolve(null)
+    }, 20_000)
+    pendingLine.set(id, (r) => {
+      clearTimeout(timer)
+      resolve(r)
+    })
+    ocrWorker.postMessage({ type: 'line', id, bitmap }, [bitmap])
+  })
 const runLang = (texts: string[]) =>
   new Promise<{ ms: number; tokens: Token[][] }>((resolve) => {
     const id = ++seq
@@ -358,6 +386,13 @@ const runLang = (texts: string[]) =>
     })
     langWorker.postMessage({ type: 'tokenize', id, texts })
   })
+
+// Words and readings of texts of the page shown, with the readings the user
+// chose there.
+async function segment(texts: string[], fixes: Fix[] = scene?.fixes ?? []): Promise<Token[][]> {
+  const { tokens } = await runLang(texts)
+  return fixes.some((f) => f.kind === 'reading') ? tokens.map((t, i) => applyReadings(texts[i], t, fixes)) : tokens
+}
 
 // ---------- Image source and mapping to the screen ----------
 type Source = { el: CanvasImageSource; w: number; h: number; fit: 'cover' | 'contain' }
@@ -448,6 +483,7 @@ type Scene = {
   ratio: number
   items: OcrItem[]
   tokens: Token[][]
+  fixes: Fix[] // corrected by hand, already in items and tokens
   ref?: Pyramid
   prev?: { text: string; r: Rect }[]
 }
@@ -1632,6 +1668,10 @@ function refreshSheet() {
   sheet.classList.toggle('peek', peeking())
   sheetTitle.textContent = sheetMode !== 'auto' ? 'Texte de la bulle' : sheetLabel(list)
   updateModeButton()
+  // The pencil corrects the active bubble: not while the panel is collapsed,
+  // nor on a moving image (continuous reading).
+  fixBtn.hidden = peeking() || (mode === 'live' && !hold)
+  fixBtn.setAttribute('aria-label', focusedBubble()?.range ? 'Corriger la phrase' : 'Corriger la bulle')
   if (key === sheetKey) return
   sheetKey = key
   void fillSheet(list)
@@ -1675,6 +1715,9 @@ modeBtn.addEventListener('click', (e) => {
   else closeSheet(false)
 })
 
+const fixBtn = $<HTMLButtonElement>('sheet-fix')
+
+let sheetFilled = 0 // last panel complete, meanings included
 async function fillSheet(list: Bubble[]) {
   const mine = ++sheetSeq
   const texts = list.map((b) => b.text)
@@ -1720,7 +1763,7 @@ async function fillSheet(list: Bubble[]) {
   // The whole text of each bubble is segmented again: a word may be split across two columns.
   let tokens: Token[][]
   try {
-    tokens = (await runLang(texts)).tokens
+    tokens = await segment(texts)
   } catch {
     return // dictionary unavailable: the raw text stays shown
   }
@@ -1741,6 +1784,7 @@ async function fillSheet(list: Bubble[]) {
   )
   if (mine !== sheetSeq) return
   render(tokens, words)
+  sheetFilled = mine
   note2(!missing ? '' : !navigator.onLine ? 'Sens indisponibles hors ligne pour certains mots : le dictionnaire n’est pas encore téléchargé en entier.' : `Sens de certains mots indisponibles${error ? ` (${error})` : ''}.`)
 }
 
@@ -1904,9 +1948,344 @@ function openSheet(b: Bubble, x: number, y: number) {
   if (same) markFocus()
 }
 
+// ---------- Correcting a misread character ----------
+// « Correction v2 », option A, chosen by the user on 2026-12-22: one pencil in
+// the panel's header, for the active bubble (nothing in the list itself, she
+// found a button there too heavy). The sheet is FixSheet.svelte; here, what it
+// needs from the page. A correction changes the reading of the page and of its
+// scan (rules in fix.ts); the app never corrects by itself.
+type Unit = { refs: (CharRef & { br: boolean })[]; bubble: Bubble }
+let units: Unit[] = []
+let unitAt = 0
+const fixListeners: (() => void)[] = []
+fixBtn.addEventListener('click', (e) => {
+  e.stopPropagation()
+  for (const f of fixListeners) f()
+})
+
+function unitOf(sc: Scene, b: Bubble): Unit {
+  const pieces = b.range ?? b.members.map((p) => ({ p, from: 0, to: Infinity }))
+  const rows = !b.range && !b.vertical && !b.sentences
+  const refs = pieces.flatMap(({ p, from, to }, n) => [...sc.items[p.i].text].slice(from, to).map((c, j) => ({ i: p.i, idx: from + j, c, br: rows && n > 0 && j === 0 })))
+  return { refs, bubble: b }
+}
+/** The text with its corrections (as in the panel), and where each character
+ *  now starts in it. */
+function textWith(refs: Unit['refs'], cells: string[]) {
+  let text = ''
+  let n = 0
+  const at: number[] = []
+  refs.forEach((r, k) => {
+    if (r.br && n) {
+      text += '\n'
+      n++
+    }
+    at.push(n)
+    text += cells[k]
+    n += [...cells[k]].length
+  })
+  return { text, at }
+}
+const asRead = (u: Unit) => u.refs.map((r) => r.c)
+
+function fixView(): FixView | null {
+  const u = units[unitAt]
+  if (!u) return null
+  return { index: unitAt, total: units.length, kind: u.bubble.range ? 'Phrase' : 'Bulle', chars: u.refs.map(({ c, br }) => ({ c, br })) }
+}
+/** Makes a bubble the active one, in the panel and on the page. */
+function focusBubble(b: Bubble) {
+  if (tightBubbles.includes(b)) {
+    sheetMode = 'auto'
+    focusText = b.text
+    scrollToFocus = true
+    dismissed.delete(b.text)
+  } else {
+    sheetMode = 'tap'
+    const r = b.members[0].r
+    selectedPoint = { x: r.x + r.w / 2, y: r.y + r.h / 2 }
+  }
+  sheetExpanded = true
+  refreshSheet()
+  draw()
+  // Still being filled: it scrolls once the meanings are there.
+  markFocus(sheetFilled === sheetSeq)
+}
+function openFix(): FixView | null {
+  if (mode === 'live') {
+    if (!hold) return null
+    freezeFrame()
+    draw()
+  }
+  const sc = scene
+  const b = sc && focusedBubble()
+  if (!sc || !b) return null
+  // The panel's list, numbered as on the page; or, for a bubble touched alone,
+  // the other bubbles without a number.
+  const plain = bubbles.filter((x) => !x.tight && !x.sentences)
+  const list = tightBubbles.includes(b) ? tightBubbles : readingOrder(plain, plain.filter((x) => x.vertical).length * 2 >= plain.length)
+  units = list.map((x) => unitOf(sc, x))
+  unitAt = Math.max(0, list.indexOf(b))
+  return fixView()
+}
+function goFix(step: -1 | 1) {
+  const u = units[unitAt + step]
+  if (!u) return null
+  unitAt += step
+  focusBubble(u.bubble)
+  return fixView()
+}
+
+/** Place of a character on the image shown, in its own pixels. */
+function placeOf(sc: Scene, r: CharRef) {
+  const m = mapper(sc.src)
+  const back = (x: number, y: number, size: number) => ({ x: (x - m.x(0)) / m.scale, y: (y - m.y(0)) / m.scale, size: size / m.scale })
+  const p = placed.find((q) => q.i === r.i)
+  if (!p) return null
+  const v = p.orient !== 'h' && (p.orient === 'v' || p.r.h > p.r.w)
+  const n = Math.max(1, p.n)
+  const cell = (v ? p.r.h : p.r.w) / n
+  const x = v ? p.r.x + p.r.w / 2 : p.r.x + (r.idx + 0.5) * cell
+  const y = v ? p.r.y + (r.idx + 0.5) * cell : p.r.y + p.r.h / 2
+  const q = p.bend ? bendPoint(p.bend, x, y) : { x, y }
+  return back(q.x, q.y, Math.max(cell, Math.min(p.r.w, p.r.h)))
+}
+function cropFix(canvas: HTMLCanvasElement, k: number | null) {
+  const sc = scene
+  const u = units[unitAt]
+  if (!sc || !u) return
+  const ctx = sizeCanvas(canvas)
+  const W = canvas.clientWidth
+  const H = canvas.clientHeight
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, W, H)
+  const at = k === null ? null : placeOf(sc, u.refs[k])
+  let cx: number, cy: number, h: number
+  if (at) {
+    // Four characters high, the touched one in the middle.
+    ;({ x: cx, y: cy } = at)
+    h = at.size * 4
+  } else {
+    const all = u.refs.map((r) => placeOf(sc, r)).filter((q) => q !== null)
+    if (!all.length) return
+    const pad = all[0].size
+    const x0 = Math.min(...all.map((q) => q.x)) - pad
+    const x1 = Math.max(...all.map((q) => q.x)) + pad
+    const y0 = Math.min(...all.map((q) => q.y)) - pad
+    const y1 = Math.max(...all.map((q) => q.y)) + pad
+    cx = (x0 + x1) / 2
+    cy = (y0 + y1) / 2
+    h = Math.max(y1 - y0, ((x1 - x0) * H) / W)
+  }
+  const s = H / h
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(sc.src.el, W / 2 - cx * s, H / 2 - cy * s, sc.src.w * s, sc.src.h * s)
+  if (!at) return
+  const d = at.size * 1.2 * s
+  ctx.strokeStyle = '#c8402e'
+  ctx.lineWidth = 2.5
+  ctx.strokeRect((W - d) / 2, (H - d) / 2, d, d)
+}
+
+// The signs the reader hesitated on. The scans kept before 2026-12-22 have
+// none: the line is cut out of the kept image and read again, once.
+const reread = new WeakMap<OcrItem, Promise<string[]>>()
+function altsOfLine(sc: Scene, it: OcrItem): Promise<string[]> {
+  if (it.alts) return Promise.resolve(it.alts)
+  let p = reread.get(it)
+  if (!p) reread.set(it, (p = readAgain(sc, it)))
+  return p
+}
+async function readAgain(sc: Scene, it: OcrItem): Promise<string[]> {
+  const k = sc.ratio
+  const x = Math.max(0, Math.round(it.box.x * k))
+  const y = Math.max(0, Math.round(it.box.y * k))
+  const w = Math.min(sc.src.w - x, Math.round(it.box.width * k))
+  const h = Math.min(sc.src.h - y, Math.round(it.box.height * k))
+  // A slanted line does not sit straight in its box.
+  if (it.path || w < 8 || h < 8) return []
+  try {
+    const bitmap = await createImageBitmap(sc.src.el as ImageBitmapSource, x, y, w, h)
+    while (busy) await new Promise((r) => setTimeout(r, 100))
+    await ocrReady
+    const r = await runLine(bitmap)
+    return r?.alts ? altsFrom(it.text, r.text, r.alts) : []
+  } catch {
+    return []
+  }
+}
+// The reader also knows Chinese signs and old variants: those the kanji
+// dictionary does not have are dropped, those out of use in Japanese (no school
+// grade, no frequency, no level) step back behind a few others.
+const EXTRA = /[々〆〇ヶヵ]/
+const stepBack = async (c: string): Promise<number | null> => {
+  if (!hasKanji(c) || EXTRA.test(c) || kanjiLevel(c)) return 0
+  const k = await kanjiInfo(c).catch(() => undefined)
+  return k === null ? null : !k || k.g || k.f ? 0 : 4
+}
+async function othersFix(k: number): Promise<string[]> {
+  const sc = scene
+  const r = units[unitAt]?.refs[k]
+  if (!sc || !r) return []
+  const list = [...new Set((await altsOfLine(sc, sc.items[r.i]))[r.idx] ?? '')].filter((c) => c !== r.c)
+  const back = await Promise.all(list.map(stepBack))
+  const at = (i: number) => i + back[i]!
+  const kept = list.map((_, i) => i).filter((i) => back[i] !== null)
+  return kept.sort((a, b) => at(a) - at(b)).slice(0, 6).map((i) => list[i])
+}
+
+const covering = (words: Word[], at: number) => words.find((w) => at >= w.start && at < w.start + w.len)
+async function wordFix(cells: string[], k: number): Promise<FixWord | null> {
+  const u = units[unitAt]
+  if (!u || !cells[k]) return null
+  const { text, at } = textWith(u.refs, cells)
+  const [tokens] = await segment([text])
+  const w = covering(await lookupWords(tokens ?? []), at[k])
+  return w ? { word: w.lemma, reading: w.reading, sense: w.senses[0] ?? '', surface: w.surface, start: w.start } : null
+}
+const readingsFix: FixApi['readings'] = async (w) =>
+  (await lookupReadings(w.word)).flatMap(({ reading, sense }) => {
+    const here = readingAs(w.word, reading, w.surface)
+    return here ? [{ said: reading, reading: here, sense }] : []
+  })
+
+const saveFix: FixApi['save'] = async (cells, reading) => {
+  const sc = scene
+  const u = units[unitAt]
+  // The page may still be on its way to the history.
+  await keeping
+  if (!sc || !u || scene !== sc || u.refs.some((r) => [...sc.items[r.i].text][r.idx] !== r.c)) return null
+  await Promise.all([loadMyWords(), loadScans()])
+  const id = kept?.el === sc.src.el ? kept.id : undefined
+  const own = kept?.own
+  const before: Reading = { items: sc.items, tokens: sc.tokens, fixes: sc.fixes }
+  const was = textWith(u.refs, asRead(u))
+  const now = textWith(u.refs, cells)
+  const oldText = was.text.trim()
+  const newText = now.text.trim()
+
+  // The page.
+  const r = applyCells(sc.items, u.refs, cells)
+  const added: Fix[] = [...r.fixes]
+  if (reading) added.push(readingFix(now.text, reading.w.start, reading.w.surface, reading.w.word, reading.r.said, reading.r.reading))
+  const fixes = [...sc.fixes, ...added]
+  const lines = reading ? [...new Set(u.refs.map((x) => x.i))] : r.changed
+  const after: Reading = { items: r.items, tokens: await retoken(r.items, sc.tokens, lines, fixes), fixes }
+  const wordsOf = async (text: string, f: Fix[]) => {
+    let missing = false
+    const [tokens] = await segment([text], f)
+    const words = tokens ? await lookupWords(tokens, () => (missing = true)).catch(() => ((missing = true), [])) : []
+    return { words, missing }
+  }
+  const [oldW, newW] = await Promise.all([wordsOf(was.text, before.fixes), wordsOf(now.text, fixes)])
+  if (scene !== sc || sc.items !== before.items) return null
+  const show = (x: Reading) => {
+    relay(sc, x)
+    if (scene !== sc) return
+    // The same bubble stays the active one, whatever became of it.
+    const first = u.refs[0]
+    const holds = (b: Bubble) => (b.range ? b.range.some((q) => q.p.i === first.i && first.idx >= q.from && first.idx < q.to) : !b.sentences && b.members.some((p) => u.refs.some((q) => q.i === p.i)))
+    const b = [...tightBubbles, ...bubbles].find(holds)
+    if (b) focusBubble(b)
+    else if (sheetMode === 'tap') closeSheet(false)
+  }
+  show(after)
+
+  // Its scan in the history.
+  const entry = id ? get(scans).find((e) => e.id === id) : undefined
+  const write = async (x: Pick<ScanEntry, 'items' | 'tokens' | 'fixes'>) => {
+    const e = get(scans).find((y) => y.id === id)
+    if (e) await putScan({ ...e, ...x, text: textOfItems(x.items) })
+  }
+  const queue = (f: () => Promise<void>) => (keeping = keeping.then(f).catch((e) => log(`correction : ${e instanceof Error ? e.message : e}`)))
+  await queue(async () => {
+    if (!entry) return
+    if (own) return write(after)
+    const { items, tokens } = await refix(entry.items, entry.tokens, added)
+    await write({ items, tokens, fixes: [...(entry.fixes ?? []), ...added] })
+  })
+
+  // The Carnet: the words and kanji saved from that sentence follow its text;
+  // those that were only a misreading are offered for replacement.
+  const shown = [...tightBubbles, ...bubbles].map((b) => b.text)
+  const here = (x: MyWord | MyKanji) => x.context === oldText || (!!id && x.scan === id && !(x.context && shown.includes(x.context)))
+  const idOf = (w: Word) => wordId(w.lemma, w.reading)
+  const newIds = new Set(newW.words.map(idOf))
+  const oldIds = new Set(oldW.words.map(idOf))
+  type Lost = { w?: MyWord; k?: MyKanji; next?: Word; ch?: string }
+  const lost: Lost[] = []
+  if (!oldW.missing && !newW.missing)
+    for (const w of oldW.words) {
+      const mine = get(myWords).get(idOf(w))
+      if (!mine || newIds.has(mine.id) || !here(mine) || lost.some((l) => l.w === mine)) continue
+      const ks = u.refs.flatMap((_, k) => (was.at[k] >= w.start && was.at[k] < w.start + w.len ? [k] : []))
+      const next = newW.words.find((n) => !oldIds.has(idOf(n)) && ks.some((k) => now.at[k] < n.start + n.len && now.at[k] + [...cells[k]].length > n.start))
+      lost.push({ w: mine, next })
+    }
+  for (const [k, ref] of u.refs.entries()) {
+    const mine = cells[k] !== ref.c && hasKanji(ref.c) && !newText.includes(ref.c) ? get(myKanji).get(ref.c) : undefined
+    if (!mine || lost.some((l) => l.k === mine) || !(here(mine) || lost.some((l) => l.w && l.w.word === mine.from))) continue
+    lost.push({ k: mine, ch: [...cells[k]].find((c) => hasKanji(c) && c !== ref.c) })
+  }
+  const follow = <T extends MyWord | MyKanji>(xs: Iterable<T>) =>
+    newText && newText !== oldText ? [...xs].filter((x) => x.context === oldText && (!x.scan || !id || x.scan === id) && !lost.some((l) => l.w === x || l.k === x)) : []
+  const moved = { words: follow(get(myWords).values()), kanji: follow(get(myKanji).values()) }
+  await rewriteItems({ words: moved.words.map((w) => ({ ...w, context: newText })), kanji: moved.kanji.map((k) => ({ ...k, context: newText })) })
+
+  const gone: FixGone[] = await Promise.all(
+    lost.map(async ({ w, k, next, ch }): Promise<FixGone> => {
+      if (w)
+        return {
+          old: { text: w.word, reading: w.reading, sense: w.senses[0] ?? '' },
+          now: next ? { text: next.lemma, reading: next.reading, sense: next.senses[0] ?? '' } : null,
+          have: !!next && get(myWords).has(idOf(next)),
+        }
+      const info = ch ? await kanjiInfo(ch).catch(() => null) : null
+      return { old: { text: k!.ch, reading: '', sense: k!.meanings[0] ?? '' }, now: ch ? { text: ch, reading: '', sense: info?.m?.[0] ?? '' } : null, have: !!ch && get(myKanji).has(ch) }
+    }),
+  )
+  const put: { words: string[]; kanji: string[] } = { words: [], kanji: [] }
+  const replace = async () => {
+    const words: MyWord[] = []
+    const kanji: MyKanji[] = []
+    for (const { w, next } of lost) {
+      if (!w || !next || get(myWords).has(idOf(next))) continue
+      // Same place in the Carnet (date, book, page), without the mastery.
+      const { quiz: _, ...rest } = w
+      words.push({ ...rest, id: idOf(next), word: next.lemma, reading: next.reading, senses: [...next.senses], level: await wordLevel(next.lemma, next.reading), context: newText })
+    }
+    for (const { k, ch } of lost) {
+      if (!k || !ch || get(myKanji).has(ch)) continue
+      const info = await kanjiInfo(ch).catch(() => null)
+      const { quiz: _, ...rest } = k
+      const from = lost.find((l) => l.w?.word === k.from && l.next)?.next?.lemma ?? k.from
+      kanji.push({ ...rest, ch, meanings: info?.m ?? [], on: info?.on ?? [], kun: info?.kun ?? [], level: kanjiLevel(ch), ...(from ? { from } : {}), context: newText })
+    }
+    put.words = words.map((w) => w.id)
+    put.kanji = kanji.map((k) => k.ch)
+    await rewriteItems({ words, kanji }, { words: lost.flatMap((l) => (l.w ? [l.w.id] : [])), kanji: lost.flatMap((l) => (l.k ? [l.k.ch] : [])) })
+  }
+  const undo = async () => {
+    if (sc.items === after.items) show(before)
+    if (entry) await queue(() => write({ items: entry.items, tokens: entry.tokens, fixes: entry.fixes }))
+    await rewriteItems(
+      { words: [...moved.words, ...lost.flatMap((l) => (l.w ? [l.w] : []))], kanji: [...moved.kanji, ...lost.flatMap((l) => (l.k ? [l.k] : []))] },
+      put,
+    )
+  }
+
+  const changes = u.refs.flatMap((x, k) => (cells[k] === x.c ? [] : [{ from: x.c, to: cells[k] }]))
+  const [one] = changes
+  const message =
+    changes.length > 1 ? `${changes.length} caractères corrigés.` : !one ? `Lecture changée\u00a0: ${reading?.r.said}.` : !one.to ? `${one.from} effacé.` : `${one.from} corrigé en ${one.to}.`
+  log(`correction : ${changes.length} caractères${reading ? ', 1 lecture' : ''}`)
+  return { message, gone, replace, undo } satisfies FixDone
+}
+const fixApi: FixApi = { open: openFix, go: goFix, crop: cropFix, others: othersFix, word: wordFix, readings: readingsFix, save: saveFix }
+
 // Tapping the collapsed panel expands it.
 sheet.addEventListener('click', (e) => {
-  if (!peeking() || (e.target as HTMLElement).closest('#sheet-close, #sheet-mode')) return
+  if (!peeking() || (e.target as HTMLElement).closest('#sheet-close, #sheet-mode, #sheet-fix')) return
   sheetExpanded = true
   refreshSheet()
   draw()
@@ -2128,7 +2507,8 @@ let keeping: Promise<void> = Promise.resolve()
 // the top right files it into a book (src/books.ts), and the words and kanji
 // saved from it get its book. A new scan has none until the user files it
 // (asked by her on 2026-12-22). `el`: the image it was read from.
-let kept: { id: string; el: Source['el'] } | null = null
+// `own`: its reading is the one shown (not a fuller one kept from before).
+let kept: { id: string; el: Source['el']; own: boolean } | null = null
 let shownScan: string | null = null
 const shownListeners: ((id: string | null) => void)[] = []
 /** At every draw, which follows each change of image. */
@@ -2138,8 +2518,8 @@ function syncShown() {
   shownScan = id
   for (const f of shownListeners) f(id)
 }
-function setKept(id: string, el: Source['el']) {
-  kept = { id, el }
+function setKept(id: string, el: Source['el'], own = true) {
+  kept = { id, el, own }
   syncShown()
 }
 /** The page a word is saved from, for its sheet. */
@@ -2170,7 +2550,7 @@ function keepScan(sc: Scene, readW: number, readH: number) {
   const el = sc.src.el
   const { w, h } = sc.src
   // One at a time: two quick reads of one page must find each other.
-  keeping = keeping.then(() => storeScan(entry, el, w, h, turned, photo))
+  keeping = keeping.then(() => storeScan(entry, el, w, h, turned, photo, sc))
 }
 
 async function storeScan(
@@ -2180,10 +2560,20 @@ async function storeScan(
   h: number,
   turned: string | null,
   photo: number,
+  sc: Scene,
 ) {
   try {
     const t0 = performance.now()
     let id = turned
+    // The corrections made on that page are put back on its new reading, on
+    // screen too.
+    const putBack = async (old: ScanEntry | undefined) => {
+      if (!old?.fixes?.length) return
+      const fixed = await refix(entry.items, entry.tokens, old.fixes)
+      Object.assign(entry, fixed, { text: textOfItems(fixed.items) })
+      relay(sc, fixed)
+      log(`corrections remises : ${fixed.changed.length} lignes`)
+    }
     if (!id) {
       await loadScans()
       const same = get(scans).find((e) => samePage(e.text, entry.text))
@@ -2191,12 +2581,14 @@ async function storeScan(
         // The page kept read more: it only moves to the top.
         lastKept = { id: same.id, photo }
         await putScan({ ...same, at: entry.at })
-        setKept(same.id, el)
+        await putBack(same)
+        setKept(same.id, el, false)
         log('historique : page déjà là, remontée')
         return
       }
       id = same?.id ?? null
     }
+    if (id) await putBack(get(scans).find((e) => e.id === id))
     const image = await jpeg(el, w, h, IMAGE_SIDE, 0.72)
     const thumb = await jpeg(el, w, h, THUMB_SIDE, 0.6)
     lastKept = { id: id ?? newScanId(entry.at), photo }
@@ -2210,6 +2602,33 @@ async function storeScan(
   } catch (e) {
     log(`historique : ${e instanceof Error ? e.message : e}`)
   }
+}
+
+const textOfItems = (items: OcrItem[]) => items.map((it) => it.text).join('\n')
+type Reading = { items: OcrItem[]; tokens: Token[][]; fixes: Fix[] }
+/** Corrections put on a reading that does not have them: the lines they
+ *  change, and the words of these lines (of all, for a chosen reading). */
+async function refix(items: OcrItem[], tokens: Token[][], fixes: Fix[]): Promise<Reading & { changed: number[] }> {
+  const r = applyFixes(items, fixes)
+  const lines = fixes.some((f) => f.kind === 'reading') ? items.map((_, i) => i) : r.changed
+  return { items: r.items, tokens: await retoken(r.items, tokens, lines, fixes), fixes, changed: r.changed }
+}
+async function retoken(items: OcrItem[], tokens: Token[][], lines: number[], fixes: Fix[]) {
+  const out = [...tokens]
+  if (!lines.length) return out
+  const got = await segment(lines.map((i) => items[i].text), fixes)
+  lines.forEach((i, j) => (out[i] = got[j] ?? []))
+  return out
+}
+/** The page shown, laid out again with another reading (no appearing
+ *  furigana: it is the same page). */
+function relay(sc: Scene, { items, tokens, fixes }: Reading) {
+  if (scene !== sc) return
+  Object.assign(sc, { items, tokens, fixes })
+  if (layoutKey) layoutKey = { ...layoutKey, w: -1 }
+  lastText = textOfItems(items)
+  sheetKey = '' // the same text can have another reading
+  draw()
 }
 
 // Reopens a scan of the history: its image with its furigana and its panel,
@@ -2229,7 +2648,7 @@ function layScan(e: ScanEntry, bitmap: ImageBitmap) {
   showStill()
   drawStill()
   const src: Source = { el: bitmap, w: bitmap.width, h: bitmap.height, fit: 'contain' }
-  scene = { src, ratio: bitmap.width / e.readW, items: e.items, tokens: e.tokens }
+  scene = { src, ratio: bitmap.width / e.readW, items: e.items, tokens: e.tokens, fixes: e.fixes ?? [] }
   setKept(e.id, bitmap)
   textMode = e.textMode ?? 'auto'
   view = { s: 1, x: 0, y: 0 }
@@ -2479,7 +2898,7 @@ async function processOnce(maxSide: number) {
               r: toScreen(p.r),
             }))
           : undefined
-      scene = { src, ratio: src.w / w, items: ocr.items, tokens: lang.tokens, ref, prev }
+      scene = { src, ratio: src.w / w, items: ocr.items, tokens: lang.tokens, fixes: [], ref, prev }
       textMode = 'auto' // a forced "Manga / Texte" only applies to the corrected read
       view = { s: 1, x: 0, y: 0 }
       trackingLost = false
@@ -3806,10 +4225,14 @@ provideScanner({
   onLeave: (f) => {
     leaveListeners.push(f)
   },
+  onFix: (f) => {
+    fixListeners.push(f)
+  },
+  fix: fixApi,
   tokenize: async (texts) => {
     try {
       await langReady
-      return (await runLang(texts)).tokens
+      return await segment(texts)
     } catch {
       return []
     }

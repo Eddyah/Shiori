@@ -8,6 +8,35 @@ export type ScanMode = 'intro' | 'live' | 'frozen' | 'photo' | 'picking' | 'off'
  *  bubble it was saved with. `id`: its key in the Carnet. */
 export type PageMark = { word: string; context?: string; id?: string }
 
+/** The bubble or sentence being corrected (FixSheet.svelte): its place among
+ *  the others, and its characters (`br`: first of a new row). */
+export type FixView = { index: number; total: number; kind: 'Bulle' | 'Phrase'; chars: { c: string; br: boolean }[] }
+/** A word of that text once corrected: `surface` as written there, from the
+ *  character `start` on. */
+export type FixWord = { word: string; reading: string; sense: string; surface: string; start: number }
+export type FixReading = { said: string; reading: string; sense: string }
+/** A word or kanji of the Carnet that came from what was misread. `now`: what
+ *  is printed (none known: null); `have`: already in the Carnet. */
+export type FixGone = { old: { text: string; reading: string; sense: string }; now: { text: string; reading: string; sense: string } | null; have: boolean }
+export type FixDone = { message: string; gone: FixGone[]; replace: () => Promise<void>; undo: () => Promise<void> }
+// `cells`: one string per character of FixView.chars, as it should be (the
+// same, another one, empty: taken off, several: some were skipped).
+export type FixApi = {
+  /** The bubble in red in the panel; freezes a live camera. */
+  open: () => FixView | null
+  /** The one before or after; it becomes the active one. */
+  go: (step: -1 | 1) => FixView | null
+  /** Draws that part of the page: the whole bubble, or around a character. */
+  crop: (canvas: HTMLCanvasElement, k: number | null) => void
+  /** The other signs the reader hesitated on for that character. */
+  others: (k: number) => Promise<string[]>
+  /** The word that character belongs to, or null. */
+  word: (cells: string[], k: number) => Promise<FixWord | null>
+  readings: (w: FixWord) => Promise<FixReading[]>
+  /** null: the page has changed meanwhile. */
+  save: (cells: string[], reading: { w: FixWord; r: FixReading } | null) => Promise<FixDone | null>
+}
+
 export type ScannerApi = {
   // Leaving or coming back to the « Scanner » tab.
   pause: () => void
@@ -30,6 +59,9 @@ export type ScannerApi = {
   // Word segmentation with readings (kuromoji, the scanner's worker), for
   // the furigana of example sentences. Empty lists if it is unavailable.
   tokenize: (texts: string[]) => Promise<Token[][]>
+  // The pencil of the panel, and what the correction sheet needs.
+  onFix: (f: () => void) => void
+  fix: FixApi
 }
 
 let provide: (api: ScannerApi) => void = () => {}

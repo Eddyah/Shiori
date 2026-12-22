@@ -7,6 +7,7 @@
 import { writable } from 'svelte/store'
 import { run } from './db'
 import type { OcrItem, Token } from './protocol'
+import type { Fix } from './scan/fix'
 
 export const MAX_SCANS = 200
 // Longest side of the kept image, and of its thumbnail, in pixels.
@@ -33,6 +34,7 @@ export type ScanEntry = {
   tokens: Token[][]
   textMode?: 'manga' | 'texte' // « Manga / Texte » forced on that image
   book?: string // book it belongs to (src/books.ts)
+  fixes?: Fix[] // corrected by hand; already done in `items`, put back on a new reading
 }
 
 export const scans = writable<ScanEntry[]>([]) // newest first

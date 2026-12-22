@@ -160,6 +160,26 @@ export async function restoreItems(ws: MyWord[], ks: MyKanji[]) {
   await Promise.all([...ws.map((w) => run('words', 'readwrite', (s) => s.put(w))), ...ks.map((k) => run('kanji', 'readwrite', (s) => s.put(k)))]).catch(fail)
 }
 
+/** Writes words and kanji exactly as given, over those of the same name, and
+ *  takes others out: a sentence corrected on its page, or that correction
+ *  undone (src/scan/scanner.ts). */
+export async function rewriteItems(put: { words: MyWord[]; kanji: MyKanji[] }, drop: { words: string[]; kanji: string[] } = { words: [], kanji: [] }) {
+  const change = <T>(m: Map<string, T>, out: string[], back: [string, T][]) => {
+    const n = new Map(m)
+    for (const id of out) n.delete(id)
+    for (const [id, x] of back) n.set(id, x)
+    return n
+  }
+  if (put.words.length || drop.words.length) myWords.update((m) => change(m, drop.words, put.words.map((w) => [w.id, w])))
+  if (put.kanji.length || drop.kanji.length) myKanji.update((m) => change(m, drop.kanji, put.kanji.map((k) => [k.ch, k])))
+  await Promise.all([
+    ...drop.words.map((id) => run('words', 'readwrite', (s) => s.delete(id))),
+    ...drop.kanji.map((ch) => run('kanji', 'readwrite', (s) => s.delete(ch))),
+    ...put.words.map((w) => run('words', 'readwrite', (s) => s.put(w))),
+    ...put.kanji.map((k) => run('kanji', 'readwrite', (s) => s.put(k))),
+  ]).catch(fail)
+}
+
 /** Puts words and kanji into a book, or out of any book (null). */
 export async function setItemsBook(ws: MyWord[], ks: MyKanji[], book: string | null) {
   const put = <T extends { book?: string }>(x: T): T => {
