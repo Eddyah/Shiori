@@ -290,8 +290,14 @@ This file guides Claude when working in this repo.
   main shards (prefix), kana through `public/jmdict/r/N.json` (256 buckets
   by the first 2 hiragana of the reading), English through
   `public/jmdict/en/N.json` (1024 buckets by the first 3 letters of each
-  gloss word, 50 entries per word at most). Both indexes are written by
-  `scripts/build-search.mjs` (called by `build-jmdict.mjs`, `FORMAT` 3;
+  gloss word, 50 entries per word at most). Both indexes list card numbers;
+  each card (« word|reading|common|gloss ») is written once in
+  `public/jmdict/c/N.json` (1024 cards per file, sorted by reading, about
+  263 files, count in `meta.json` `cards`; asked by the user on 2026-12-22
+  to lighten the offline download: 45 → 25 MB raw, 14 → 8 MB gzip, same
+  results for all 228,334 keys). An index of the old format (cards as
+  strings, from an older offline cache) is still read. Both indexes are written by
+  `scripts/build-search.mjs` (called by `build-jmdict.mjs`, `FORMAT` 4;
   the build fails under 100,000 readings or 20,000 English words); the
   bucket function is the same in both files. Ranking: JLPT level (N5
   first, `data/jlpt-words.json`), then JMdict priority (`ke_pri`), then
@@ -346,11 +352,13 @@ This file guides Claude when working in this repo.
   showed furigana but no word meanings, because one shard not cached made
   the whole lookup fail): `src/offline.ts` downloads every data file
   (`jmdict/` 128, `jmdict/ex/` 128, `jmdict/r/` 256, `jmdict/en/` 1024,
-  `kanji/` 64; about 28 MB gzip, about 83 MB unpacked on the phone) in the
+  `jmdict/c/` about 263, `kanji/` 64; about 21 MB gzip, about 62 MB
+  unpacked on the phone; 28 and 83 before the card table) in the
   background, 4 s after launch, 4 at a time, paused while a page is read
   (`pauseDownload` in `processOnce`), skipping what is already there (so it
   resumes), again when the network comes back. One Cache Storage cache per
-  data version, `shiori-data-<jmdict|kanji>-<created>`, shared with
+  data version, `shiori-data-<jmdict|kanji>-<version>` (`dataVersion`:
+  JMdict date plus `.format`, so a new file format gets new caches), shared with
   `public/sw.js` (cache-first there, keyed without `?v=`); offline, a file the
   current version lacks comes from an older version's cache (header
   `x-shiori-stale`, never filed under the new version); the older version and
@@ -358,7 +366,7 @@ This file guides Claude when working in this repo.
   `lookupWords` uses `allSettled`: a missing shard loses only its words, and
   the panel says « Sens indisponibles hors ligne pour certains mots ».
   Réglages → Mes données, last row « Dictionnaire hors ligne » (plain status
-  line: « Téléchargement : X Mo sur 28 Mo », %, bar; « En pause, reprendra
+  line: « Téléchargement : X Mo sur 21 Mo », %, bar; « En pause, reprendra
   avec internet »; « Prêt »); the journal logs when it is ready. Test:
   `scripts/test/offline.cjs`.
 - Journal: steps logged before `startJournal` (main.ts logs the viewport on

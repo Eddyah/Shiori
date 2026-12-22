@@ -45,15 +45,17 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(64), ok ? 
   await p.locator('.off-line').scrollIntoViewIfNeeded()
   const during = await p.locator('.off-line').innerText()
   await p.locator('.off-line').screenshot({ path: '/tmp/shots/off-running.png' })
-  check(`Réglages during the download (${during.replace(/\s+/g, ' ')})`, /Téléchargement : \d+ Mo sur 28 Mo/.test(during) && /\d+ %/.test(during))
+  check(`Réglages during the download (${during.replace(/\s+/g, ' ')})`, /Téléchargement : \d+ Mo sur 21 Mo/.test(during) && /\d+ %/.test(during))
   const t0 = Date.now()
   await p.waitForFunction(() => /Prêt/.test(document.querySelector('.off-line')?.innerText ?? ''), null, { timeout: 300000 })
   const secs = ((Date.now() - t0) / 1000).toFixed(0)
   await p.locator('.off-line').screenshot({ path: '/tmp/shots/off-ready.png' })
+  const meta = await p.evaluate(async () => (await fetch('jmdict/meta.json')).json())
+  const want = 1536 + meta.cards
   const c = await counts()
   const jm = Object.entries(c).find(([n]) => n.startsWith('shiori-data-jmdict-'))
   const kj = Object.entries(c).find(([n]) => n.startsWith('shiori-data-kanji-'))
-  check(`all files cached (${JSON.stringify(c)}, ${secs} s more)`, jm?.[1] === 1536 && kj?.[1] === 64 && Object.keys(c).length === 2)
+  check(`all files cached (${JSON.stringify(c)}, ${secs} s more)`, jm?.[1] === want && kj?.[1] === 64 && Object.keys(c).length === 2)
   check('Réglages says « Prêt »', /Tous les mots, sans internet/.test(await p.locator('.off-line').innerText()))
 
   // 2. Offline after a reload (one online visit first, as on the phone: the
@@ -117,19 +119,19 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(64), ok ? 
   await ctx.setOffline(true)
   const got = await p.evaluate(async (url) => {
     const meta = await (await fetch(new URL('jmdict/meta.json', location.href))).json()
-    const r = await fetch(`${url}?v=${encodeURIComponent(meta.created)}`)
+    const r = await fetch(`${url}?v=${encodeURIComponent(meta.format ? `${meta.created}.${meta.format}` : meta.created)}`)
     return { text: await r.text(), stale: r.headers.get('x-shiori-stale') }
   }, fall)
   check('offline: a missing file comes from the older version', /OLD/.test(got.text) && got.stale === '1')
   await ctx.setOffline(false)
   // A new background pass (as at the next launch) fills the hole, then drops the old version.
   await p.reload()
-  await p.waitForFunction(async () => {
+  await p.waitForFunction(async (want) => {
     const names = await caches.keys()
     if (names.includes('shiori-data-jmdict-1999-01-01')) return false
     const jm = names.find((n) => n.startsWith('shiori-data-jmdict-'))
-    return jm && (await (await caches.open(jm)).keys()).length === 1536
-  }, null, { timeout: 120000, polling: 1000 }).then(() => check('complete again, older version removed', true), () => check('complete again, older version removed', false))
+    return jm && (await (await caches.open(jm)).keys()).length === want
+  }, want, { timeout: 120000, polling: 1000 }).then(() => check('complete again, older version removed', true), () => check('complete again, older version removed', false))
   await b.close()
   console.log(bad ? `${bad} FAILED` : 'ALL OK')
   process.exit(bad ? 1 : 0)

@@ -11,10 +11,16 @@
 // Within these, and for readings: words of the JLPT lists (N5 first), then
 // by frequency (JMdict priority tags of that spelling), then the shortest.
 // A card is "word|reading|1 if common|first gloss" (gloss cut at 48 signs).
+// Each card is written once (asked by the user on 2026-12-22, to make the
+// offline download lighter): public/jmdict/c/N.json holds CARD_CHUNK cards
+// each, sorted by reading (a reading search then loads one or two of them),
+// and both indexes list card numbers: card n is in c/⌊n / CARD_CHUNK⌋.json,
+// at n % CARD_CHUNK.
 // The app (src/dict.ts, searchDictionary) uses the same bucket function.
 
 export const READING_BUCKETS = 256
 export const ENGLISH_BUCKETS = 1024
+export const CARD_CHUNK = 1024
 const EN_CAP = 50
 const STOP = new Set('a an the to of in on at for by with be is as or and from into up out someone something sb sth etc'.split(' '))
 
@@ -91,11 +97,23 @@ export function buildSearchIndex(shards, jlpt = {}, prio = null) {
   }
   const order = (a, b) => a.weight - b.weight || [...a.word].length - [...b.word].length
   const str = (c) => `${c.word}|${c.reading}|${c.common}|${c.gloss.replace(/\|/g, '/')}`
-  const rd = Array.from({ length: READING_BUCKETS }, () => ({}))
-  for (const [r, list] of byReading) rd[bucket(readingKey(r), READING_BUCKETS)][r] = list.sort(order).map(str)
-  const en = Array.from({ length: ENGLISH_BUCKETS }, () => ({}))
   const tier = (r) => (r >= 2 ? 2 : r)
   const byRank = (a, b) => tier(b.rank) - tier(a.rank) || a.weight - b.weight || b.rank - a.rank || order(a, b)
-  for (const [w, list] of byWord) en[bucket(englishKey(w), ENGLISH_BUCKETS)][w] = list.sort(byRank).slice(0, EN_CAP).map(str)
-  return { rd, en, readings: byReading.size, english: byWord.size }
+  const rdLists = [...byReading].map(([r, list]) => [r, list.sort(order).map(str)])
+  const enLists = [...byWord].map(([w, list]) => [w, list.sort(byRank).slice(0, EN_CAP).map(str)])
+  // The card table: every card used, once, by reading then spelling.
+  const unique = [...new Set([...rdLists, ...enLists].flatMap(([, l]) => l))]
+  const sortKey = (c) => {
+    const [word, reading] = c.split('|')
+    return kataToHira(reading) + '\u0000' + word
+  }
+  const keyed = unique.map((c) => [sortKey(c), c]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0))
+  const id = new Map(keyed.map(([, c], i) => [c, i]))
+  const cards = []
+  for (let i = 0; i < keyed.length; i += CARD_CHUNK) cards.push(keyed.slice(i, i + CARD_CHUNK).map(([, c]) => c))
+  const rd = Array.from({ length: READING_BUCKETS }, () => ({}))
+  for (const [r, list] of rdLists) rd[bucket(readingKey(r), READING_BUCKETS)][r] = list.map((c) => id.get(c))
+  const en = Array.from({ length: ENGLISH_BUCKETS }, () => ({}))
+  for (const [w, list] of enLists) en[bucket(englishKey(w), ENGLISH_BUCKETS)][w] = list.map((c) => id.get(c))
+  return { rd, en, cards, readings: byReading.size, english: byWord.size }
 }

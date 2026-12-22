@@ -1,14 +1,14 @@
 // Everything the app looks up, downloaded ahead so that it all works offline
 // (asked by the user on 2026-12-21: word meanings went missing offline):
 // JMdict shards, example sentences, the reading and English search indexes
-// and the kanji data, about 28 MB to download (more on the phone, where the
+// with their card table, and the kanji data, about 21 MB to download (more on the phone, where the
 // files are kept unpacked). In the background once the app is ready, a few
 // files at a time, paused while a page is being read; what is already there
 // is not fetched again, so it picks up where it stopped. Each data version
 // has its own cache (« shiori-data-<set>-<date> », shared with public/sw.js),
 // and the older one is only removed once the new one is complete.
 import { writable } from 'svelte/store'
-import { ENGLISH_BUCKETS, READING_BUCKETS, SHARDS as WORD_SHARDS } from './dict'
+import { dataVersion, ENGLISH_BUCKETS, READING_BUCKETS, SHARDS as WORD_SHARDS } from './dict'
 import { SHARDS as KANJI_SHARDS } from './kanji'
 
 export type OfflineState = {
@@ -21,9 +21,10 @@ export type OfflineState = {
   totalMb: number
 }
 
-// Download size of each kind of file, measured on the live site on
-// 2026-12-21 (gzip): only used to show progress in megabytes.
-const MB: Record<string, number> = { 'jmdict/': 6.7, 'jmdict/ex/': 3.0, 'jmdict/r/': 5.1, 'jmdict/en/': 9.4, 'kanji/': 3.7 }
+// Download size of each kind of file (gzip; measured on the live site on
+// 2026-12-21, the search files on 2026-12-22 after each card was written once):
+// only used to show progress in megabytes.
+const MB: Record<string, number> = { 'jmdict/': 6.7, 'jmdict/ex/': 3.0, 'jmdict/r/': 1.55, 'jmdict/en/': 1.9, 'jmdict/c/': 4.5, 'kanji/': 3.7 }
 const TOTAL_MB = Object.values(MB).reduce((a, b) => a + b, 0)
 const weight = (f: string) => {
   const dir = f.slice(0, f.lastIndexOf('/') + 1)
@@ -34,16 +35,27 @@ const COUNT: Record<string, number> = {}
 export const offline = writable<OfflineState>({ state: 'idle', done: 0, total: 0, mb: 0, totalMb: TOTAL_MB })
 
 const range = (n: number, dir: string) => Array.from({ length: n }, (_, i) => `${dir}${i}.json`)
+type Meta = { created: string; format?: number; cards?: number }
+// The number of card files is in meta.json (about 263).
+const CARD_FILES = 263
 const SETS = [
   {
     set: 'jmdict',
     meta: 'jmdict/meta.json',
-    files: [...range(WORD_SHARDS, 'jmdict/'), ...range(WORD_SHARDS, 'jmdict/ex/'), ...range(READING_BUCKETS, 'jmdict/r/'), ...range(ENGLISH_BUCKETS, 'jmdict/en/')],
+    version: dataVersion,
+    files: (m: Meta) => [
+      ...range(WORD_SHARDS, 'jmdict/'),
+      ...range(WORD_SHARDS, 'jmdict/ex/'),
+      ...range(READING_BUCKETS, 'jmdict/r/'),
+      ...range(ENGLISH_BUCKETS, 'jmdict/en/'),
+      ...range(m.cards ?? 0, 'jmdict/c/'),
+    ],
   },
-  { set: 'kanji', meta: 'kanji/meta.json', files: range(KANJI_SHARDS, 'kanji/') },
+  { set: 'kanji', meta: 'kanji/meta.json', version: (m: Meta) => m.created, files: () => range(KANJI_SHARDS, 'kanji/') },
 ]
-const TOTAL = SETS.reduce((n, s) => n + s.files.length, 0)
-for (const { files } of SETS) for (const f of files) {
+const estimate = { created: '', cards: CARD_FILES }
+let TOTAL = SETS.reduce((n, s) => n + s.files(estimate).length, 0)
+for (const s of SETS) for (const f of s.files(estimate)) {
   const dir = f.slice(0, f.lastIndexOf('/') + 1)
   COUNT[dir] = (COUNT[dir] ?? 0) + 1
 }
@@ -68,14 +80,20 @@ export async function downloadAll() {
     let failed = 0
     const show = (state: OfflineState['state']) => offline.set({ state, done, total: TOTAL, mb, totalMb: TOTAL_MB })
     show('running')
-    for (const { set, meta, files } of SETS) {
+    for (const s of SETS) {
+      const { set, meta } = s
       let version: string
+      let files: string[]
       try {
         const r = await fetch(new URL(meta, location.href).href)
         if (!r.ok) throw new Error(String(r.status))
-        version = String((await r.json()).created)
+        const m = (await r.json()) as Meta
+        version = s.version(m)
+        files = s.files(m)
+        // The real number of card files.
+        TOTAL += files.length - s.files(estimate).length
       } catch {
-        failed += files.length
+        failed += s.files(estimate).length
         continue
       }
       const name = `shiori-data-${set}-${version}`
@@ -120,7 +138,7 @@ export async function downloadAll() {
 async function dropOlder(set: string, keep: string) {
   for (const n of await caches.keys()) if (n.startsWith(`shiori-data-${set}-`) && n !== keep) await caches.delete(n)
   const app = await caches.open('shiori-app')
-  const old = new RegExp(`/${set}/(?:(?:ex|r|en)/)?\\d+\\.json`)
+  const old = new RegExp(`/${set}/(?:(?:ex|r|en|c)/)?\\d+\\.json`)
   for (const r of await app.keys()) if (old.test(new URL(r.url).pathname)) await app.delete(r)
 }
 

@@ -38,7 +38,7 @@ const cacheFirst = async (request) => {
   return res
 }
 
-const DATA = /^(jmdict|kanji)\/(?:(?:ex|r|en)\/)?\d+\.json$/
+const DATA = /^(jmdict|kanji)\/(?:(?:ex|r|en|c)\/)?\d+\.json$/
 
 // Marked so that the background download does not file it under the new
 // version (src/offline.ts).

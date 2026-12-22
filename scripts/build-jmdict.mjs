@@ -21,14 +21,14 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { gunzipSync } from 'node:zlib'
-import { buildSearchIndex, ENGLISH_BUCKETS, priority, READING_BUCKETS } from './build-search.mjs'
+import { buildSearchIndex, priority } from './build-search.mjs'
 
 export const SHARDS = 128
 export const JMDICT_FILE = 'JMdict_e_examp.gz'
 const SOURCE = `http://ftp.edrdg.org/pub/Nihongo/${JMDICT_FILE}`
 export const EXAMPLES = 3
 // Bump when the output changes.
-const FORMAT = 3
+const FORMAT = 4
 const COMMON = /^(news1|ichi1|spec1|spec2|gai1)$/
 
 const exists = (p) => access(p).then(() => true, () => false)
@@ -122,16 +122,17 @@ export async function buildJmdict(root) {
   return true
 }
 
-// Search indexes (build-search.mjs): public/jmdict/r/ and en/.
+// Search indexes (build-search.mjs): public/jmdict/r/, en/ and the card
+// table c/ (its number of files goes into meta.json as `cards`).
 export async function writeSearchIndex(out, shards, jlpt, prio) {
-  const { rd, en, readings, english } = buildSearchIndex(shards, jlpt, prio)
+  const { rd, en, cards, readings, english } = buildSearchIndex(shards, jlpt, prio)
   if (readings < 100000 || english < 20000) throw new Error(`JMdict search index too small (${readings} readings, ${english} English words)`)
-  for (const [dir, list, n] of [['r', rd, READING_BUCKETS], ['en', en, ENGLISH_BUCKETS]]) {
+  for (const [dir, list] of [['r', rd], ['en', en], ['c', cards]]) {
     await rm(path.join(out, dir), { recursive: true, force: true })
     await mkdir(path.join(out, dir), { recursive: true })
-    for (let i = 0; i < n; i++) await writeFile(path.join(out, dir, `${i}.json`), JSON.stringify(list[i]))
+    for (let i = 0; i < list.length; i++) await writeFile(path.join(out, dir, `${i}.json`), JSON.stringify(list[i]))
   }
-  return { readings, english }
+  return { readings, english, cards: cards.length }
 }
 
 // Entries of JMdict's XML → word shards and example shards.
