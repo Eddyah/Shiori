@@ -1,20 +1,32 @@
 <script lang="ts">
-  // « Voir la page » on the sheet of a word or kanji of the Carnet (asked by the
-  // user on 2026-12-22): reopens the scan it was found in. Nothing if that scan
-  // is no longer in the history.
+  // On the sheet of a word or kanji of the Carnet (asked by the user on
+  // 2026-12-22): « Voir la page » reopens the only page of the history it is
+  // on, « Vu dans 3 pages » lists them (src/pages.ts, PagesSheet.svelte).
+  // Nothing if it is on none.
   import Icon from '../Icon.svelte'
-  import { loadScans, scans, type ScanEntry } from '../../history'
+  import { loadScans, scans } from '../../history'
   import { loadMyWords, myWords, type MyKanji, type MyWord } from '../../mywords'
-  import { pageOf } from '../../books'
+  import { pagesWith, type SeenPage } from '../../pages'
 
-  let { item, onpage }: { item: MyWord | MyKanji; onpage: (e: ScanEntry) => void } = $props()
+  let { item, onpages }: { item: MyWord | MyKanji; onpages: (pages: SeenPage[]) => void } = $props()
   void loadScans()
   void loadMyWords()
-  const page = $derived(pageOf(item, $scans, $myWords.values()))
+  let pages = $state.raw<SeenPage[]>([])
+  $effect(() => {
+    let live = true
+    void pagesWith(item, $scans, $myWords.values()).then((list) => {
+      if (live) pages = list
+    })
+    return () => {
+      live = false
+    }
+  })
 </script>
 
-{#if page}
-  <button type="button" class="btn ghost page" onclick={() => onpage(page)}><Icon name="openbook" size={20} /> Voir la page</button>
+{#if pages.length}
+  <button type="button" class="btn ghost page" onclick={() => onpages(pages)}>
+    <Icon name="openbook" size={20} /> {pages.length > 1 ? `Vu dans ${pages.length} pages` : 'Voir la page'}
+  </button>
 {/if}
 
 <style>

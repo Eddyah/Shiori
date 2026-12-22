@@ -79,6 +79,19 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(66), ok ? 
   await p.locator('#photo-intro, #photo-pick').first().waitFor({ state: 'attached' }).catch(() => {})
 
   await tab('Carnet'); await look('Carnet')
+  // The same page twice in the history: « Vu dans 2 pages » and its list.
+  await p.evaluate(() => new Promise((res) => {
+    const rq = indexedDB.open('shiori1')
+    rq.onsuccess = () => {
+      const tx = rq.result.transaction('scans', 'readwrite')
+      const s = tx.objectStore('scans')
+      s.getAll().onsuccess = (e) => { const [x] = e.target.result; s.put({ ...x, id: `${(x.at - 9e7).toString(36)}-copy`, at: x.at - 9e7 }) }
+      tx.oncomplete = () => { rq.result.close(); res() }
+    }
+  }))
+  await p.reload(); await p.waitForTimeout(900); await tab('Carnet'); await p.waitForTimeout(500)
+  await p.locator('.list button').first().click(); await p.locator('.sheet .page').click(); await look('pages of a word')
+  await p.locator('.sheet button[aria-label="Fermer"]').click(); await p.waitForTimeout(500)
   await p.getByRole('button', { name: /^Trier et filtrer/ }).click(); await look('order and filters')
   await p.locator('.bottom .lv button').last().click(); await p.locator('.bottom .foot .seal').click(); await look('nothing with these filters')
   await p.getByRole('button', { name: 'Enlever les filtres' }).click()

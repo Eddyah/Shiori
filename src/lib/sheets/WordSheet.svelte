@@ -15,9 +15,9 @@
   import SeePage from './SeePage.svelte'
   import { myWords, saveWord, wordId } from '../../mywords'
   import { putBackWord, takeOutWord } from '../../removed'
-  import type { ScanEntry } from '../../history'
+  import type { SeenPage } from '../../pages'
 
-  let { w, onkanji, onpage }: { w: WordRef; onkanji: (ch: string) => void; onpage?: (e: ScanEntry) => void } = $props()
+  let { w, onkanji, onpages }: { w: WordRef; onkanji: (ch: string) => void; onpages?: (pages: SeenPage[]) => void } = $props()
 
   const id = $derived(wordId(w.word, w.reading))
   const mine = $derived($myWords.get(id))
@@ -78,7 +78,7 @@
     <button type="button" class="btn seal" aria-pressed="false" onclick={toggle}><Icon name="bookmark" size={17} filled /> Ajouter au carnet</button>
   {/if}
 </div>
-{#if mine && onpage}<SeePage item={mine} {onpage} />{/if}
+{#if mine && onpages}<SeePage item={mine} {onpages} />{/if}
 
 {#if chars.length}
   <div class="sep"><span class="lbl">{chars.length === 1 ? 'Son kanji' : `Ses ${chars.length} kanji`}</span><span class="line"></span></div>

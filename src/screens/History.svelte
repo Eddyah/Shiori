@@ -23,6 +23,7 @@
   import { firstLine, historyError, loadScans, removeScans, restoreScans, scans, type ScanEntry } from '../history'
   import { loadMyWords, myWords } from '../mywords'
   import { plural } from '../lib/backupText'
+  import { dayLabel } from '../lib/days'
   import { inLines } from '../find'
   import { fade, fold, lift, viewIn, widen } from '../lib/motion'
   import AddPages from '../lib/AddPages.svelte'
@@ -171,15 +172,6 @@
 
   // Days, newest first: « Aujourd’hui », « Hier », « 18 décembre ».
   const dayKey = (t: number) => new Date(t).toDateString()
-  function dayLabel(t: number) {
-    const d = new Date(t)
-    const today = new Date()
-    const y = new Date(today)
-    y.setDate(today.getDate() - 1)
-    if (d.toDateString() === today.toDateString()) return 'Aujourd’hui'
-    if (d.toDateString() === y.toDateString()) return 'Hier'
-    return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', ...(d.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}) })
-  }
   function byDay(list: ScanEntry[]) {
     const out: { key: string; label: string; list: ScanEntry[] }[] = []
     for (const e of list) {

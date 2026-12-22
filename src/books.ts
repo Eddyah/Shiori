@@ -111,16 +111,18 @@ export function pageOf(x: MyWord | MyKanji, list: ScanEntry[], words: Iterable<M
   return from && list.find((e) => comesFrom(e, from))
 }
 
-/** Pages of the book of that scan, in the order they were first scanned: the
- *  time is in their id, `at` changes when a page is scanned again. Empty if it
- *  is in no book. */
+/** When a page was first scanned: the time is in its id, `at` changes when it
+ *  is scanned again. */
+export function firstSeen(e: ScanEntry): number {
+  const t = parseInt(e.id.split('-')[0], 36)
+  return t > 1.7e12 && t <= e.at ? t : e.at
+}
+
+/** Pages of the book of that scan, in the order they were first scanned. Empty
+ *  if it is in no book. */
 export function bookPages(e: ScanEntry | undefined, list: ScanEntry[], shelf: Book[]): ScanEntry[] {
   if (!e?.book || !shelf.some((b) => b.id === e.book)) return []
-  const first = (x: ScanEntry) => {
-    const t = parseInt(x.id.split('-')[0], 36)
-    return t > 1.7e12 && t <= x.at ? t : x.at
-  }
-  return list.filter((x) => x.book === e.book).sort((a, b) => first(a) - first(b))
+  return list.filter((x) => x.book === e.book).sort((a, b) => firstSeen(a) - firstSeen(b))
 }
 
 /** Is that book read from right to left? Vertical text (manga, novels): the

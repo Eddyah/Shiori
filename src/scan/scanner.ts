@@ -12,6 +12,7 @@ import { get } from 'svelte/store'
 import { settings as settingsStore, type Settings } from '../lib/settings'
 import { provideScanner, type PageFind, type PageMark, type ScanMode } from './bridge'
 import { findText } from '../find'
+import { placesOf, type Passage } from '../occurrences'
 import { openWordSheet, sheets } from '../lib/sheets'
 import { loadMyWords, myKanji, myWords, wordId } from '../mywords'
 import { masteredFrom, masteredMask, rubyMastered, signature, type Mastered } from './mastered'
@@ -392,11 +393,11 @@ function currentSource(): Source | null {
 // Maps coordinates of the source image to screen coordinates.
 // Pinch zoom on a photo or a frozen image (not live).
 let still_ = { s: 1, x: 0, y: 0 }
-function mapper(src: Source) {
+type Frame = Pick<Source, 'w' | 'h' | 'fit'>
+function mapper(src: Frame, zoom = mode === 'photo' || mode === 'frozen') {
   const dw = overlay.clientWidth
   const dh = overlay.clientHeight
-  const zoomed = mode === 'photo' || mode === 'frozen'
-  const z = zoomed ? still_ : { s: 1, x: 0, y: 0 }
+  const z = zoom ? still_ : { s: 1, x: 0, y: 0 }
   const scale = (src.fit === 'cover' ? Math.max(dw / src.w, dh / src.h) : Math.min(dw / src.w, dh / src.h)) * z.s
   const ox = (dw - src.w * scale) / 2 + z.x
   const oy = (dh - src.h * scale) / 2 + z.y
@@ -509,8 +510,9 @@ let lastBubbleBadges = 0
 let layoutKey: { scene: Scene; w: number; h: number; z: typeof still_ } | null = null
 let selectedPoint: { x: number; y: number } | null = null
 
-function placeItems(sc: Scene): Placed[] {
-  const m = mapper(sc.src)
+// What the layout needs of a scene: a page not shown has no image (`passages`).
+type Laid = { src: Frame; ratio: number; items: OcrItem[]; tokens: Token[][] }
+function placeItems(sc: Laid, m = mapper(sc.src)): Placed[] {
   const k = sc.ratio // from the image sent to the OCR to the source image
   const screen = (b: OcrItem['box']) => ({ x: m.x(b.x * k), y: m.y(b.y * k), w: b.width * k * m.scale, h: b.height * k * m.scale })
   return sc.items.map((item, i) => {
@@ -532,7 +534,7 @@ function placeItems(sc: Scene): Placed[] {
 // 「工」, 「王」), and fragments cut by the image edge (「あ器」).
 const JAPANESE = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uff66-\uff9f]/
 const KANA_ONLY = /^[\u3040-\u30ff…・ー。、！？!?]+$/
-function keepText(ps: Placed[], sc: Scene): Placed[] {
+function keepText(ps: Placed[], sc: Laid): Placed[] {
   const charSize = (p: Placed) => (p.orient === 'v' ? p.r.w : p.orient === 'h' ? p.r.h : Math.min(p.r.w, p.r.h))
   const sizes = ps.filter((p) => p.n >= 2).map(charSize).sort((a, b) => a - b)
   const median = sizes.length ? sizes[sizes.length >> 1] : 0
@@ -933,7 +935,7 @@ const DASH_END = /[—―─]/
 const EXERCISE_MARK = /^(?:[①-⑳⑴-⒇❶-❿]|[0-9０-９]{1,2}(?![0-9０-９年月日時分秒歳才円%％.,])|[(（][0-9０-９]{1,2}[)）]|例)/
 const EXERCISE_BOX = /[□■◻☐]|[(（]\s*[)）]|・\s*分からない|はい\s*・\s*いいえ|[ぁ-ゖ一-龯][ab][ぁ-ゖ一-龯□]/
 const SENTENCE_TAIL = /[。！？!?｡．」』）)】〕〉》"”’'…‥\s]/
-function splitSentences(sc: Scene, b: Bubble): Bubble[] {
+function splitSentences(sc: Laid, b: Bubble): Bubble[] {
   const chars: { p: Placed; idx: number; c: string }[] = []
   const cut = new Set<number>()
   for (const p of b.members) {
@@ -1275,7 +1277,7 @@ function draw() {
     if (fresh && (mode !== 'live' || hold)) startReveal()
     else if (fresh) reveal = null
     if (touched && !placed.includes(touched.p)) touched = null
-    if (searched) searched = locate(searched.query)
+    if (searched) searched.found = searched.locate()
     afterLayout()
   }
   // Motion too large to track: show nothing until the next read.
@@ -1677,24 +1679,24 @@ modeBtn.addEventListener('click', (e) => {
   else closeSheet(false)
 })
 
-// Text searched in Historique, in each entry: it may start in a sentence and
-// end in the next one.
+// What is marked on the page (`searched`), in the text of each entry: it may
+// start in a sentence and end in the next one.
 function hitsIn(list: Bubble[]): [number, number][][] {
-  const out: [number, number][][] = list.map(() => [])
-  if (!searched) return out
-  const block = (b: Bubble) => bubbles.find((x) => x.sentences?.includes(b)) ?? b
-  for (let i = 0; i < list.length; ) {
-    let j = i + 1
-    while (j < list.length && block(list[j]) === block(list[i])) j++
-    const hits = findText(list.slice(i, j).map((b) => b.text).join(''), searched.query)
-    let at = 0
-    for (; i < j; i++) {
-      const n = [...list[i].text].length
-      for (const [a, z] of hits) if (a < at + n && z > at) out[i].push([Math.max(a, at) - at, Math.min(z, at + n) - at])
-      at += n
+  if (!searched) return list.map(() => [])
+  const pieces = searched.found.flatMap((f) => f.pieces)
+  return list.map((b) => {
+    const out: [number, number][] = []
+    const breaks = !b.range && !b.vertical && !b.sentences // a line break between rows (planBubbles)
+    // A sentence is listed without the blanks around it.
+    const first = b.range?.[0]
+    const start = first ? [...(scene?.items[first.p.i].text ?? '')].slice(first.from) : []
+    let at = first ? -Math.max(0, start.findIndex((c) => c.trim())) : 0
+    for (const { p, from, to } of rangesOf(b)) {
+      for (const q of pieces) if (q.p === p && q.from < to && q.to > from) out.push([at + Math.max(from, q.from) - from, at + Math.min(to, q.to) - from])
+      at += to - from + (breaks ? 1 : 0)
     }
-  }
-  return out
+    return out
+  })
 }
 
 async function fillSheet(list: Bubble[]) {
@@ -2307,82 +2309,113 @@ async function openScan(e: ScanEntry, look?: PageMark | PageFind) {
   if (look) 'find' in look ? showFound(look.find) : markWord(look)
   log('scan rouvert depuis l\u2019historique')
 }
-/** Marks a word of the Carnet on its page (« Voir la page »), as if it had just
- *  been touched: in the sentence or bubble it was saved with if it is found
- *  there, else where it first appears. */
-function markWord({ word, context, id }: PageMark) {
-  const flat = (s: string) => s.replace(/\s+/g, '')
-  const own = flat(context ?? '')
-  let first: typeof touched = null
-  for (const b of bubbles) {
-    for (const p of b.members) {
-      for (const tk of scene?.tokens[p.i] ?? []) {
-        const at = tk.base === word ? 0 : tk.surface.indexOf(word)
-        if (at < 0) continue
-        const from = tk.start + [...tk.surface.slice(0, at)].length
-        const mark = { p, from, to: from + [...(tk.base === word ? tk.surface : word)].length, id }
-        const text = b.sentences?.find((s) => s.range?.some((r) => r.p === p && from >= r.from && from < r.to))?.text ?? b.text
-        first ??= mark
-        if (own && flat(text) === own) {
-          touched = mark
-          draw()
-          // A tight bubble, or a sentence: its entry of the panel, which
-          // opens by itself just after the layout.
-          return queueMicrotask(() => {
-            if (sheetMode !== 'auto' || !tightBubbles.some((t) => t.text === text)) return
-            focusText = text
-            scrollToFocus = true
-            draw()
-          })
-        }
+
+/** Pieces of lines a bubble or a sentence is made of. */
+const rangesOf = (b: Bubble) => b.range ?? b.members.map((p) => ({ p, from: 0, to: p.n }))
+/** Bubbles and sentences in reading order, with the words found in their lines. */
+type Part = Passage & { b: Bubble; block: Bubble }
+function partsOf(sc: Laid, list: Bubble[]): Part[] {
+  const rtl = list.filter((b) => b.vertical).length * 2 >= list.length
+  return readingOrder(list, rtl).flatMap((block) =>
+    (block.sentences ?? [block]).map((b) => {
+      let text = ''
+      let at = 0
+      const tokens: Token[] = []
+      for (const { p, from, to } of rangesOf(b)) {
+        text += [...sc.items[p.i].text].slice(from, to).join('')
+        for (const t of sc.tokens[p.i] ?? []) if (t.start >= from && t.start < to) tokens.push({ ...t, start: at + t.start - from })
+        at += to - from
       }
-    }
+      return { b, block, text, tokens }
+    }),
+  )
+}
+/** [from, to) in the text of a bubble or sentence, as pieces of its lines. */
+function piecesOf(b: Bubble, from: number, to: number) {
+  const out: Piece[] = []
+  let at = 0
+  for (const r of rangesOf(b)) {
+    const n = r.to - r.from
+    if (from < at + n && to > at) out.push({ p: r.p, from: r.from + Math.max(0, from - at), to: r.from + Math.min(n, to - at) })
+    at += n
   }
-  // A word made of several tokens (仲 + 良い).
-  if (!first) {
-    for (const p of placed) {
-      const text = scene?.items[p.i].text ?? ''
-      const i = text.indexOf(word)
-      if (i < 0) continue
-      const from = [...text.slice(0, i)].length
-      first = { p, from, to: from + [...word].length, id }
-      break
-    }
-  }
-  touched = first
-  draw()
+  return out
 }
 
-// Text searched in Historique (asked by the user on 2026-12-22): marked wherever
-// it is on the page and in the panel, until the panel is closed. The first one
-// in reading order is outlined too.
-type Found = { b: Bubble; pieces: { p: Placed; from: number; to: number }[] }
-let searched: { query: string; found: Found[] } | null = null
-function locate(query: string) {
+/** A page of the history laid out as on the screen, without showing it (« Vu
+ *  dans 3 pages »). Kept: a page is asked for again for each word. */
+const laidOut = new WeakMap<ScanEntry, { w: number; h: number; list: Passage[] }>()
+function passages(e: ScanEntry): Passage[] {
+  const w = overlay.clientWidth
+  const h = overlay.clientHeight
+  const known = laidOut.get(e)
+  if (known?.w === w && known.h === h) return known.list
+  const src: Frame = { w: e.w, h: e.h, fit: 'contain' }
+  const sc: Laid = { src, ratio: e.w / e.readW, items: e.items, tokens: e.tokens }
+  const shown = textMode
+  textMode = e.textMode ?? 'auto'
+  try {
+    const bs = layoutBubbles(keepText(placeItems(sc, mapper(src, false)), sc), e.items)
+    for (const b of bs) if (b.sentences) b.sentences = splitSentences(sc, b)
+    const list = partsOf(sc, bs).map(({ text, tokens }) => ({ text, tokens }))
+    laidOut.set(e, { w, h, list })
+    return list
+  } finally {
+    textMode = shown
+  }
+}
+
+/** Marks a word or kanji of the Carnet wherever it is on its page (« Voir la
+ *  page »), and opens the panel on the sentence or bubble asked for, else on the
+ *  first one with it. */
+function markWord({ what, context, id }: PageMark) {
+  if (!scene) return
+  const flat = (s: string) => s.replace(/\s+/g, '')
+  const own = flat(context ?? '')
+  const locate = () =>
+    scene
+      ? partsOf(scene, bubbles).flatMap((part) => placesOf(part, what).map(([from, to]) => ({ b: part.block, part: part.b, pieces: piecesOf(part.b, from, to) })))
+      : []
+  const found = locate()
+  const text = (f: Found) => rangesOf(f.part ?? f.b).map(({ p, from, to }) => [...(scene?.items[p.i].text ?? '')].slice(from, to).join('')).join('')
+  const main = found.find((f) => own && flat(text(f)) === own) ?? found[0]
+  if (!main) {
+    // Read again since then, without it: at least its bubble, if it is there.
+    const part = own ? partsOf(scene, bubbles).find((x) => flat(x.text) === own) : undefined
+    return part && openAt(part.block, part.b, piecesOf(part.b, 0, 1)[0])
+  }
+  searched = { locate, found }
+  touched = { ...main.pieces[0], id, opened: true }
+  openAt(main.b, main.part, main.pieces[0])
+}
+
+// What is marked wherever it is on the page and in the panel, until the panel is
+// closed: a text searched in Historique (asked by the user on 2026-12-22) or a
+// word of the Carnet. `b`: a bubble or a whole text, `part`: its sentence.
+type Piece = { p: Placed; from: number; to: number }
+type Found = { b: Bubble; part?: Bubble; pieces: Piece[] }
+let searched: { locate: () => Found[]; found: Found[] } | null = null
+function findOnPage(query: string) {
   const found: Found[] = []
   const rtl = bubbles.filter((b) => b.vertical).length * 2 >= bubbles.length
   for (const b of readingOrder(bubbles, rtl)) {
-    const chars = b.members.flatMap((p) => [...(scene?.items[p.i].text ?? '')].map((c, at) => ({ p, at, c })))
-    for (const [from, to] of findText(chars.map((x) => x.c).join(''), query)) {
-      const pieces: Found['pieces'] = []
-      for (const { p, at } of chars.slice(from, to)) {
-        const last = pieces[pieces.length - 1]
-        if (last?.p === p) last.to = at + 1
-        else pieces.push({ p, from: at, to: at + 1 })
-      }
-      found.push({ b, pieces })
-    }
+    const text = b.members.map((p) => scene?.items[p.i].text ?? '').join('')
+    for (const [from, to] of findText(text, query)) found.push({ b, pieces: piecesOf({ ...b, range: undefined }, from, to) })
   }
-  return { query, found }
+  return found
 }
 /** Opens the panel on the first bubble (or sentence) with that text. */
 function showFound(query: string) {
-  const s = locate(query)
-  if (!s.found.length) return
-  searched = s
-  const { b, pieces } = s.found[0]
+  const locate = () => findOnPage(query)
+  const found = locate()
+  if (!found.length) return
+  searched = { locate, found }
+  const { b, pieces } = found[0]
   const { p, from } = pieces[0]
-  const sentence = b.sentences?.find((x) => x.range?.some((r) => r.p === p && from >= r.from && from < r.to))
+  openAt(b, b.sentences?.find((x) => x.range?.some((r) => r.p === p && from >= r.from && from < r.to)), pieces[0])
+}
+/** Opens the panel on a bubble, or on a sentence of a text. */
+function openAt(b: Bubble, sentence: Bubble | undefined, { p, from }: Piece) {
   // A point where a tap would choose this bubble, not one that overlaps it.
   const v = b.vertical && p.orient !== 'h'
   const at = (from + 0.5) / Math.max(1, p.n)
@@ -2630,7 +2663,7 @@ function holdWatch() {
       return
     }
     hold.lost = 0
-    const m = mapper({ el: video, w: video.videoWidth, h: video.videoHeight, fit: 'cover' })
+    const m = mapper({ w: video.videoWidth, h: video.videoHeight, fit: 'cover' })
     const k = (video.videoWidth / THUMB_W) * m.scale
     if (Math.hypot(d.dx, d.dy) * k > HOLD_SHIFT || Math.abs(d.s - 1) > 0.08) releaseHold()
     return
@@ -3277,7 +3310,7 @@ function freezeFrame(): 'held' | 'new' | undefined {
     // While waiting for the bitmap, the canvas serves as the frozen image.
     showStill()
     const ctx = sizeCanvas(still)
-    const m = mapper({ el: keep, w: keep.width, h: keep.height, fit: 'cover' })
+    const m = mapper({ w: keep.width, h: keep.height, fit: 'cover' })
     ctx.drawImage(keep, m.x(0), m.y(0), keep.width * m.scale, keep.height * m.scale)
   }
   parkCamera()
@@ -3700,7 +3733,8 @@ function charAt(x0t: number, y0t: number): { p: Placed; b: Bubble; idx: number }
 // The word last touched on the page (asked 2026-12-21: nothing showed which
 // word had been touched): its characters are highlighted on the page, and its
 // line in the panel. id: its key in the Carnet, once looked up.
-let touched: { p: Placed; from: number; to: number; id?: string } | null = null
+// opened: the page was opened on it (« Voir la page »).
+let touched: { p: Placed; from: number; to: number; id?: string; opened?: boolean } | null = null
 
 // Returns true if the tap falls on a word with furigana (its sheet opens).
 // In a tight bubble the word is only marked: the panel lists its words.
@@ -3751,8 +3785,8 @@ sheets.subscribe((list) => {
 function markTouched() {
   let first = true
   sheetText.querySelectorAll<HTMLElement>('.words li[data-id]').forEach((li) => {
-    // The word touched, else the one searched in Historique.
-    const it = touched ? !!touched.id && li.dataset.id === touched.id : li.dataset.hit !== undefined
+    // The word touched, else what is searched (for a kanji, every word with it).
+    const it = touched && (touched.id || !touched.opened) ? !!touched.id && li.dataset.id === touched.id : li.dataset.hit !== undefined
     const on = it && (!li.closest('.entry') || li.closest('.entry.focus') !== null || sheetMode === 'tap')
     li.classList.toggle('touched', on)
     if (on && first) {
@@ -3760,8 +3794,8 @@ function markTouched() {
       li.scrollIntoView({ block: 'nearest' })
     }
   })
-  // The text searched stays in view, before its word's line.
-  if (searched && !touched) sheetText.querySelector(sheetMode === 'auto' ? '.entry.focus mark' : 'mark')?.scrollIntoView({ block: 'nearest' })
+  // What is searched stays in view in the text, before its word's line.
+  if (searched && (!touched || touched.opened)) sheetText.querySelector(sheetMode === 'auto' ? '.entry.focus mark' : 'mark')?.scrollIntoView({ block: 'nearest' })
 }
 
 // Highlight behind the touched word's characters, and the text searched.
@@ -3850,6 +3884,7 @@ startOcrWorker()
 if (import.meta.env.DEV || import.meta.env.VITE_TEST) {
   Object.assign(window, {
     __found: () => searched?.found.map((f) => ({ bubble: f.b.text, pieces: f.pieces.map((q) => ({ text: [...(scene?.items[q.p.i].text ?? '')].slice(q.from, q.to).join(''), r: q.p.r })) })) ?? [],
+    __passages: () => get(scans).map((e) => passages(e).map((x) => x.text)),
     __touched: () => touched && { text: scene?.items[touched.p.i].text, from: touched.from, to: touched.to, id: touched.id },
     __bubbles: () =>
       bubbles.map((b) => ({
@@ -3898,6 +3933,7 @@ provideScanner({
   onLeave: (f) => {
     leaveListeners.push(f)
   },
+  passages,
   tokenize: async (texts) => {
     try {
       await langReady

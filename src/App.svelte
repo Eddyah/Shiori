@@ -84,7 +84,7 @@
         const e = $scans.find((e) => e.id === x.scan)
         return e ? { ...x, book: e.book } : x
       }
-      if (from.stack.length) sheets.set(from.stack.map((s) => (s.kind === 'word' ? { ...s, w: bookOf(s.w) } : bookOf(s))))
+      if (from.stack.length) sheets.set(from.stack.map((s) => (s.kind === 'word' ? { ...s, w: bookOf(s.w) } : s.kind === 'kanji' ? bookOf(s) : s)))
     }),
   )
   function openScan(e: ScanEntry, look?: PageMark | PageFind) {
