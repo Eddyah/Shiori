@@ -211,8 +211,8 @@ This file guides Claude when working in this repo.
   previous one (which stays still under it; towards the scanner it fades
   out over the camera, and the scanner is hidden only once the next screen
   is in); Réglages slides from the right; the tab bar slides down for a
-  frozen image or a photo and back; sheets slide up in 0.27 s (the user's
-  own figure, 2026-12-22, after trying 0.3, 0.48, 0.4 and 0.35 s), and down in 0.21 s;
+  frozen image or a photo and back; sheets slide up in 0.29 s (the user's
+  own figure, 2026-12-22, after trying 0.3, 0.48, 0.4, 0.35 and 0.27 s), and down in 0.21 s;
   moving to another sheet of the stack (word → kanji) slides its content
   sideways in 0.28 s (`SHEET_IN`, `SHEET_OUT`, `SHEET_NEXT`; 0.22 s was
   too fast for the user, then 0.38 and 0.32 s a little too slow, 2026-12-22). In Historique, what used
