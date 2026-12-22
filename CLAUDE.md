@@ -491,6 +491,16 @@ This file guides Claude when working in this repo.
     (`src/removed.ts`, `src/lib/Undo.svelte`, shared with Historique) brings it
     back as it was, mastery included; « Ajouter » touched meanwhile does too.
   Test: `scripts/test/pages.cjs` (both themes).
+- Search in Historique that opens on the text (asked by the user on
+  2026-12-22): a page opened from a search opens its panel on the first bubble
+  or sentence with that text, in reading order (`showFound` in `scanner.ts`);
+  the text is marked there and wherever it is on the page (`searched`), and its
+  word in the list, until the panel is closed. Matching is in `src/find.ts`,
+  shared by the list and the page: hiragana = katakana, blanks ignored, and a
+  text going on from one line to the next (`inLines`: the scan keeps its lines
+  as the OCR listed them, so only lines beside each other are joined; before,
+  a word over two columns was missed and unrelated lines matched). Test:
+  `scripts/test/find.cjs` (both themes).
 - First-launch presentation (milestone 5, 2026-12-21; content agreed with
   the user): `src/screens/Onboarding.svelte`, three screens over everything,
   « Scanner » (aim, keep still, furigana appear; photo too), « Toucher »
@@ -1017,7 +1027,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     sheet: `scripts/test/examples.cjs` (both themes). Carnet and
     dictionary search: `scripts/test/search.cjs`. Books:
     `scripts/test/books.cjs`. « Voir la page », pages of a book swiped, « Annuler »
-    in the Carnet: `scripts/test/pages.cjs` (both themes). Word and kanji merged in the Carnet:
+    in the Carnet: `scripts/test/pages.cjs` (both themes). Search in Historique
+    opening on the text: `scripts/test/find.cjs` (both themes). Word and kanji merged in the Carnet:
     `scripts/test/merge.cjs`. Launch screen and « Animations »:
     `scripts/test/launch.cjs`. Réglages: `scripts/test/settings.cjs`. Micro-animations: `scripts/test/anim.cjs`.
     Offline dictionary: `scripts/test/offline.cjs`. Look (JLPT colours,

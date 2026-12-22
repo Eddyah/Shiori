@@ -7,6 +7,8 @@ export type ScanMode = 'intro' | 'live' | 'frozen' | 'photo' | 'picking' | 'off'
 /** A word to mark on a page reopened from the Carnet, and the sentence or
  *  bubble it was saved with. `id`: its key in the Carnet. */
 export type PageMark = { word: string; context?: string; id?: string }
+/** Text searched in Historique: the page opens on the first bubble with it. */
+export type PageFind = { find: string }
 
 export type ScannerApi = {
   // Leaving or coming back to the « Scanner » tab.
@@ -21,8 +23,8 @@ export type ScannerApi = {
   jmdictDate: () => Promise<string>
   // History: reopen a scan (its image and reading, no new read); whether the
   // image shown comes from the history; ✕ on such a scan (back
-  // to where it was opened). `look`: a word to mark on it.
-  openScan: (e: ScanEntry, look?: PageMark) => void
+  // to where it was opened). `look`: a word to mark on it, or a text to find.
+  openScan: (e: ScanEntry, look?: PageMark | PageFind) => void
   onOrigin: (f: (fromHistory: boolean) => void) => void
   // Scan of the history shown, new or reopened (null: none, or not kept yet).
   onShown: (f: (id: string | null) => void) => void

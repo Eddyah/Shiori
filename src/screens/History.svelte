@@ -7,7 +7,8 @@
   // Historique (mockup « Écrans de l'app », validated 2026-12-20): search in
   // the scans, scans by day with a thumbnail, their
   // first line and « Livre · 9 mots · 1 ajouté · 07:42 ». Touching a scan
-  // reopens it on the Scanner (no new read). « Sélectionner » to put some into
+  // reopens it on the Scanner (no new read), on the bubble with the text
+  // searched, if any (asked by the user on 2026-12-22). « Sélectionner » to put some into
   // a book, or erase them (on a book's page, only take them out of it). « Par jour / Par livre » (books asked by the user
   // on 2026-12-21, src/books.ts): each book with its scans, words added, and
   // « … » → Renommer, Supprimer. Exporter / Importer left this screen for
@@ -22,7 +23,7 @@
   import { firstLine, historyError, loadScans, removeScans, restoreScans, scans, type ScanEntry } from '../history'
   import { loadMyWords, myWords } from '../mywords'
   import { plural } from '../lib/backupText'
-  import { kataToHira } from '../kana'
+  import { inLines } from '../find'
   import { fade, fold, lift, viewIn, widen } from '../lib/motion'
   import AddPages from '../lib/AddPages.svelte'
   import BookCover from '../lib/BookCover.svelte'
@@ -31,7 +32,7 @@
   import Undo from '../lib/Undo.svelte'
   import { addBook, books, comesFrom, loadBooks, removeBook, renameBook, setScansBook, type Book } from '../books'
 
-  let { onsettings, onopen, resume = false }: { onsettings: () => void; onopen: (e: ScanEntry) => void; resume?: boolean } = $props()
+  let { onsettings, onopen, resume = false }: { onsettings: () => void; onopen: (e: ScanEntry, find?: string) => void; resume?: boolean } = $props()
   void loadScans()
   void loadMyWords()
   void loadBooks()
@@ -73,8 +74,7 @@
   }
   onDestroy(() => urls.forEach((u) => URL.revokeObjectURL(u)))
 
-  const norm = (s: string) => kataToHira(s.trim().toLowerCase())
-  const found = $derived(query.trim() ? $scans.filter((e) => norm(e.text.replace(/\n/g, '')).includes(norm(query))) : $scans)
+  const found = $derived(query.trim() ? $scans.filter((e) => inLines(e.items, query)) : $scans)
   const inBook = (e: ScanEntry, id: string) => (id ? e.book === id : !e.book || !$books.some((b) => b.id === e.book))
   const shown = $derived(view === 'books' && openBook !== null ? found.filter((e) => inBook(e, openBook!)) : found)
 
@@ -209,7 +209,7 @@
   }
 
   function tap(e: ScanEntry) {
-    if (!editing) return onopen(e)
+    if (!editing) return onopen(e, query.trim())
     const next = new Set(picked)
     if (next.has(e.id)) next.delete(e.id)
     else next.add(e.id)
