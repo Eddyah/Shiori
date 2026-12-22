@@ -141,7 +141,7 @@
         // so that neither shows up halfway.
         const img = new Image()
         img.src = washi
-        const ready = Promise.allSettled([document.fonts.load('800 42px "Shippori Mincho"'), img.decode()])
+        const ready = Promise.allSettled([document.fonts.load('400 48px "IM Fell English"'), img.decode()])
         await Promise.race([ready, new Promise((r) => setTimeout(r, 400))])
         clearTimeout(timeout)
         if (stopped) return
@@ -183,6 +183,6 @@
   .washi { position: absolute; inset: 0; opacity: 0; background: var(--w) 0 0 / 480px, radial-gradient(ellipse 90% 62% at 50% 45%, #2b2824, #1c1c1c); will-change: opacity; }
   .box { position: absolute; left: 0; top: 0; width: 160px; height: 160px; transform-origin: 0 0; opacity: 0; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.4)); will-change: transform; }
   .box svg { display: block; overflow: visible; }
-  .name { position: absolute; left: 0; top: 0; white-space: nowrap; color: #ede6d6; font: 800 42px/1.05 var(--title); opacity: 0; will-change: transform; }
-  .name span { font-family: var(--title); }
+  .name { position: absolute; left: 0; top: 0; white-space: nowrap; color: #ede6d6; font: 400 48px/1.05 var(--head); opacity: 0; will-change: transform; }
+  .name span { font-family: var(--title); font-size: 42px; }
 </style>

@@ -294,8 +294,10 @@ This file guides Claude when working in this repo.
   `scripts/gen-patterns.py`) on `::before` / `::after`: a button that uses them
   cannot have its own. Titles and buttons in IM Fell English (`--head`, one
   weight, never bold), digits from Shippori Mincho (`Shippori Figures`: the old
-  type's 1 and 0 read like i and o); numbers, kanji, stamps and the app's name
-  stay in Shippori (`--title`). The buttons over the camera image keep their own
+  type's 1 and 0 read like i and o); numbers, kanji and stamps stay in
+  Shippori (`--title`). The app's name is in the title font too (asked by the user on
+  2026-12-22): launch screen, home screen (same font and size, the name slides from
+  one to the other) and foot of Réglages; the 栞 after it stays in `--title`. The buttons over the camera image keep their own
   dark look.
 - Launch screen « Le marque-page » (chosen by the user on 2026-12-21 among
   three filmed mockups, `/mnt/project-files/design/ouverture/`, sumi

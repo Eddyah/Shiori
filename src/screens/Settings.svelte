@@ -314,6 +314,6 @@
   .row.id { cursor: default; padding: 16px; gap: 16px; border-top: 0; color: var(--p-ink); background: url('../assets/patterns/washi-cream.svg') 0 0 / 320px, var(--paper); }
   .id small { color: var(--p-ink2); }
   .id img { border-radius: 10px; flex: none; }
-  .id b { font: 800 18px/1.2 var(--title); }
+  .id b { font: 400 21px/1.2 var(--head); }
   :focus-visible { outline: 2px solid var(--shu); outline-offset: 2px; }
 </style>
