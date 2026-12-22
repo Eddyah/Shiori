@@ -433,6 +433,26 @@ This file guides Claude when working in this repo.
   columns (it also gives the « ajoutés » counts of Historique). Pages filed
   earlier: `catchUpItems`, once per phone (localStorage `shiori1.itemsfiled`)
   and after each import. Test: `scripts/test/books.cjs`.
+- Going back to one's pages (asked by the user on 2026-12-22, built without a
+  mockup at her request):
+  - « Voir la page » (`src/lib/sheets/SeePage.svelte`) on the sheet of a word or
+    kanji of the Carnet: reopens its scan (`pageOf` in `src/books.ts`: the `scan`
+    kept with it, else its sentence), the word marked on it (`markWord` in
+    `scanner.ts`). No button when that scan is gone, nor on the scanner (a page is
+    already there). ✕ goes back to the same sheet, over the same tab, search,
+    filters and place in the list (`resumed` in `App.svelte`, `last` in
+    `Words.svelte`). The same for Historique: ✕ goes back to the open book.
+  - Pages of a book: a scan reopened from the history or the Carnet that is in a
+    book shows « Page 3 / 12 » and is swiped sideways to the others (`startTurn` to
+    `endTurn` in `scanner.ts`, canvas `#turn`). Order: when each page was first
+    scanned (the time in its id, since `at` changes when a page is scanned
+    again). Mostly vertical text: the next page is on the left, as in the
+    printed book, else on the right (`rightToLeft`, Claude's choice). Only on
+    the whole image: zoomed in, one finger moves it as before.
+  - Taking a word or kanji out of the Carnet: « Annuler » for 7 s
+    (`src/removed.ts`, `src/lib/Undo.svelte`, shared with Historique) brings it
+    back as it was, mastery included; « Ajouter » touched meanwhile does too.
+  Test: `scripts/test/pages.cjs` (both themes).
 - First-launch presentation (milestone 5, 2026-12-21; content agreed with
   the user): `src/screens/Onboarding.svelte`, three screens over everything,
   « Scanner » (aim, keep still, furigana appear; photo too), « Toucher »
@@ -958,7 +978,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     what is mastered: `scripts/test/mastered.cjs`. Examples on the word
     sheet: `scripts/test/examples.cjs` (both themes). Carnet and
     dictionary search: `scripts/test/search.cjs`. Books:
-    `scripts/test/books.cjs`. Word and kanji merged in the Carnet:
+    `scripts/test/books.cjs`. « Voir la page », pages of a book swiped, « Annuler »
+    in the Carnet: `scripts/test/pages.cjs` (both themes). Word and kanji merged in the Carnet:
     `scripts/test/merge.cjs`. Launch screen and « Animations »:
     `scripts/test/launch.cjs`. Réglages: `scripts/test/settings.cjs`. Micro-animations: `scripts/test/anim.cjs`.
     Offline dictionary: `scripts/test/offline.cjs`. Look (JLPT colours,

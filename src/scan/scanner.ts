@@ -10,12 +10,13 @@ import { pauseDownload } from '../offline'
 import { measureSkew, rotateBitmap } from '../deskew'
 import { get } from 'svelte/store'
 import { settings as settingsStore, type Settings } from '../lib/settings'
-import { provideScanner, type ScanMode } from './bridge'
+import { provideScanner, type PageMark, type ScanMode } from './bridge'
 import { openWordSheet, sheets } from '../lib/sheets'
 import { loadMyWords, myKanji, myWords, wordId } from '../mywords'
 import { masteredFrom, masteredMask, rubyMastered, signature, type Mastered } from './mastered'
 import { IMAGE_SIDE, THUMB_SIDE, japaneseCount, jpeg, loadScans, newScanId, putScan, samePage, scans, type ScanEntry } from '../history'
-import { moving, release, RELEASE } from '../lib/motion'
+import { bookPages, books, rightToLeft } from '../books'
+import { moving, ms, release, RELEASE } from '../lib/motion'
 
 // First of all: report of the previous crash, if there was one.
 const crash = startJournal()
@@ -425,6 +426,7 @@ function drawStill() {
 }
 
 function releaseStill() {
+  dropTurn()
   stillFade++
   photoBitmap?.close()
   photoBitmap = null
@@ -1931,11 +1933,12 @@ function slideOut(speed: number) {
   a.onfinish = () => leaving === a && stopLeaving()
 }
 
-function closeSheet(byUser = true, speed = 0) {
+// dismiss: it does not open again by itself for these bubbles.
+function closeSheet(byUser = true, speed = 0, dismiss = byUser) {
   if (byUser) slideOut(speed)
   else stopLeaving()
   dragDy = 0
-  if (byUser && sheetMode === 'auto') for (const b of tightBubbles) dismissed.add(b.text)
+  if (dismiss && sheetMode === 'auto') for (const b of tightBubbles) dismissed.add(b.text)
   sheetSeq++
   sheetMode = null
   sheetKey = ''
@@ -1965,7 +1968,7 @@ function updateShift() {
   if (Math.abs(want - shift) < 24 && want !== 0) return
   if (want === shift) return
   shift = want
-  for (const el of [video, still, overlay]) el.style.transform = shift ? `translateY(${-shift}px)` : ''
+  slideStill()
 }
 
 // Swiping the panel down closes it: from its top (handle, title),
@@ -2215,7 +2218,24 @@ function setFromHistory(h: boolean) {
   fromHistory = h
   for (const f of originListeners) f(h)
 }
-async function openScan(e: ScanEntry) {
+/** Shows a scan of the history with what was read then, without a new read. */
+function layScan(e: ScanEntry, bitmap: ImageBitmap) {
+  straightened.add(bitmap) // already straightened when it was read
+  photoBitmap?.close()
+  photoBitmap = bitmap
+  still_ = { s: 1, x: 0, y: 0 }
+  showStill()
+  drawStill()
+  const src: Source = { el: bitmap, w: bitmap.width, h: bitmap.height, fit: 'contain' }
+  scene = { src, ratio: bitmap.width / e.readW, items: e.items, tokens: e.tokens }
+  setKept(e.id, bitmap)
+  textMode = e.textMode ?? 'auto'
+  view = { s: 1, x: 0, y: 0 }
+  layoutKey = null
+  draw()
+  lastText = e.text
+}
+async function openScan(e: ScanEntry, look?: PageMark) {
   const gen = ++photoGen
   setMode('photo')
   setFromHistory(true)
@@ -2237,22 +2257,161 @@ async function openScan(e: ScanEntry) {
     return
   }
   if (gen !== photoGen) return bitmap.close()
-  straightened.add(bitmap) // already straightened when it was read
-  photoBitmap = bitmap
-  still_ = { s: 1, x: 0, y: 0 }
   rotateBtn.hidden = true
-  showStill()
-  drawStill()
-  const src: Source = { el: bitmap, w: bitmap.width, h: bitmap.height, fit: 'contain' }
-  scene = { src, ratio: bitmap.width / e.readW, items: e.items, tokens: e.tokens }
-  setKept(e.id, bitmap)
-  textMode = e.textMode ?? 'auto'
-  view = { s: 1, x: 0, y: 0 }
-  layoutKey = null
-  draw()
-  lastText = e.text
+  layScan(e, bitmap)
+  if (look) markWord(look)
   log('scan rouvert depuis l\u2019historique')
 }
+/** Marks a word of the Carnet on its page (« Voir la page »), as if it had just
+ *  been touched: in the sentence or bubble it was saved with if it is found
+ *  there, else where it first appears. */
+function markWord({ word, context, id }: PageMark) {
+  const flat = (s: string) => s.replace(/\s+/g, '')
+  const own = flat(context ?? '')
+  let first: typeof touched = null
+  for (const b of bubbles) {
+    for (const p of b.members) {
+      for (const tk of scene?.tokens[p.i] ?? []) {
+        const at = tk.base === word ? 0 : tk.surface.indexOf(word)
+        if (at < 0) continue
+        const from = tk.start + [...tk.surface.slice(0, at)].length
+        const mark = { p, from, to: from + [...(tk.base === word ? tk.surface : word)].length, id }
+        const text = b.sentences?.find((s) => s.range?.some((r) => r.p === p && from >= r.from && from < r.to))?.text ?? b.text
+        first ??= mark
+        if (own && flat(text) === own) {
+          touched = mark
+          draw()
+          // A tight bubble, or a sentence: its entry of the panel, which
+          // opens by itself just after the layout.
+          return queueMicrotask(() => {
+            if (sheetMode !== 'auto' || !tightBubbles.some((t) => t.text === text)) return
+            focusText = text
+            scrollToFocus = true
+            draw()
+          })
+        }
+      }
+    }
+  }
+  // A word made of several tokens (仲 + 良い).
+  if (!first) {
+    for (const p of placed) {
+      const text = scene?.items[p.i].text ?? ''
+      const i = text.indexOf(word)
+      if (i < 0) continue
+      const from = [...text.slice(0, i)].length
+      first = { p, from, to: from + [...word].length, id }
+      break
+    }
+  }
+  touched = first
+  draw()
+}
+
+// ---------- Turning the pages ----------
+// A scan reopened from a book (asked by the user on 2026-12-22): swiped
+// sideways, it follows the finger with the next or previous page of the book
+// beside it. Vertical books turn from right to left, like the printed ones. Only
+// on the whole page: once zoomed in, one finger moves the image as before.
+const turnEl = $<HTMLCanvasElement>('turn')
+const PAGE_GAP = 20 // points between two pages
+const TURN_MS = 300
+// side: the page shown beside, -1 on the left, 1 on the right.
+type Turn = { x: number; side: -1 | 0 | 1; left?: ScanEntry; right?: ScanEntry; images: Map<ScanEntry, Promise<ImageBitmap | null>> }
+let turn: Turn | null = null
+let turning = false // let go: sliding to its place
+const canTurn = () => mode === 'photo' && fromHistory && !turning && still_.s === 1 && !!shownScan
+
+function startTurn(): boolean {
+  const list = get(scans)
+  const pages = bookPages(list.find((e) => e.id === shownScan), list, get(books))
+  if (pages.length < 2) return false
+  const i = pages.findIndex((e) => e.id === shownScan)
+  const [left, right] = rightToLeft(pages) ? [pages[i + 1], pages[i - 1]] : [pages[i - 1], pages[i + 1]]
+  turn = { x: 0, side: 0, left, right, images: new Map() }
+  return true
+}
+const beside = (t: Turn) => (t.side < 0 ? t.left : t.side > 0 ? t.right : undefined)
+function moveTurn(dx: number) {
+  if (!turn) return
+  const t = turn
+  const side = dx > 0 ? -1 : dx < 0 ? 1 : 0
+  if (side && side !== t.side) {
+    t.side = side
+    turnEl.hidden = true
+    const e = beside(t)
+    if (e) {
+      let image = t.images.get(e)
+      if (!image) t.images.set(e, (image = createImageBitmap(e.image).catch(() => null)))
+      void image.then((b) => {
+        if (!b || turn !== t || beside(t) !== e) return
+        turnEl.hidden = false
+        const ctx = sizeCanvas(turnEl)
+        const dw = turnEl.clientWidth
+        const dh = turnEl.clientHeight
+        const s = Math.min(dw / b.width, dh / b.height)
+        ctx.fillStyle = '#000'
+        ctx.fillRect(0, 0, dw, dh)
+        ctx.drawImage(b, (dw - b.width * s) / 2, (dh - b.height * s) / 2, b.width * s, b.height * s)
+      })
+    }
+  }
+  // First or last page: it resists.
+  t.x = beside(t) ? dx : dx * 0.25
+  slideStill('none')
+}
+/** Puts the page (and the one beside it) where the finger or the panel wants
+ *  them. */
+function slideStill(transition?: string) {
+  const x = turn?.x ?? 0
+  for (const el of [video, still, overlay]) {
+    if (transition !== undefined) el.style.transition = transition
+    el.style.transform = x || shift ? `translate(${x}px, ${-shift}px)` : ''
+  }
+  if (!turn) return
+  if (transition !== undefined) turnEl.style.transition = transition
+  turnEl.style.transform = `translateX(${turn.x + turn.side * (overlay.clientWidth + PAGE_GAP)}px)`
+}
+/** Everything back in place at once. `keep`: the image that is now shown. */
+function dropTurn(keep?: ImageBitmap) {
+  if (!turn) return
+  for (const image of turn.images.values()) void image.then((b) => b && b !== keep && b.close())
+  turn = null
+  turning = false
+  turnEl.hidden = true
+  turnEl.width = turnEl.height = 0
+  slideStill('none')
+  void overlay.offsetWidth // applied before the transitions come back
+  for (const el of [video, still, overlay]) el.style.transition = ''
+}
+/** The finger left: the next page comes in, or this one goes back. */
+async function endTurn(speed: number) {
+  const t = turn
+  if (!t) return
+  const e = beside(t)
+  const go = !!e && (Math.abs(t.x) > overlay.clientWidth * 0.28 || (Math.abs(speed) > 0.35 && Math.sign(speed) === Math.sign(t.x)))
+  const gen = go ? ++photoGen : photoGen
+  turning = true
+  // The panel of this page leaves with it, and opens again if she comes back.
+  if (go) closeSheet(true, 0, false)
+  t.x = go ? -t.side * (overlay.clientWidth + PAGE_GAP) : 0
+  slideStill(moving() ? `transform ${TURN_MS}ms cubic-bezier(0.25, 0.7, 0.3, 1)` : 'none')
+  await new Promise((r) => setTimeout(r, ms(TURN_MS)))
+  const bitmap = go ? await t.images.get(e) : null
+  if (turn !== t) return // left meanwhile
+  if (gen !== photoGen || !bitmap) {
+    dropTurn()
+    if (go && gen === photoGen) setStatus('Image illisible')
+    return
+  }
+  setStatus('')
+  touched = null
+  shift = 0
+  layScan(e!, bitmap)
+  dropTurn(bitmap)
+  log('page tournée')
+}
+
 let leaveListeners: (() => void)[] = []
 function leaveHistoryScan() {
   log('retour à l\u2019historique')
@@ -2754,7 +2913,8 @@ async function tuneCamera(track: MediaStreamTrack | undefined, label: string) {
 // Photo or frozen image: pinch to zoom (up to ×6), drag to
 // pan, double tap to go back to the whole image. The furigana
 // are recomputed each time: zoomed in, they have more room.
-let gesture: { d: number; mx: number; my: number; z: typeof still_; moved: boolean } | null = null
+// swipe: the page is being turned; x, t, v: last position, time and speed.
+let gesture: { d: number; mx: number; my: number; z: typeof still_; moved: boolean; swipe?: boolean; x?: number; t?: number; v?: number } | null = null
 let suppressClick = false
 let lastTap = 0
 let zoomFrame = 0
@@ -2785,6 +2945,8 @@ $('stage').addEventListener('touchstart', (e) => {
   const t = e.target as HTMLElement
   if (t !== still && t !== overlay && t !== video && t.id !== 'stage') return
   if (e.touches.length === 2) {
+    if (turning) return void (gesture = null)
+    dropTurn() // a second finger: a pinch after all
     const m = midpoint(e.touches)
     gesture = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), mx: m.x, my: m.y, z: still_, moved: true }
   } else if (e.touches.length === 1) {
@@ -2812,12 +2974,32 @@ $('stage').addEventListener('touchmove', (e) => {
     if (!gesture.moved && Math.hypot(dx, dy) < 8) return
     gesture.moved = true
     applyZoom({ s: z0.s, x: z0.x + dx, y: z0.y + dy })
+  } else if (e.touches.length === 1 && gesture.d === 0) {
+    const { clientX, clientY } = e.touches[0]
+    if (gesture.swipe === undefined) {
+      const dx = Math.abs(clientX - gesture.mx)
+      const dy = Math.abs(clientY - gesture.my)
+      if (Math.max(dx, dy) < 10 || !canTurn()) return
+      gesture.swipe = dx > 1.2 * dy && startTurn()
+      if (!gesture.swipe) return
+      gesture.moved = true
+      gesture.mx = gesture.x = clientX
+      gesture.t = e.timeStamp
+    }
+    if (!gesture.swipe || !turn || turning) return
+    const dt = e.timeStamp - gesture.t!
+    // Smoothed: the last move before the finger leaves is often a tiny one.
+    if (dt > 0) gesture.v = 0.6 * ((clientX - gesture.x!) / dt) + 0.4 * (gesture.v ?? 0)
+    gesture.x = clientX
+    gesture.t = e.timeStamp
+    moveTurn(clientX - gesture.mx)
   }
 }, { passive: true })
 $('stage').addEventListener('touchend', (e) => {
   if (!gesture || e.touches.length > 0) return
-  const moved = gesture.moved
+  const { moved, swipe, t = 0, v = 0 } = gesture
   gesture = null
+  if (swipe && !turning) void endTurn(e.timeStamp - t < 80 ? v : 0)
   if (moved) {
     suppressClick = true
     setTimeout(() => (suppressClick = false), 400)
@@ -2830,6 +3012,12 @@ $('stage').addEventListener('touchend', (e) => {
     setTimeout(() => (suppressClick = false), 400)
   }
   lastTap = now
+})
+
+// The iPhone took the touch over (notification, app switcher).
+$('stage').addEventListener('touchcancel', () => {
+  if (gesture?.swipe && !turning) void endTurn(0)
+  gesture = null
 })
 
 // Pinch on the live image: camera zoom.
@@ -3577,7 +3765,7 @@ provideScanner({
   report,
   lastText: () => lastText,
   jmdictDate: dictDate,
-  openScan: (e) => void openScan(e),
+  openScan: (e, look) => void openScan(e, look),
   onOrigin: (f) => {
     originListeners.push(f)
     f(fromHistory)

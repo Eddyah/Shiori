@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  // Where the list was when it was left.
+  let last: { view: 'days' | 'books'; openBook: string | null; query: string; top: number } | null = null
+</script>
+
 <script lang="ts">
   // Historique (mockup « Écrans de l'app », validated 2026-12-20): search in
   // the scans, scans by day with a thumbnail, their
@@ -12,7 +17,7 @@
   // not found « Modifier » → « Ranger »; mockup validated): a ribbon at the
   // right of each scan (src/lib/Ribbon.svelte), its book's or empty, opens the books; a
   // book's page has « Ajouter des pages » (src/lib/AddPages.svelte).
-  import { onDestroy, tick } from 'svelte'
+  import { onDestroy, onMount, tick, untrack } from 'svelte'
   import Icon from '../lib/Icon.svelte'
   import { firstLine, historyError, loadScans, removeScans, restoreScans, scans, type ScanEntry } from '../history'
   import { loadMyWords, myWords } from '../mywords'
@@ -23,15 +28,25 @@
   import BookCover from '../lib/BookCover.svelte'
   import BookPicker from '../lib/BookPicker.svelte'
   import Ribbon from '../lib/Ribbon.svelte'
+  import Undo from '../lib/Undo.svelte'
   import { addBook, books, comesFrom, loadBooks, removeBook, renameBook, setScansBook, type Book } from '../books'
 
-  let { onsettings, onopen }: { onsettings: () => void; onopen: (e: ScanEntry) => void } = $props()
+  let { onsettings, onopen, resume = false }: { onsettings: () => void; onopen: (e: ScanEntry) => void; resume?: boolean } = $props()
   void loadScans()
   void loadMyWords()
   void loadBooks()
 
-  let view = $state<'days' | 'books'>('days')
-  let openBook = $state<string | null>(null) // a book's page ('' = scans without a book)
+  // Back from a scan: the same book, search and place in the list.
+  const was = untrack(() => resume) ? last : null
+  let screenEl = $state<HTMLElement>()
+  let top = 0
+  onMount(() => {
+    if (was) screenEl?.scrollTo(0, was.top)
+  })
+  onDestroy(() => (last = { view, openBook, query, top }))
+
+  let view = $state<'days' | 'books'>(was?.view ?? 'days')
+  let openBook = $state<string | null>(was?.openBook ?? null) // a book's page ('' = scans without a book)
   let filing = $state(false) // BookPicker, for the scans in `toFile`
   let toFile = $state<string[]>([])
   let adding = $state(false) // « Ajouter des pages » to the open book
@@ -43,7 +58,7 @@
   let menu = $state(false) // « … » of a book
   const book = $derived(openBook ? $books.find((b) => b.id === openBook) : undefined)
 
-  let query = $state('')
+  let query = $state(was?.query ?? '')
   let editing = $state(false)
   let picked = $state<Set<string>>(new Set())
 
@@ -240,7 +255,7 @@
 
 <svelte:window onclick={(e) => { if (menu && !(e.target as Element).closest('.more')) menu = false }} onkeydown={(e) => { if (e.key === 'Escape') menu = false }} />
 
-<section class={['screen', { editing }]} aria-labelledby="history-title">
+<section class={['screen', { editing }]} aria-labelledby="history-title" bind:this={screenEl} onscroll={() => (top = screenEl?.scrollTop ?? 0)}>
   <div class="asanoha" aria-hidden="true"></div>
   <div class="screen-head">
     <div>
@@ -406,10 +421,7 @@
   </div>
 {/if}
 {#if erased.length}
-  <div class="undo" role="status" transition:lift>
-    <span>{erased.length > 1 ? `${erased.length} scans effacés` : '1 scan effacé'}</span>
-    <button type="button" onclick={undoErase}>Annuler</button>
-  </div>
+  <Undo onundo={undoErase}>{erased.length > 1 ? `${erased.length} scans effacés` : '1 scan effacé'}</Undo>
 {/if}
 
 {#if filing}
@@ -498,9 +510,4 @@
     padding: 10px; border-radius: 5px; background: var(--card); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   }
   .erase p { grid-column: 1 / -1; margin: 4px 6px; font-size: 14px; line-height: 1.45; color: var(--ink2); }
-  .undo {
-    position: fixed; z-index: 11; left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + 10px); display: flex; align-items: center; justify-content: space-between;
-    padding: 6px 6px 6px 18px; border-radius: 5px; background: var(--card); color: var(--ink); font-size: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-  }
-  .undo button { height: 44px; padding: 0 16px; border: 0; background: none; color: var(--shu); font-size: 15px; font-weight: 700; }
 </style>

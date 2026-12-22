@@ -1,3 +1,9 @@
+<script lang="ts" module>
+  type Filter = 'all' | 'weak' | 1 | 2 | 3 | 4 | 5
+  // Where the list was when it was left.
+  let last: { tab: 'words' | 'kanji'; query: string; filter: Filter; bookFilter: string; top: number } | null = null
+</script>
+
 <script lang="ts">
   // Carnet, titled « Mon carnet » (name chosen by the user on 2026-12-21, was
   // « Mes mots »; mockup « Écrans de l'app », validated 2026-12-20): two tabs,
@@ -9,6 +15,7 @@
   // JLPT level. Touching a line opens its sheet; each line shows its mastery.
   // Look validated on 2026-12-22: asanoha behind the title and in the quiz
   // banner, kanji on cream paper, levels in their colours, seal at 100 %.
+  import { onDestroy, onMount, untrack } from 'svelte'
   import Icon from '../lib/Icon.svelte'
   import Stamp from '../lib/sheets/Stamp.svelte'
   import Seal from '../lib/sheets/Seal.svelte'
@@ -20,18 +27,28 @@
   import { lookupEntry, searchEnglish, searchJapanese, type Card } from '../dict'
   import { kanjiInfo, type KanjiInfo } from '../kanji'
   import { books, loadBooks } from '../books'
-
-  const KANJI = /[\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{3134f}]/u
   import { isWeak, mastery, withWords } from '../quiz'
 
-  let { onsettings, onquiz }: { onsettings: () => void; onquiz: () => void } = $props()
+  let { onsettings, onquiz, resume = false }: { onsettings: () => void; onquiz: () => void; resume?: boolean } = $props()
 
-  let tab = $state<'words' | 'kanji'>('words')
-  let query = $state('')
-  let filter = $state<'all' | 'weak' | 1 | 2 | 3 | 4 | 5>('all')
+  // Back from the page of a word (« Voir la page »): the same tab, search,
+  // filters and place in the list.
+  const was = untrack(() => resume) ? last : null
+  let screenEl = $state<HTMLElement>()
+  let top = 0
+  onMount(() => {
+    if (was) screenEl?.scrollTo(0, was.top)
+  })
+  onDestroy(() => (last = { tab, query, filter, bookFilter, top }))
+
+  const KANJI = /[\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{3134f}]/u
+
+  let tab = $state<'words' | 'kanji'>(was?.tab ?? 'words')
+  let query = $state(was?.query ?? '')
+  let filter = $state<Filter>(was?.filter ?? 'all')
   // Filter « par livre » (asked 2026-12-21): words and kanji saved from a
   // scan of that book.
-  let bookFilter = $state('')
+  let bookFilter = $state(was?.bookFilter ?? '')
   void loadMyWords()
   void loadBooks()
 
@@ -125,7 +142,7 @@
   const LEVELS = [5, 4, 3, 2, 1] as const
 </script>
 
-<section class={['screen', { 'has-banner': any }]} aria-labelledby="words-title">
+<section class={['screen', { 'has-banner': any }]} aria-labelledby="words-title" bind:this={screenEl} onscroll={() => (top = screenEl?.scrollTop ?? 0)}>
   <div class="asanoha" aria-hidden="true"></div>
   <div class="screen-head">
     <div>
