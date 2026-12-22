@@ -23,8 +23,7 @@
 #intro .logo { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
 #intro h1 { margin: 4px 0 0; font: 400 48px/1.05 var(--head); }
 #intro h1 span { font-family: var(--title); font-size: 42px; }
-/* Its texts in the title font too (asked by the user on 2026-12-22). */
-#intro p { margin: 0 auto; max-width: 350px; color: var(--ink); font: 400 20px/1.38 var(--head); text-wrap: balance; }
+#intro p { margin: 0 auto; max-width: 350px; color: var(--ink); font: 400 18px/1.46 var(--ui); text-wrap: balance; }
 #intro p.small { color: var(--ink2); font-size: 17.5px; }
 #start { margin-top: 14px; min-height: 54px; padding: 0 30px; }
 #intro .link { color: var(--ink2); font: 400 19px/1.2 var(--head); text-underline-offset: 4px; text-decoration: underline; min-height: 44px; display: inline-flex; align-items: center; }
@@ -35,13 +34,13 @@
   justify-content: center; gap: 14px; padding-bottom: calc(var(--tabbar-h) + 60px); color: #ede6d6; text-align: center;
 }
 #camera-off[hidden] { display: none; }
-#camera-off p { margin: 0; color: #b9b2a5; font: 400 19px/1.3 var(--head); }
+#camera-off p { margin: 0; color: #b9b2a5; font: 400 17px/1.38 var(--ui); }
 #open-camera { min-height: 54px; padding: 0 30px; }
 
 #status {
   position: absolute; z-index: 3; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px;
   text-align: center; pointer-events: none;
-  font: 400 16px/1.3 var(--head);
+  font: 400 14.5px/1.38 var(--ui);
 }
 #status span { display: inline-block; background: rgba(28, 28, 28, 0.78); color: #ede6d6; padding: 5px 12px; border-radius: 14px; }
 
@@ -86,7 +85,7 @@
 #topbar .pill {
   display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 17px;
   background: #1c1c1c; color: #ede6d6;
-  font: 400 16.5px/1.3 var(--head);
+  font: 400 15px/1.38 var(--ui);
 }
 #stage[data-mode='frozen'] #topbar, #stage[data-mode='photo'] #topbar { display: flex; }
 #stage[data-mode='picking'] #bar { display: none; }

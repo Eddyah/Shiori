@@ -1,7 +1,7 @@
-// One font for the French interface (asked by the user on 2026-12-22): on every
-// screen, French text is in the title font (`--head`). The text font is left to
-// what is listed in PLAIN: English meanings, titles on the covers, the licence
-// texts, what is typed, numbers drawn on the strokes. Usage, after a build and vite preview:
+// Two fonts for the whole interface (chosen by the user on 2026-12-22): titles,
+// buttons, links and tabs in the title font (`--head`), every other text in the
+// text font (`--ui`, Literata), English included. Goes through every screen and
+// lists the texts in the wrong one. Usage, after a build and vite preview:
 //   node scripts/test/fonts.cjs http://localhost:5200/ [dark|light] [width]
 // Needs a page to read: python3 scripts/test/gen-pages.py /tmp/synth
 // Screenshots of each screen in /tmp/shots/f-*.png, to look at.
@@ -9,7 +9,10 @@ const { chromium } = require('playwright')
 const URL = process.argv[2]
 const theme = process.argv[3] === 'light' ? 'light' : 'dark'
 const WIDTH = Number(process.argv[4] ?? 430)
-const PLAIN = '[lang="en"], .mean, .slip, .licences .owner, .licences .note, .licences .lib, .licences .tag, .choice, .strip, .stamp, .words li, pre, textarea, .panel, .advanced .last'
+// Where the title font may be, where it must be, and what keeps a font of its own.
+const MAY = 'h1, h2, h3, h4, .lbl, .gh, button, label, a, b, .rl, .bt, .booktitle, .verdict, .quiz, .skip, .num, .name, .n'
+const MUST = 'h1, h2, h3, h4, .btn, .label:not(.choice), .tabbar .tab, .tabs button, .seg button'
+const OWN = '.stamp, .bookmark, .slip, .ribbon, [lang="ja"], .strip, svg'
 let bad = 0
 const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(66), ok ? 'ok' : 'FAIL') }
 
@@ -24,22 +27,22 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(66), ok ? 
   const look = async (name) => {
     await p.waitForTimeout(700)
     await p.screenshot({ path: `/tmp/shots/f-${theme}-${String(n++).padStart(2, '0')}.png` })
-    const wrong = await p.evaluate((PLAIN) => {
+    const wrong = await p.evaluate(([MAY, MUST, OWN]) => {
       const out = new Set()
       const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
       while (w.nextNode()) {
         const e = w.currentNode.parentElement
         const t = w.currentNode.textContent.trim()
-        if (e?.closest('[lang="en"], .mean') && e.getBoundingClientRect().width && /IM Fell/.test(getComputedStyle(e).fontFamily)) out.add(`English in the title font: ${t.slice(0, 40)}`)
-        if (!/[a-zà-ÿ]{2}|%/i.test(t) || !e || e.closest(PLAIN) || /^(SCRIPT|STYLE|OPTION)$/.test(e.tagName)) continue
-        const r = e.getBoundingClientRect()
-        if (!r.width || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
+        if (!/[a-zà-ÿ]{2}|%/i.test(t) || !e || e.closest(OWN) || /^(SCRIPT|STYLE|OPTION)$/.test(e.tagName)) continue
+        if (!e.getBoundingClientRect().width || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
         const f = getComputedStyle(e).fontFamily
-        if (!/IM Fell|^"?Shippori/.test(f)) out.add(`${e.tagName.toLowerCase()}.${[...e.classList].filter((c) => !c.startsWith('svelte')).join('.')} « ${t.slice(0, 40)} »`)
+        const title = /IM Fell|^"?Shippori/.test(f)
+        const why = !title && !/^"?Literata/.test(f) ? 'other font' : title && !e.closest(MAY) ? 'text in the title font' : !title && e.closest(MUST) && !e.closest('small, .small') ? 'title in the text font' : ''
+        if (why) out.add(`${why}: ${e.tagName.toLowerCase()}.${[...e.classList].filter((c) => !c.startsWith('svelte')).join('.')} « ${t.slice(0, 40)} »`)
       }
       return [...out]
-    }, PLAIN)
-    check(`${name}: French text in the title font`, !wrong.length)
+    }, [MAY, MUST, OWN])
+    check(`${name}: each text in its font`, !wrong.length)
     for (const x of wrong) console.log('   ', x)
   }
   const tab = (t) => p.locator('.tabbar .tab', { hasText: t }).click()

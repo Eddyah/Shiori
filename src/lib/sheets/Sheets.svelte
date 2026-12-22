@@ -158,7 +158,7 @@
   .sheet.settling { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1); }
   .grip { position: absolute; top: 6px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: var(--line); }
   .bar { touch-action: none; display: flex; align-items: center; gap: 8px; padding: 12px 14px 6px 18px; }
-  .where { flex: 1 1 auto; color: var(--mute); font: 400 17.5px/1.3 var(--head); }
+  .where { flex: 1 1 auto; color: var(--mute); font: 400 16px/1.38 var(--ui); }
   .round.sm { width: 36px; height: 36px; }
   .scroll { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px max(24px, var(--safe-bottom)); }
 </style>

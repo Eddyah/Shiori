@@ -15,6 +15,6 @@
     flex: none; display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
     border: 1.5px solid; border-radius: 2px; transform: rotate(3deg); line-height: 1;
   }
-  small { font-size: 7.5px; font-weight: 700; letter-spacing: 0.06em; }
+  small { font: 700 7.5px/1 -apple-system, 'Hiragino Sans', system-ui, sans-serif; letter-spacing: 0.06em; }
   b { font: 800 15px/1.05 var(--title); }
 </style>

@@ -125,8 +125,8 @@
     width: 100%; display: flex; align-items: flex-start; gap: 14px; padding: 0 0 10px; border: 0; background: none;
     text-align: left; color: inherit;
   }
-  .strokes { margin-top: 4px; color: var(--mute); font: 400 17px/1.3 var(--head); }
-  .hint { margin: 4px 0 0; text-wrap: balance; text-align: center; color: var(--mute); font: 400 17px/1.3 var(--head); }
+  .strokes { margin-top: 4px; color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
+  .hint { margin: 4px 0 0; text-wrap: balance; text-align: center; color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
   .body { flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px; }
   .mean { font-size: 16px; font-weight: 700; }
   .rd { font-size: 14.5px; color: var(--ink2); }

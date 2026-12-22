@@ -12,8 +12,8 @@
   },
   "dependencies": {
     "@fontsource/im-fell-english": "^5.3.1",
+    "@fontsource/literata": "^5.3.1",
     "@fontsource/shippori-mincho": "^5.3.1",
-    "@fontsource/zen-kaku-gothic-new": "^5.3.2",
     "@patdx/kuromoji": "^1.0.4",
     "onnxruntime-web": "^1.31.1",
     "ppu-paddle-ocr": "^6.12.0"

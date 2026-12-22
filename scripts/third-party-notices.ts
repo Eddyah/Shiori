@@ -15,8 +15,9 @@ import type { Plugin } from 'vite'
 const root = path.resolve(import.meta.dirname, '..')
 const OUT = 'THIRD_PARTY_NOTICES.txt'
 
-// Packages whose files are copied as assets (see scripts/copy-assets.mjs).
-const ASSET_PACKAGES = ['@patdx/kuromoji', 'onnxruntime-web']
+// Packages whose files are copied as assets (see scripts/copy-assets.mjs), or
+// used only through a url() in app.css (Literata).
+const ASSET_PACKAGES = ['@patdx/kuromoji', 'onnxruntime-web', '@fontsource/literata']
 
 // Licences accepted without review. Anything else fails the build: check it
 // (copyleft? attribution?) before adding it here.

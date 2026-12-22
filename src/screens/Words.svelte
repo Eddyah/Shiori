@@ -373,7 +373,7 @@
   .active span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .active button :global(svg) { flex: none; }
   .gh { display: flex; align-items: baseline; gap: 10px; margin: 18px 2px 8px; font: 400 20px/1.2 var(--head); }
-  .gh small { color: var(--mute); font: 400 17px/1.3 var(--head); }
+  .gh small { color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
   .reset { display: block; min-height: 46px; margin: 0 auto; padding: 0 20px; }
   .list { list-style: none; margin: 0; padding: 0; }
   .list li + li { border-top: 1px solid var(--line); }
@@ -386,14 +386,14 @@
   .w { font: 800 23px/1.2 var(--jp); }
   .r { font: 700 16px var(--jp); color: var(--shu); }
   .s { font-size: 15px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .as-word { color: var(--mute); font: 400 17px/1.3 var(--head); }
+  .as-word { color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
   .as-word span { color: var(--shu); }
   .side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
   .side.done { flex-direction: row; align-items: center; gap: 8px; }
-  .st { display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); font: 400 17px/1.3 var(--head); }
+  .st { display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); font: 400 15.5px/1.38 var(--ui); }
   .meter { width: 38px; height: 6px; border-radius: 3px; background: var(--deep); overflow: hidden; }
   .meter span { display: block; height: 100%; background: var(--ink); }
-  .empty { padding: 18px; color: var(--ink2); font: 400 18px/1.38 var(--head); }
+  .empty { padding: 18px; color: var(--ink2); font: 400 16px/1.46 var(--ui); }
   .empty p { margin: 0 0 8px; }
   .empty b { color: var(--ink); font: 400 20px/1.3 var(--head); }
   .banner {
@@ -409,11 +409,11 @@
   .banner .label { flex: none; height: 44px; padding: 0 18px; color: var(--p-shu); --lines: #c98a72; }
   .banner b { font: 400 21px/1.2 var(--head); }
   .banner span { flex: 1; }
-  .banner small { opacity: 0.85; font: 400 17px/1.3 var(--head); }
-  .none { margin: 18px 0; text-align: center; color: var(--mute); font: 400 18px/1.3 var(--head); }
+  .banner small { opacity: 0.85; font: 400 15.5px/1.38 var(--ui); }
+  .none { margin: 18px 0; text-align: center; color: var(--mute); font: 400 16px/1.38 var(--ui); }
   .sec { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; }
   .sec:first-of-type { margin-top: 4px; }
   .sec .line { flex: 1; height: 1px; background: var(--line); }
-  .hint { margin: -2px 0 10px; color: var(--mute); font: 400 17px/1.3 var(--head); }
+  .hint { margin: -2px 0 10px; color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
   .dict button :global(svg) { flex: none; color: var(--mute); }
 </style>

@@ -121,10 +121,10 @@
   .sep { display: flex; align-items: center; gap: 10px; margin: 22px 0 12px; }
   .sep .line { flex: 1; height: 1px; background: var(--line); }
   .ex { padding: 12px 14px; margin-bottom: 10px; }
-  .tag { margin: 0 0 4px; color: var(--shu); font: 400 17px/1.3 var(--head); }
+  .tag { margin: 0 0 4px; color: var(--shu); font: 400 15.5px/1.38 var(--ui); }
   .ja { margin: 0; font: 500 19px/2 var(--jp); color: var(--ink); }
   rt { font-size: 0.5em; color: var(--shu); }
   .hl { background: color-mix(in srgb, var(--seal) 24%, transparent); border-radius: 4px; padding: 0 2px; margin: 0 -2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
   .en { margin: 4px 0 0; font-size: 14px; line-height: 1.4; color: var(--ink2); }
-  .src { margin: 2px 0 0; text-align: center; color: var(--mute); font: 400 16.5px/1.3 var(--head); }
+  .src { margin: 2px 0 0; text-align: center; color: var(--mute); font: 400 15px/1.38 var(--ui); }
 </style>

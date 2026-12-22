@@ -7,11 +7,22 @@
   font-family: 'Shippori Figures'; font-weight: 400; font-display: swap; unicode-range: U+25, U+30-39;
   src: url('@fontsource/shippori-mincho/files/shippori-mincho-latin-500-normal.woff2') format('woff2');
 }
+/* The texts (chosen by the user on 2026-12-22, mockup « Style v4 », B): the light
+   weight, and 600 for what is bold. size-adjust: Literata's lower-case letters
+   are tall, this brings its sizes in line with the previous font's. */
+@font-face {
+  font-family: 'Literata Text'; font-weight: 100 500; font-display: swap; size-adjust: 95%;
+  src: url('@fontsource/literata/files/literata-latin-300-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Literata Text'; font-weight: 600 900; font-display: swap; size-adjust: 95%;
+  src: url('@fontsource/literata/files/literata-latin-600-normal.woff2') format('woff2');
+}
 :root {
   --title: 'Shippori Mincho', 'Hiragino Mincho ProN', 'Yu Mincho', serif;
   /* Titles and buttons: an old printing type, one weight (« Étiquette » style). */
   --head: 'Shippori Figures', 'IM Fell English', 'Shippori Mincho', 'Hiragino Mincho ProN', 'Yu Mincho', serif;
-  --ui: 'Zen Kaku Gothic New', -apple-system, 'Hiragino Sans', system-ui, sans-serif;
+  --ui: 'Literata Text', -apple-system, 'Hiragino Sans', system-ui, sans-serif;
   --jp: 'Hiragino Mincho ProN', 'Yu Mincho', 'Shippori Mincho', serif;
   --seal: #b83a2a;
   --on-seal: #f4eee1;
@@ -105,7 +116,7 @@ a { color: var(--shu); }
 .screen-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 8px 0 18px; }
 .screen-head h2 { margin: 0; font: 400 37px/1.05 var(--head); }
 @media (max-width: 400px) { .screen-head h2 { font-size: 31px; } }
-.screen-head .sub { margin-top: 4px; color: var(--mute); font: 400 17px/1.3 var(--head); }
+.screen-head .sub { margin-top: 4px; color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
 .lbl { font: 400 19px/1.2 var(--head); color: var(--ink2); }
 /* « Étiquette » style (Style v2, option A, chosen by the user on 2026-12-22):
    buttons are paper labels with inward corners and a double line. The shape is
@@ -147,13 +158,13 @@ a { color: var(--shu); }
 .seg button:disabled { opacity: 0.35; }
 .search { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px; margin-bottom: 12px; color: var(--mute); }
 .search input { flex: 1; height: 100%; border: 0; background: none; color: var(--ink); font-size: 16px; outline: none; }
-input::placeholder { font: 400 1.12em var(--head); }
+input::placeholder { font: 400 1em var(--ui); }
 .search input::placeholder { color: var(--mute); }
 .search:focus-within { --edge: var(--shu); }
 .field { border: 0; border-radius: 4px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1.2px var(--mute); font-size: 16px; outline: none; }
 .field:focus { box-shadow: inset 0 0 0 2px var(--shu); }
 .card { border-radius: 5px; background: var(--washi) 0 0 / 320px, var(--card); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
-.small { color: var(--mute); font: 400 16.5px/1.3 var(--head); }
+.small { color: var(--mute); font: 400 15px/1.38 var(--ui); }
 .error { color: #ff8a75; }
 :root[data-theme='light'] .error { color: #a3261a; }
 

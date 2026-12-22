@@ -86,7 +86,7 @@
 <style>
   h3 { margin: 18px 2px 8px; font: 400 19px/1.2 var(--head); color: var(--ink2); }
   h3:first-child { margin-top: 0; }
-  .how { margin: 8px 2px 0; color: var(--mute); font: 400 17px/1.3 var(--head); }
+  .how { margin: 8px 2px 0; color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
   .lv { margin-top: 0; }
   .rows button {
     width: 100%; min-height: 54px; display: flex; align-items: center; gap: 14px; padding: 8px 14px; border: 0; background: none; color: var(--ink);
@@ -94,8 +94,8 @@
   }
   .rows button + button { border-top: 1px solid var(--line); }
   .rows button > :global(svg) { flex: none; color: var(--shu); }
-  .t { flex: 1; min-width: 0; font: 400 20px/1.3 var(--head); }
-  .t small { display: block; color: var(--mute); font: 400 17px/1.3 var(--head); }
+  .t { flex: 1; min-width: 0; font: 400 18px/1.38 var(--ui); }
+  .t small { display: block; color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
   .t.none { color: var(--ink2); }
   .t.one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .c { flex: none; width: 33px; }

@@ -70,6 +70,6 @@
   .list button.picked { background: rgba(229, 113, 95, 0.12); }
   .check { flex: none; width: 24px; height: 24px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--mute); display: flex; align-items: center; justify-content: center; }
   .picked .check { background: var(--seal); color: var(--on-seal); box-shadow: none; }
-  .only { margin: 14px 4px 0; color: var(--mute); font: 400 17px/1.3 var(--head); }
+  .only { margin: 14px 4px 0; color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
   .add { width: 100%; }
 </style>

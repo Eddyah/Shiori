@@ -70,7 +70,7 @@
   }
   .list button > :global(svg) { flex: none; color: var(--shu); }
   .c { flex: none; width: 33px; }
-  .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 19.5px/1.3 var(--head); }
+  .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 17.5px/1.38 var(--ui); }
   .t.none { color: var(--ink2); }
   .new { display: flex; gap: 8px; }
   .new input {

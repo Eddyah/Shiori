@@ -105,7 +105,7 @@
   const LIBS_FR: Record<string, string> = {
     '@fontsource/shippori-mincho': 'Police Shippori Mincho (nom de l’app, chiffres)',
     '@fontsource/im-fell-english': 'Police IM Fell English (titres et boutons)',
-    '@fontsource/zen-kaku-gothic-new': 'Police Zen Kaku Gothic New (texte)',
+    '@fontsource/literata': 'Police Literata (textes)',
     '@patdx/kuromoji': 'Découpage en mots et lectures (kuromoji.js)',
     'onnxruntime-web': 'Exécution des modèles de lecture (ONNX Runtime)',
     'ppu-ocv': 'Traitement des images pour la lecture',
@@ -164,7 +164,7 @@
   .licences { z-index: 26; padding-bottom: max(32px, var(--safe-bottom)); }
   .top { display: flex; align-items: center; gap: 14px; margin: 4px 0 14px; }
   .top h2 { margin: 0; font: 400 34px/1.05 var(--head); }
-  .intro { margin: 0 2px 6px; color: var(--ink2); font: 400 18px/1.35 var(--head); }
+  .intro { margin: 0 2px 6px; color: var(--ink2); font: 400 16px/1.43 var(--ui); }
   h3.lbl { margin: 22px 2px 8px; }
   .src { padding: 14px 16px; margin-bottom: 10px; }
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
@@ -174,7 +174,7 @@
     color: var(--ink2); text-decoration: none; white-space: nowrap;
   }
   a.tag { color: var(--shu); }
-  .use { margin: 4px 0 0; color: var(--ink); font: 400 17.5px/1.3 var(--head); }
+  .use { margin: 4px 0 0; color: var(--ink); font: 400 16px/1.38 var(--ui); }
   .owner { margin: 4px 0 0; color: var(--ink2); font-size: 14px; }
   .note { margin: 6px 0 0; font-size: 14px; color: var(--mute); }
   .site { display: inline-flex; align-items: center; gap: 2px; margin-top: 8px; color: var(--shu); text-decoration: none; min-height: 28px; font: 400 18px/1.3 var(--head); }

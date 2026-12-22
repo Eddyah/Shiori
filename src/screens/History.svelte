@@ -464,7 +464,7 @@
     position: absolute; right: 0; top: 50px; width: 224px; overflow: hidden; border-radius: 5px; background: var(--washi) 0 0 / 320px, var(--card);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--line);
   }
-  .menu button { width: 100%; display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 16px; border: 0; background: none; color: var(--ink); text-align: left; font: 400 19px/1.3 var(--head); }
+  .menu button { width: 100%; display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 16px; border: 0; background: none; color: var(--ink); text-align: left; font: 400 17px/1.38 var(--ui); }
   .menu .del { border-top: 1px solid var(--line); color: var(--shu); }
   .bookrow { display: flex; align-items: center; gap: 18px; margin: 10px 0 18px; }
   .bookcover { flex: none; width: 122px; }
@@ -474,9 +474,9 @@
   .back { display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 4px; border: 0; background: none; color: var(--shu); font: 400 18.5px/1.3 var(--head); }
   .booktitle { margin: 0 0 2px; overflow-wrap: anywhere; font: 400 27px/1.2 var(--head); }
   .confirm { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px; margin-top: 12px; }
-  .confirm p { grid-column: 1 / -1; margin: 0; color: var(--ink2); font: 400 17.5px/1.3 var(--head); }
+  .confirm p { grid-column: 1 / -1; margin: 0; color: var(--ink2); font: 400 16px/1.38 var(--ui); }
   .head-btns { display: flex; align-items: center; gap: 8px; }
-  .note { margin: 0 2px 12px; color: var(--ok); font: 400 17.5px/1.3 var(--head); }
+  .note { margin: 0 2px 12px; color: var(--ok); font: 400 16px/1.38 var(--ui); }
   .day { margin: 16px 2px 8px; }
   .list { list-style: none; margin: 0; padding: 0; }
   .list li + li { border-top: 1px solid var(--line); }
@@ -499,15 +499,15 @@
   .lead .photo { display: block; width: 44px; height: 57px; padding: 3px; transform: rotate(-1.6deg); }
   .main { flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; }
   .t { font: 700 17px/1.3 var(--jp); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .m { word-break: keep-all; color: var(--mute); font: 400 16.5px/1.35 var(--head); }
+  .m { word-break: keep-all; color: var(--mute); font: 400 15px/1.43 var(--ui); }
   .chev { flex: none; color: var(--mute); display: flex; }
-  .empty { padding: 18px; color: var(--ink2); font: 400 18px/1.38 var(--head); }
+  .empty { padding: 18px; color: var(--ink2); font: 400 16px/1.46 var(--ui); }
   .empty p { margin: 0 0 8px; }
   .empty b { color: var(--ink); font: 400 20px/1.3 var(--head); }
-  .none { margin: 18px 0; text-align: center; color: var(--mute); font: 400 18px/1.3 var(--head); }
+  .none { margin: 18px 0; text-align: center; color: var(--mute); font: 400 16px/1.38 var(--ui); }
   .erase {
     position: fixed; z-index: 11; left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + 10px); display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
     padding: 10px; border-radius: 5px; background: var(--card); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   }
-  .erase p { grid-column: 1 / -1; margin: 4px 6px; color: var(--ink2); font: 400 17px/1.35 var(--head); }
+  .erase p { grid-column: 1 / -1; margin: 4px 6px; color: var(--ink2); font: 400 15.5px/1.43 var(--ui); }
 </style>

@@ -317,16 +317,22 @@ This file guides Claude when working in this repo.
   2026-12-22): launch screen, home screen (same font and size, the name slides from
   one to the other) and foot of Réglages; the 栞 after it stays in `--title`. The buttons over the camera image keep their own
   dark look.
-  One font for the whole French interface (asked by the user on 2026-12-22, small
-  texts and tab bar included: « ça ne colle pas avec la DA »): every French text
-  is in `--head`, on every screen, buttons over the camera image too. IM Fell
-  has small lower-case letters: 16.5 to 17.5 px for small texts, never less than
-  16 (about 14 px of `--ui`) except numbers in badges and the presentation's
-  small mock-ups; tab bar labels 17.5. `--ui` is left to the English
-  meanings, what is typed, and the small print of the Licences screen (owners,
-  notes, libraries); stamps and Japanese keep their own fonts. A new text
-  follows this rule. Test: `scripts/test/fonts.cjs` (goes through every screen
-  and lists the texts in the wrong font; screenshots in `/tmp/shots/f-*.png`).
+  Two fonts for the interface. For a few hours on 2026-12-22 every French text
+  was in the title font, at the user's request; she then found it « too much »
+  and chose a second font for whatever is not a title among the mockups
+  « Style v3 » and « Style v4 » (`/mnt/project-files/design/style/v3|v4/`; not
+  chosen: Spectral, Alegreya Sans, Klee One, Newsreader, Lora): v4, option B.
+  - `--head` (IM Fell English): titles and section headings, buttons, links,
+    tabs, tab bar, book titles, the quiz's verdict. Small ones 16.5 to 17.5 px,
+    never under 16; tab bar labels 17.5.
+  - `--ui` (Literata, `Literata Text` in `app.css`): everything else, English
+    meanings included: subtitles, helps, details, row names in Réglages, what is
+    typed, messages, licences. The light weight (300) stands for the normal one,
+    600 for bold; `size-adjust: 95%`. Small texts 15 to 15.5 px, 14.5 at least
+    for French texts apart from the presentation's small mock-ups.
+  Stamps and Japanese keep their own fonts. A new text follows this rule. Test:
+  `scripts/test/fonts.cjs` (goes through every screen and lists the texts in the
+  wrong font; screenshots in `/tmp/shots/f-*.png`).
 - Launch screen « Le marque-page » (chosen by the user on 2026-12-21 among
   three filmed mockups, `/mnt/project-files/design/ouverture/`, sumi
   background in both themes; since 2026-12-22 dark washi with visible fibres,
@@ -537,8 +543,8 @@ This file guides Claude when working in this repo.
   it starts; written directly, they were taken for an unfinished previous
   launch and showed a false crash report (2026-12-21).
 - Defaults stated in the plan: Japanese text in the iPhone's Hiragino fonts
-  (only the Latin letters of IM Fell English, Shippori Mincho and Zen Kaku
-  Gothic New are served, OFL-1.1); history keeps a reduced image (about 200 KB) and the
+  (only the Latin letters of IM Fell English, Shippori Mincho and
+  Literata are served, OFL-1.1); history keeps a reduced image (about 200 KB) and the
   reading, 200 scans at most; tapping a kanji with furigana on the page
   opens the word sheet.
 
@@ -1013,8 +1019,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     `scripts/test/merge.cjs`. Launch screen and « Animations »:
     `scripts/test/launch.cjs`. Réglages: `scripts/test/settings.cjs`. Micro-animations: `scripts/test/anim.cjs`.
     Offline dictionary: `scripts/test/offline.cjs`. Look (JLPT colours,
-    paper, seal, bookmark, filled tab icon): `scripts/test/look.cjs`. One font for
-    the French interface: `scripts/test/fonts.cjs` (both themes).
+    paper, seal, bookmark, filled tab icon): `scripts/test/look.cjs`. Title font and
+    text font each in their place: `scripts/test/fonts.cjs` (both themes).
 11. **Layout of every scan screen** (asked by the user on 2026-12-21, after
     the bottom strip was fixed for the camera but still there on an imported
     photo): check the bottom bar, the panel and the edges of the screen on an

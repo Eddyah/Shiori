@@ -176,7 +176,7 @@
     padding: max(12px, env(safe-area-inset-top)) 0 max(20px, var(--safe-bottom));
   }
   .top { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 20px; }
-  .count { color: var(--mute); font-variant-numeric: tabular-nums; font: 400 17px/1.3 var(--head); }
+  .count { color: var(--mute); font-variant-numeric: tabular-nums; font: 400 15.5px/1.38 var(--ui); }
   .skip { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--shu); font: 400 19.5px/1.3 var(--head); }
   .track { flex: 1; display: flex; min-height: 0; touch-action: pan-y; }
   .slide {
@@ -184,7 +184,7 @@
     padding: 8px 28px; text-align: center; min-height: 0; overflow-y: auto;
   }
   h2 { margin: 26px 0 10px; font: 400 37px/1.05 var(--head); }
-  .text { margin: 0; max-width: 360px; color: var(--ink); font: 400 19.5px/1.38 var(--head); text-wrap: balance; }
+  .text { margin: 0; max-width: 360px; color: var(--ink); font: 400 17.5px/1.46 var(--ui); text-wrap: balance; }
 
   /* Illustrations: small mock-ups in the app's colours. The page stays cream
      in both themes, like a scanned page. */
@@ -213,7 +213,7 @@
   .br { bottom: 0; right: 0; border-left: 0; border-top: 0; border-bottom-right-radius: 8px; }
   .still {
     position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 4px 10px; border-radius: 999px;
-    background: rgba(28, 28, 28, 0.82); color: #ede6d6; font: 400 15px/1.3 var(--head); white-space: nowrap;
+    background: rgba(28, 28, 28, 0.82); color: #ede6d6; font: 400 13.5px/1.38 var(--ui); white-space: nowrap;
   }
   .panel {
     position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 12px; border-radius: 14px 14px 10px 10px;
@@ -235,7 +235,7 @@
   .row .r { color: var(--shu); font-size: 13px; font-family: var(--jp); }
   .bar { height: 5px; border-radius: 3px; background: var(--chip); overflow: hidden; }
   .bar i { display: block; height: 100%; background: var(--ok); }
-  .pc { color: var(--mute); font-variant-numeric: tabular-nums; min-width: 38px; text-align: right; font: 400 14.5px/1.3 var(--head); }
+  .pc { color: var(--mute); font-variant-numeric: tabular-nums; min-width: 38px; text-align: right; font: 400 13px/1.38 var(--ui); }
   .quiz {
     align-self: center; margin-top: 6px; padding: 10px 22px; border-radius: 999px;
     background: var(--seal); color: var(--on-seal);

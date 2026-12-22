@@ -4,8 +4,6 @@
 import '@fontsource/shippori-mincho/latin-700.css'
 import '@fontsource/shippori-mincho/latin-800.css'
 import '@fontsource/im-fell-english/latin-400.css'
-import '@fontsource/zen-kaku-gothic-new/latin-400.css'
-import '@fontsource/zen-kaku-gothic-new/latin-700.css'
 import './app.css'
 import { mount } from 'svelte'
 import App from './App.svelte'
