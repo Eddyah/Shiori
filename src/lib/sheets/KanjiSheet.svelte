@@ -85,7 +85,7 @@
 {#if k?.p?.length}
   <div class="sep">
     <span class="lbl">Ordre des traits</span><span class="line"></span>
-    <button type="button" class="chip" onclick={() => animate++}><Icon name="play" size={12} /> Animer</button>
+    <button type="button" class="chip edge" onclick={() => animate++}><Icon name="play" size={12} /> Animer</button>
   </div>
   <Strokes paths={k.p} />
 {/if}
@@ -108,7 +108,7 @@
 
 <style>
   .hero {
-    position: relative; display: flex; flex-direction: column; align-items: center; margin-top: 12px; padding: 16px; border-radius: 12px;
+    position: relative; display: flex; flex-direction: column; align-items: center; margin-top: 12px; padding: 16px; border-radius: 5px;
     text-align: center; box-shadow: 0 5px 14px rgba(0, 0, 0, 0.35);
   }
   /* Slipped into the card: sticks out at the top. */
@@ -117,7 +117,7 @@
   .mean { margin: 12px 0 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
   .facts { margin: 4px 0 0; font-size: 13px; color: var(--p-ink2); }
   .addrow { display: grid; margin-top: 12px; }
-  .addrow :global(.add) { height: 44px; border-radius: 22px; justify-content: center; font-size: 14px; }
+  .addrow :global(.add) { height: 50px; justify-content: center; font-size: 20px; }
   .row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
   .badge {
     flex: none; width: 26px; height: 26px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;
@@ -129,8 +129,7 @@
   .sep { display: flex; align-items: center; gap: 10px; margin: 24px 0 12px; }
   .sep .line { flex: 1; height: 1px; background: var(--line); }
   .chip {
-    display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; border: 0;
-    background: var(--card); color: var(--ink); font-size: 13px; font-weight: 700;
+    display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px; color: var(--ink); font: 400 17px/1 var(--head);
   }
   .words { list-style: none; margin: 0; padding: 0; }
   .words button {

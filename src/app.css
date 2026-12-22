@@ -1,8 +1,16 @@
 /* Washi × Sumi theme (mockups validated on 2026-12-20): dark by default, sumi
    ink background, kinari text, vermilion seal. Light theme = the original Washi
    colours. The scanned page and the bubbles are never darkened. */
+/* IM Fell English only has old-style figures (its 1 reads like an i, its 0 like
+   an o): the titles and buttons take their digits from Shippori Mincho. */
+@font-face {
+  font-family: 'Shippori Figures'; font-weight: 400; font-display: swap; unicode-range: U+30-39;
+  src: url('@fontsource/shippori-mincho/files/shippori-mincho-latin-500-normal.woff2') format('woff2');
+}
 :root {
   --title: 'Shippori Mincho', 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+  /* Titles and buttons: an old printing type, one weight (« Étiquette » style). */
+  --head: 'Shippori Figures', 'IM Fell English', 'Shippori Mincho', 'Hiragino Mincho ProN', 'Yu Mincho', serif;
   --ui: 'Zen Kaku Gothic New', -apple-system, 'Hiragino Sans', system-ui, sans-serif;
   --jp: 'Hiragino Mincho ProN', 'Yu Mincho', 'Shippori Mincho', serif;
   --seal: #b83a2a;
@@ -19,6 +27,13 @@
   --b5: #2f7587; --b4: #d3a12e; --b3: #2f7358; --b2: #6e60a8; --b1: #9a3a5c;
   /* Cream paper: always dark ink on it, in both themes. */
   --p-ink: #1e1b18; --p-ink2: #4a443d; --p-shu: #a93222; --p-line: #c2b291;
+  --p-gilt: #a98f5f;
+  /* Paper labels: a label, its double line, a single line (border masks). */
+  --m-label: url('./assets/patterns/label.svg') 20 fill / 20px stretch;
+  --m-lines: url('./assets/patterns/label-lines.svg') 20 / 20px stretch;
+  --m-edge: url('./assets/patterns/label-edge.svg') 20 / 20px stretch;
+  --label: url('./assets/patterns/washi-cream.svg') 0 0 / 300px, var(--paper);
+  --label-seal: linear-gradient(#ffffff12, #00000018), var(--seal);
 }
 :root,
 :root[data-theme='dark'] {
@@ -88,21 +103,55 @@ a { color: var(--shu); }
   padding: max(20px, env(safe-area-inset-top)) 18px calc(var(--tabbar-h) + 24px);
 }
 .screen-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 8px 0 18px; }
-.screen-head h2 { margin: 0; font: 800 30px/1.1 var(--title); }
+.screen-head h2 { margin: 0; font: 400 37px/1.05 var(--head); }
+@media (max-width: 400px) { .screen-head h2 { font-size: 31px; } }
 .screen-head .sub { margin-top: 4px; font-size: 13px; color: var(--mute); }
-.lbl { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
+.lbl { font: 400 19px/1.2 var(--head); color: var(--ink2); }
+/* « Étiquette » style (Style v2, option A, chosen by the user on 2026-12-22):
+   buttons are paper labels with inward corners and a double line. The shape is
+   a border mask on ::before (paper) and ::after (lines), so that it keeps its
+   corners at any size. The buttons over the camera image keep their own look. */
 .round {
-  width: 44px; height: 44px; border-radius: 22px; border: 0; display: inline-flex; align-items: center; justify-content: center;
-  background: var(--card); color: var(--ink); flex: none;
+  width: 44px; height: 44px; border-radius: 50%; border: 0; display: inline-flex; align-items: center; justify-content: center; flex: none;
+  background: var(--label); color: var(--p-ink);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35), inset 0 0 0 2.5px var(--paper), inset 0 0 0 3.4px var(--p-gilt);
 }
+.btn, .label, .tabs [aria-selected='true'], .seg [aria-checked='true'] { position: relative; isolation: isolate; --on: var(--label); --lines: var(--p-gilt); }
+.btn::before, .label::before, .tabs [aria-selected='true']::before, .seg [aria-checked='true']::before,
+.btn::after, .label::after, .tabs [aria-selected='true']::after, .seg [aria-checked='true']::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
+.btn::before, .label::before, .tabs [aria-selected='true']::before, .seg [aria-checked='true']::before { z-index: -2; background: var(--on); -webkit-mask-box-image: var(--m-label); }
+.btn::after, .label::after, .tabs [aria-selected='true']::after, .seg [aria-checked='true']::after { z-index: -1; background: var(--lines); -webkit-mask-box-image: var(--m-lines); }
+.btn, .label { border: 0; background: none; color: var(--p-ink); font: 400 19px/1.1 var(--head); }
 .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px;
-  border-radius: 12px; border: 0; font-size: 15px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 0 18px;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.3));
 }
-.btn.seal { background: var(--seal); color: var(--on-seal); }
-.btn.strong { background: var(--strong); color: var(--on-strong); }
-.btn.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); }
-.card { border-radius: 14px; background: var(--card); overflow: hidden; }
+.btn.seal, .label.seal { --on: var(--label-seal); --lines: #f6efe0; color: #f6efe0; }
+.btn.seal { font-size: 21px; }
+.btn:active:not(:disabled), .label:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled, .label:disabled { opacity: 0.5; }
+/* A single line, on the background: fields, filters, light buttons. */
+.edge { position: relative; isolation: isolate; border: 0; background: none; --edge: var(--mute); }
+.edge::before { content: ''; position: absolute; z-index: -1; inset: 0; background: var(--edge); -webkit-mask-box-image: var(--m-edge); pointer-events: none; }
+.edge.on::before { background: var(--strong); -webkit-mask-box-image: var(--m-label); }
+.edge.on { color: var(--on-strong); }
+.tabs, .seg { display: flex; box-shadow: inset 0 -1px 0 var(--line); }
+.tabs { margin-bottom: 14px; }
+.tabs button, .seg button {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 4px; border: 0; background: none; color: var(--ink2);
+}
+.tabs button { font: 400 19px/1 var(--head); }
+.seg button { font: 400 18px/1 var(--head); transition: color 0.18s ease; }
+.tabs [aria-selected='true'], .seg button[aria-checked='true'] { color: var(--p-ink); }
+:root[data-theme='light'] :is(.tabs [aria-selected='true'], .seg [aria-checked='true']) { --on: url('./assets/patterns/washi-cream.svg') 0 0 / 300px, #fffdf8; }
+.seg button:disabled { opacity: 0.35; }
+.search { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px; margin-bottom: 12px; color: var(--mute); }
+.search input { flex: 1; height: 100%; border: 0; background: none; color: var(--ink); font-size: 16px; outline: none; }
+.search input::placeholder { color: var(--mute); }
+.search:focus-within { --edge: var(--shu); }
+.field { border: 0; border-radius: 4px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1.2px var(--mute); font-size: 16px; outline: none; }
+.field:focus { box-shadow: inset 0 0 0 2px var(--shu); }
+.card { border-radius: 5px; background: var(--washi) 0 0 / 320px, var(--card); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
 .small { font-size: 13px; color: var(--mute); }
 .error { color: #ff8a75; }
 :root[data-theme='light'] .error { color: #a3261a; }

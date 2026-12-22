@@ -109,10 +109,11 @@
   .senses li { margin: 3px 0; }
   .senses.single { list-style: none; padding-left: 0; }
   .actions { display: flex; gap: 10px; margin: 18px 0 4px; }
-  .actions .btn { flex: 1 1 0; }
+  .actions .btn { flex: 1 1 0; padding: 0 10px; white-space: nowrap; font-size: 19px; }
+  @media (max-width: 400px) { .actions .btn { gap: 5px; padding: 0 6px; font-size: 16px; } }
   .sep { display: flex; align-items: center; gap: 10px; margin: 22px 0 12px; }
   .sep .line { flex: 1; height: 1px; background: var(--line); }
-  .kanji { padding: 14px 14px 8px; margin-bottom: 10px; border-radius: 16px; color: var(--ink); }
+  .kanji { padding: 14px 14px 8px; margin-bottom: 10px; color: var(--ink); }
   .kanji .top {
     width: 100%; display: flex; align-items: flex-start; gap: 14px; padding: 0 0 10px; border: 0; background: none;
     text-align: left; color: inherit;

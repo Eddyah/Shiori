@@ -15,14 +15,10 @@
   }
 </script>
 
-<button type="button" class={['add', { saved }]} aria-pressed={saved} aria-label={saved ? `${ch} est dans le carnet, toucher pour le retirer` : `Ajouter ${ch} au carnet`} onclick={toggle}>
+<button type="button" class={['label add', { seal: !saved }]} aria-pressed={saved} aria-label={saved ? `${ch} est dans le carnet, toucher pour le retirer` : `Ajouter ${ch} au carnet`} onclick={toggle}>
   {#if saved}<Icon name="check" size={15} /> Ajouté{:else}<Icon name="bookmark" size={14} filled /> Ajouter{/if}
 </button>
 
 <style>
-  .add {
-    display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 18px; border: 0;
-    background: var(--seal); color: var(--on-seal); font-size: 13px; font-weight: 700;
-  }
-  .add.saved { background: transparent; color: var(--ink2); box-shadow: inset 0 0 0 1.5px var(--line); }
+  .add { display: inline-flex; align-items: center; gap: 6px; height: 42px; padding: 0 17px; font-size: 18px; }
 </style>

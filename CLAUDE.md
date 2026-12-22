@@ -281,6 +281,22 @@ This file guides Claude when working in this repo.
   chosen: kanji as cards in two columns, a coloured band instead of the
   bookmark, ribbons on the Carnet's words. Test: `scripts/test/look.cjs`
   (both themes).
+- « Étiquette » style (fonts and buttons; the user found the app « simpliste
+  même en termes de police… même les boutons », 2026-12-22; mockups « Style v1 »
+  and « Style v2 » in `/mnt/project-files/design/style/vN/`, her choice: v2,
+  option A; v1's carved seals and brush strokes were « trop marqués »). Shared
+  classes in `app.css`, used by every screen: `.btn` (paper label, inward
+  corners, double line; `.seal` = vermilion, the main action), `.label` (the same
+  shape for other buttons), `.edge` (a single line: fields, filters, light
+  buttons; `.on` filled), `.round`, `.tabs`, `.seg`, `.search`, `.field`, `.card`
+  (nearly square corners, faint fibres; plain in Réglages, which stays sober).
+  The shapes are border masks (`-webkit-mask-box-image`, `label*.svg` from
+  `scripts/gen-patterns.py`) on `::before` / `::after`: a button that uses them
+  cannot have its own. Titles and buttons in IM Fell English (`--head`, one
+  weight, never bold), digits from Shippori Mincho (`Shippori Figures`: the old
+  type's 1 and 0 read like i and o); numbers, kanji, stamps and the app's name
+  stay in Shippori (`--title`). The buttons over the camera image keep their own
+  dark look.
 - Launch screen « Le marque-page » (chosen by the user on 2026-12-21 among
   three filmed mockups, `/mnt/project-files/design/ouverture/`, sumi
   background in both themes; since 2026-12-22 dark washi with visible fibres,
@@ -471,8 +487,8 @@ This file guides Claude when working in this repo.
   it starts; written directly, they were taken for an unfinished previous
   launch and showed a false crash report (2026-12-21).
 - Defaults stated in the plan: Japanese text in the iPhone's Hiragino fonts
-  (only the Latin letters of Shippori Mincho and Zen Kaku Gothic New are
-  served, OFL-1.1); history keeps a reduced image (about 200 KB) and the
+  (only the Latin letters of IM Fell English, Shippori Mincho and Zen Kaku
+  Gothic New are served, OFL-1.1); history keeps a reduced image (about 200 KB) and the
   reading, 200 scans at most; tapping a kanji with furigana on the page
   opens the word sheet.
 

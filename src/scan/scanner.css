@@ -1,6 +1,8 @@
 /* Scan screen. The camera view stays dark in both themes; the bottom panel
    and the word card follow the theme. */
 #stage { position: fixed; inset: 0; background: #000; color: #f4eee1; }
+/* Over the camera image, the buttons stay dark and plain. */
+#stage .round { background: var(--card); color: var(--ink); box-shadow: none; }
 /* Hidden once the next screen has faded in over it (lib/motion.ts). */
 #stage.inactive { visibility: hidden; transition: visibility 0s linear 0.24s; }
 #video, #still, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform 0.25s ease; }
@@ -21,7 +23,7 @@
 #intro h1 span { font-family: var(--title); }
 #intro p { margin: 0 auto; max-width: 34ch; color: var(--ink2); }
 #intro p.small { color: var(--mute); }
-#start { margin-top: 14px; min-height: 54px; padding: 0 30px; font-size: 17px; border-radius: 14px; }
+#start { margin-top: 14px; min-height: 54px; padding: 0 30px; }
 #intro .link { color: var(--mute); text-decoration: underline; min-height: 44px; display: inline-flex; align-items: center; }
 #crash { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 
@@ -31,7 +33,7 @@
 }
 #camera-off[hidden] { display: none; }
 #camera-off p { margin: 0; color: #b9b2a5; }
-#open-camera { min-height: 54px; padding: 0 30px; font-size: 17px; border-radius: 14px; }
+#open-camera { min-height: 54px; padding: 0 30px; }
 
 #status {
   position: absolute; z-index: 3; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px;
@@ -98,7 +100,7 @@
 #sheet.leaving { display: flex !important; pointer-events: none; will-change: transform, opacity; }
 #sheet .grip { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 6px; flex: none; }
 #sheet .row { display: flex; align-items: center; gap: 10px; }
-#sheet h2 { flex: 1 1 auto; margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
+#sheet h2 { flex: 1 1 auto; margin: 0; font: 400 19px/1.2 var(--head); color: var(--ink2); }
 #sheet .small-round { width: 36px; height: 36px; }
 #sheet-mode { display: flex; min-height: 34px; padding: 3px; border-radius: 10px; border: 0; background: var(--deep); }
 #sheet-mode span { padding: 4px 10px; border-radius: 8px; font-size: 13px; font-weight: 700; color: var(--mute); }

@@ -120,7 +120,7 @@
 <style>
   .sep { display: flex; align-items: center; gap: 10px; margin: 22px 0 12px; }
   .sep .line { flex: 1; height: 1px; background: var(--line); }
-  .ex { padding: 12px 14px; margin-bottom: 10px; border-radius: 16px; }
+  .ex { padding: 12px 14px; margin-bottom: 10px; }
   .tag { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: var(--shu); }
   .ja { margin: 0; font: 500 19px/2 var(--jp); color: var(--ink); }
   rt { font-size: 0.5em; color: var(--shu); }

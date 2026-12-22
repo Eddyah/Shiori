@@ -55,7 +55,7 @@
       {/each}
     </ul>
     <form class="new" onsubmit={create}>
-      <input bind:this={input} bind:value={name} placeholder="Nouveau livre : son titre" aria-label="Titre du nouveau livre" autocomplete="off" enterkeyhint="done" />
+      <input class="field" bind:this={input} bind:value={name} placeholder="Nouveau livre : son titre" aria-label="Titre du nouveau livre" autocomplete="off" enterkeyhint="done" />
       <button type="submit" class="btn seal" disabled={!name.trim()}><Icon name="plus" size={16} />Créer</button>
     </form>
   </div>
@@ -74,8 +74,8 @@
   .t.none { font-weight: 500; color: var(--ink2); }
   .new { display: flex; gap: 8px; }
   .new input {
-    flex: 1; min-width: 0; height: 46px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--card); color: var(--ink); font-size: 16px; outline: none;
+    flex: 1; min-width: 0; height: 46px; padding: 0 14px;
   }
-  .new .btn { display: inline-flex; align-items: center; gap: 6px; height: 46px; padding: 0 16px; }
+  .new .btn { display: inline-flex; align-items: center; gap: 6px; min-height: 46px; padding: 0 16px; font-size: 18px; }
   .new .btn:disabled { opacity: 0.5; }
 </style>

@@ -98,7 +98,7 @@
   .bar { position: relative; flex: none; touch-action: none; display: flex; align-items: center; gap: 12px; padding: 20px 16px 12px 18px; }
   .grip { position: absolute; top: 6px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: var(--line); }
   .titles { flex: 1; }
-  h2 { margin: 0; font: 800 21px/1.25 var(--title); }
+  h2 { margin: 0; font: 400 26px/1.15 var(--head); }
   .titles p { margin: 0; font-size: 14px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .round { width: 40px; height: 40px; }
   .scroll { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 14px; }

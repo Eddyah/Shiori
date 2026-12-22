@@ -103,7 +103,8 @@
   ])
 
   const LIBS_FR: Record<string, string> = {
-    '@fontsource/shippori-mincho': 'Police Shippori Mincho (titres)',
+    '@fontsource/shippori-mincho': 'Police Shippori Mincho (nom de l’app, chiffres)',
+    '@fontsource/im-fell-english': 'Police IM Fell English (titres et boutons)',
     '@fontsource/zen-kaku-gothic-new': 'Police Zen Kaku Gothic New (texte)',
     '@patdx/kuromoji': 'Découpage en mots et lectures (kuromoji.js)',
     'onnxruntime-web': 'Exécution des modèles de lecture (ONNX Runtime)',
@@ -162,7 +163,7 @@
 <style>
   .licences { z-index: 26; padding-bottom: max(32px, var(--safe-bottom)); }
   .top { display: flex; align-items: center; gap: 14px; margin: 4px 0 14px; }
-  .top h2 { margin: 0; font: 800 28px/1.1 var(--title); }
+  .top h2 { margin: 0; font: 400 34px/1.05 var(--head); }
   .intro { margin: 0 2px 6px; color: var(--ink2); font-size: 15px; }
   h3.lbl { margin: 22px 2px 8px; }
   .src { padding: 14px 16px; margin-bottom: 10px; }

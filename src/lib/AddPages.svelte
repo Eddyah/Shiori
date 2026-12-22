@@ -71,6 +71,5 @@
   .check { flex: none; width: 24px; height: 24px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--mute); display: flex; align-items: center; justify-content: center; }
   .picked .check { background: var(--seal); color: var(--on-seal); box-shadow: none; }
   .only { margin: 14px 4px 0; font-size: 14px; color: var(--mute); }
-  .add { width: 100%; font-size: 16px; }
-  .add:disabled { background: var(--card); color: var(--mute); }
+  .add { width: 100%; }
 </style>

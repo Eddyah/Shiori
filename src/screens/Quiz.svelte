@@ -304,7 +304,7 @@
           {#each q.choices as c (c)}
             <button
               type="button"
-              class={['choice', { right: !!last && c === q.answer, wrong: !!last && c === picked && c !== q.answer, dim: !!last && c !== q.answer && c !== picked }]}
+              class={['label choice', { right: !!last && c === q.answer, wrong: !!last && c === picked && c !== q.answer, dim: !!last && c !== q.answer && c !== picked }]}
               lang={long(q) ? 'en' : 'ja'}
               disabled={!!last}
               onclick={() => choose(c)}>{c}</button
@@ -314,7 +314,7 @@
       {:else}
         <form class="typed" onsubmit={submitTyped}>
           <input
-            class={{ right: last?.ok, wrong: last && !last.ok }}
+            class={['field', { right: last?.ok, wrong: last && !last.ok }]}
             lang="ja"
             value={typed}
             {oninput}
@@ -337,7 +337,7 @@
           {:else}
             <div class="tbtns">
               <button type="button" class="btn ghost" onclick={giveUp}>Je ne sais pas</button>
-              <button type="submit" class="btn strong" disabled={!typed.trim()}>Valider</button>
+              <button type="submit" class="btn seal" disabled={!typed.trim()}>Valider</button>
             </div>
           {/if}
         </form>
@@ -401,24 +401,16 @@
   .row + .row { border-top: 1px solid var(--line); }
   .rl { font-weight: 700; }
   .rl small { margin-left: 6px; font-weight: 400; color: var(--mute); font-size: 13px; }
-  .seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--deep); }
-  .seg button {
-    flex: 1; height: 36px; border: 0; border-radius: 9px; background: transparent; color: var(--mute); font-size: 14px; font-weight: 700;
-    transition: background 0.18s ease, color 0.18s ease;
-  }
-  .seg button[aria-checked='true'] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
-  .seg button:disabled { opacity: 0.35; }
   .hint { margin: 0; font-size: 13px; color: var(--mute); }
   .deck { position: relative; isolation: isolate; margin: 30px 6px 8px; }
-  .under { position: absolute; z-index: -1; inset: 0; border-radius: 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
+  .under { position: absolute; z-index: -1; inset: 0; border-radius: 5px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
   .under:nth-child(1) { transform: rotate(-2.6deg) translateY(-7px); filter: brightness(0.8); }
   .under:nth-child(2) { transform: rotate(1.7deg) translateY(-4px); filter: brightness(0.9); }
-  .go { padding: 18px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; gap: 4px; }
+  .go { padding: 18px; border-radius: 5px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; gap: 4px; }
   .go p { margin: 0; }
   .go b { font: 800 34px/1.1 var(--title); }
   .go .small { color: var(--p-ink2); }
   .go .btn { margin-top: 12px; }
-  .btn:disabled { opacity: 0.5; }
   .link { display: block; margin: 18px auto 0; border: 0; background: none; color: var(--shu); font-weight: 700; font-size: 14px; }
 
   .session {
@@ -438,7 +430,7 @@
   .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
   .body {
     position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-    padding: 58px 20px 20px; border-radius: 14px; box-shadow: 0 5px 14px rgba(0, 0, 0, 0.35); text-align: center; overflow-y: auto;
+    padding: 58px 20px 20px; border-radius: 5px; box-shadow: 0 5px 14px rgba(0, 0, 0, 0.35); text-align: center; overflow-y: auto;
   }
   .back { transform: rotateY(180deg); }
   .lvl { position: absolute; z-index: 1; top: -9px; right: 18px; transform-origin: top right; }
@@ -478,29 +470,23 @@
 
   .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .choices.long { grid-template-columns: 1fr; }
-  .choice {
-    min-height: 54px; padding: 8px 12px; border: 0; border-radius: 14px; background: var(--card); color: var(--ink);
-    box-shadow: inset 0 0 0 1px var(--line); font: 700 20px/1.25 var(--jp); transition: background 0.2s ease, color 0.2s ease, opacity 0.2s ease;
-  }
-  .long .choice { min-height: 48px; font: 600 15px/1.3 var(--ui); text-align: left; padding: 10px 14px; }
-  .choice:disabled { cursor: default; }
-  .choice.right { background: var(--ok); color: #fff; box-shadow: none; }
-  .choice.wrong { background: var(--seal); color: var(--on-seal); box-shadow: none; }
-  .choice.dim { opacity: 0.45; }
+  .choice { min-height: 58px; padding: 8px 14px; font: 700 20px/1.25 var(--jp); filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.3)); transition: opacity 0.2s ease; }
+  .long .choice { min-height: 52px; padding: 10px 18px; font: 600 16px/1.3 var(--ui); text-align: left; }
+  .choice:disabled { cursor: default; opacity: 1; }
+  .choice.right { --on: var(--ok); --lines: #fff; color: #fff; }
+  .choice.wrong { --on: var(--label-seal); --lines: #f6efe0; color: #f6efe0; }
+  .choice.dim:disabled { opacity: 0.45; }
   .typed { display: flex; flex-direction: column; gap: 10px; }
-  .typed input {
-    height: 56px; padding: 0 16px; border: 0; border-radius: 14px; background: var(--card); color: var(--ink);
-    box-shadow: inset 0 0 0 1.5px var(--line); font: 700 22px var(--jp); outline: none; text-align: center;
-  }
-  .typed input:focus { box-shadow: inset 0 0 0 2px var(--shu); }
+  .typed input { height: 56px; padding: 0 16px; font: 700 22px var(--jp); text-align: center; }
   .typed input.right { box-shadow: inset 0 0 0 2px var(--ok); color: var(--ok); }
   .typed input.wrong { box-shadow: inset 0 0 0 2px var(--seal); text-decoration: line-through; color: var(--mute); }
   .tbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .expected { margin: 0; text-align: center; font-size: 16px; color: var(--ink2); }
   .expected span { font: 800 20px var(--jp); color: var(--ink); }
-  .next { height: 54px; font-size: 16px; flex: none; }
 
-  .score { padding: 16px; border-radius: 12px; box-shadow: 0 5px 14px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: 14px; }
+  .next { min-height: 54px; flex: none; }
+
+  .score { padding: 16px; border-radius: 5px; box-shadow: 0 5px 14px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: 14px; }
   .score .small { color: var(--p-ink2); }
   .big-score { position: relative; font: 400 22px var(--title); }
   .big-score b { font-size: 52px; line-height: 1; }

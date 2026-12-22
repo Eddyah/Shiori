@@ -183,7 +183,7 @@
     flex: 0 0 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
     padding: 8px 28px; text-align: center; min-height: 0; overflow-y: auto;
   }
-  h2 { margin: 26px 0 10px; font: 800 30px/1.1 var(--title); }
+  h2 { margin: 26px 0 10px; font: 400 37px/1.05 var(--head); }
   .text { margin: 0; max-width: 360px; font-size: 16px; line-height: 1.55; color: var(--ink2); }
 
   /* Illustrations: small mock-ups in the app's colours. The page stays cream
@@ -246,5 +246,5 @@
   .dots button { width: 28px; height: 28px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
   .dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--line); transition: background 0.2s, transform 0.2s; }
   .dots button[aria-selected='true'] span { background: var(--seal); transform: scale(1.25); }
-  .next { width: 100%; max-width: 380px; min-height: 52px; font-size: 17px; }
+  .next { width: 100%; max-width: 380px; min-height: 54px; }
 </style>

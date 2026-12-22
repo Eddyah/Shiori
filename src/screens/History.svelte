@@ -249,14 +249,14 @@
     </div>
     <div class="head-btns">
       {#if $scans.length && !(view === 'books' && openBook === null)}
-        <button type="button" class="text-btn" onclick={toggleEdit}>{editing ? 'OK' : 'Sélectionner'}</button>
+        <button type="button" class="label text-btn" onclick={toggleEdit}>{editing ? 'OK' : 'Sélectionner'}</button>
       {/if}
       <button type="button" class="round" aria-label="Réglages" onclick={onsettings}><Icon name="gear" /></button>
     </div>
   </div>
 
   {#if $scans.length}
-    <label class="search">
+    <label class="search edge">
       <Icon name="search" size={18} />
       <input type="search" bind:value={query} placeholder="Chercher dans tes scans" autocomplete="off" autocapitalize="off" spellcheck="false" />
     </label>
@@ -275,12 +275,12 @@
     {#if creating}
       <form class="new" onsubmit={createBook}>
         <!-- svelte-ignore a11y_autofocus -->
-        <input bind:value={newTitle} placeholder="Titre du livre" aria-label="Titre du nouveau livre" autocomplete="off" enterkeyhint="done" autofocus />
+        <input class="field" bind:value={newTitle} placeholder="Titre du livre" aria-label="Titre du nouveau livre" autocomplete="off" enterkeyhint="done" autofocus />
         <button type="submit" class="btn seal" disabled={!newTitle.trim()}>Créer</button>
         <button type="button" class="btn ghost" onclick={() => ((creating = false), (newTitle = ''))}>Annuler</button>
       </form>
     {:else}
-      <button type="button" class="addbook" onclick={() => (creating = true)}><Icon name="plus" size={18} />Nouveau livre</button>
+      <button type="button" class="addbook edge" onclick={() => (creating = true)}><Icon name="plus" size={18} />Nouveau livre</button>
     {/if}
     {#if !$books.length}
       <div class="card empty" in:viewIn={{ duration: 300 }}>
@@ -332,7 +332,7 @@
             <div class="bookinfo">
               {#if renaming}
                 <form class="new" onsubmit={(ev) => { ev.preventDefault(); void renameBook(book.id, renaming).then(() => (renaming = '')) }}>
-                  <input bind:value={renaming} aria-label="Nouveau titre" autocomplete="off" enterkeyhint="done" />
+                  <input class="field" bind:value={renaming} aria-label="Nouveau titre" autocomplete="off" enterkeyhint="done" />
                   <button type="submit" class="btn seal" disabled={!renaming.trim()}>OK</button>
                 </form>
               {:else}
@@ -423,20 +423,19 @@
 <style>
   .screen { transition: padding-bottom 0.34s ease; }
   .screen.editing { padding-bottom: calc(var(--tabbar-h) + 146px); }
-  .erase .btn { padding: 0 8px; font-size: 14px; }
-  .erase .file { grid-column: 1 / -1; font-size: 15px; }
-  .tabs { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 12px; background: var(--deep); }
-  .tabs button { flex: 1; height: 36px; border: 0; border-radius: 9px; background: transparent; color: var(--mute); font-size: 14px; font-weight: 700; }
-  .tabs button[aria-selected='true'] { background: var(--card); color: var(--ink); }
+  .erase .btn { padding: 0 8px; font-size: 18px; }
+  .erase .file { grid-column: 1 / -1; }
+  .text-btn { height: 42px; padding: 0 16px; font-size: 18px; }
+  @media (max-width: 400px) { .text-btn { padding: 0 13px; font-size: 16px; } .head-btns { gap: 6px; } }
   .addbook {
-    width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; margin-bottom: 12px; border: 0; border-radius: 12px;
-    background: var(--card); color: var(--shu); font-size: 14px; font-weight: 700;
+    width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; height: 48px; margin-bottom: 12px; color: var(--shu); --edge: var(--shu);
+    font: 400 19px/1 var(--head);
   }
-  .addpages { width: 100%; min-height: 50px; margin: 14px 0 0; font-size: 16px; }
+  .addpages { width: 100%; min-height: 50px; margin: 14px 0 0; }
   .addpages + .note { margin: 12px 2px 0; }
   .new { display: flex; gap: 8px; margin-bottom: 12px; }
-  .new input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--card); color: var(--ink); font-size: 16px; outline: none; }
-  .new .btn { height: 44px; padding: 0 14px; }
+  .new input { flex: 1; min-width: 0; height: 46px; padding: 0 14px; }
+  .new .btn { min-height: 46px; padding: 0 14px; font-size: 18px; }
   .dim { color: var(--ink2); font-weight: 600; }
   .books { list-style: none; margin: 20px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 24px 20px; }
   .books button { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
@@ -450,7 +449,7 @@
   .bookbar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
   .more { position: relative; z-index: 3; }
   .menu {
-    position: absolute; right: 0; top: 50px; width: 224px; overflow: hidden; border-radius: 14px; background: var(--washi) 0 0 / 320px, var(--card);
+    position: absolute; right: 0; top: 50px; width: 224px; overflow: hidden; border-radius: 5px; background: var(--washi) 0 0 / 320px, var(--card);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--line);
   }
   .menu button { width: 100%; display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 16px; border: 0; background: none; color: var(--ink); font-size: 16px; text-align: left; }
@@ -465,14 +464,6 @@
   .confirm { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px; margin-top: 12px; }
   .confirm p { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--ink2); }
   .head-btns { display: flex; align-items: center; gap: 8px; }
-  .text-btn { height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: var(--card); color: var(--ink); font-weight: 700; font-size: 14px; }
-  .search {
-    display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; margin-bottom: 12px; border-radius: 12px;
-    background: var(--card); color: var(--mute);
-  }
-  .search input { flex: 1; height: 100%; border: 0; background: none; color: var(--ink); font-size: 16px; outline: none; }
-  .search input::placeholder { color: var(--mute); }
-  .btn:disabled { opacity: 0.5; }
   .note { margin: 0 2px 12px; font-size: 14px; color: var(--ok); }
   .day { margin: 16px 2px 8px; }
   .list { list-style: none; margin: 0; padding: 0; }
@@ -504,12 +495,12 @@
   .none { margin: 18px 0; text-align: center; color: var(--mute); font-size: 14px; }
   .erase {
     position: fixed; z-index: 11; left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + 10px); display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
-    padding: 10px; border-radius: 16px; background: var(--card); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    padding: 10px; border-radius: 5px; background: var(--card); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   }
   .erase p { grid-column: 1 / -1; margin: 4px 6px; font-size: 14px; line-height: 1.45; color: var(--ink2); }
   .undo {
     position: fixed; z-index: 11; left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + 10px); display: flex; align-items: center; justify-content: space-between;
-    padding: 6px 6px 6px 18px; border-radius: 16px; background: var(--card); color: var(--ink); font-size: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    padding: 6px 6px 6px 18px; border-radius: 5px; background: var(--card); color: var(--ink); font-size: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   }
   .undo button { height: 44px; padding: 0 16px; border: 0; background: none; color: var(--shu); font-size: 15px; font-weight: 700; }
 </style>

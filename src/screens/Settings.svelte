@@ -120,7 +120,7 @@
       <small>{$settings.known ? `Pas de furigana sur les kanji ${KNOWN[$settings.known]}` : 'Touche ton niveau pour alléger la page'}</small>
       <div class="lv" role="group" aria-labelledby="known-label">
         {#each LEVELS as n (n)}
-          <button type="button" style:--b="var(--b{n})" style:--l="var(--l{n})" class={{ n4: n === 4 }} aria-pressed={$settings.known > 0 && n >= $settings.known} onclick={() => pickLevel(n)}>N{n}</button>
+          <button type="button" style:--b="var(--b{n})" style:--l="var(--l{n})" class={['edge', { n4: n === 4 }]} aria-pressed={$settings.known > 0 && n >= $settings.known} onclick={() => pickLevel(n)}>N{n}</button>
         {/each}
       </div>
     </div>
@@ -181,7 +181,7 @@
     </button>
     {#if exporting}
       <div class="exp">
-        <button type="button" class="btn strong" disabled={!!busy} onclick={() => doExport(true)}>
+        <button type="button" class="btn seal" disabled={!!busy} onclick={() => doExport(true)}>
           {busy === 'export' ? 'Préparation…' : `Avec les images (${mb(exportSize(true))})`}
         </button>
         <button type="button" class="btn ghost" disabled={!!busy} onclick={() => doExport(false)}>Sans les images ({mb(exportSize(false))})</button>
@@ -255,10 +255,11 @@
 <style>
   .settings { z-index: 25; padding-bottom: max(40px, var(--safe-bottom)); }
   .top { display: flex; align-items: center; gap: 14px; min-height: 60px; }
-  .top h2 { margin: 0; font: 800 28px/1.1 var(--title); }
-  h3 { font: 800 18px/1.2 var(--title); margin: 24px 2px 8px; }
+  .top h2 { margin: 0; font: 400 34px/1.05 var(--head); }
+  h3 { font: 400 22px/1.2 var(--head); margin: 24px 2px 8px; }
+  /* Plain cards: this screen stays sober (her words, 2026-12-21). */
+  .card { background: var(--card); }
   h3.first { margin-top: 8px; }
-  .card { border-radius: 16px; }
   .row {
     display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 8px 16px; border: 0;
     border-top: 1px solid var(--line); background: none; color: var(--ink); text-align: left; position: relative; cursor: pointer;
@@ -279,12 +280,12 @@
   .off-line .bar.zz i { background: var(--mute); }
   .block { padding: 12px 16px 14px; border-top: 1px solid var(--line); }
   .lv { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 12px; }
-  .lv button {
-    height: 46px; border: 0; border-radius: 12px; background: none; box-shadow: inset 0 0 0 1.5px var(--line);
-    font-weight: 700; font-size: 15px; color: var(--l); transition: background 0.18s, color 0.18s, box-shadow 0.18s;
-  }
+  .seg { margin-top: 10px; }
+  @media (max-width: 400px) { .seg button { gap: 6px; font-size: 16px; } }
+  .lv button { height: 46px; color: var(--l); --edge: var(--l); font-weight: 700; font-size: 15px; }
   /* Each level in its colour, as on the stamps and bookmarks (2026-12-22). */
-  .lv button[aria-pressed='true'] { background: var(--b); color: #f4eee1; box-shadow: none; }
+  .lv button[aria-pressed='true'] { color: #f4eee1; }
+  .lv button[aria-pressed='true']::before { background: var(--b); -webkit-mask-box-image: var(--m-label); }
   .lv button.n4[aria-pressed='true'] { color: #1e1b18; }
   .sw { width: 52px; height: 32px; border-radius: 16px; background: var(--off); flex: none; position: relative; transition: background 0.18s; }
   .sw::after {
@@ -305,12 +306,6 @@
   .pick .ok { display: inline-flex; color: var(--shu); visibility: hidden; }
   .pick [aria-checked='true'] .ok { visibility: visible; }
   .pick [aria-checked='true'] b { font-weight: 700; }
-  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; margin-top: 10px; padding: 4px; border-radius: 12px; background: var(--deep); }
-  .seg button {
-    display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border: 0; border-radius: 9px;
-    background: none; padding: 0 4px; font-size: 15px; font-weight: 500; color: var(--mute); transition: background 0.18s, color 0.18s;
-  }
-  .seg button[aria-checked='true'] { background: var(--sel); color: var(--ink); font-weight: 700; }
   .exp { display: grid; gap: 10px; padding: 0 16px 16px; }
   .exp .btn { width: 100%; }
   .note { font-size: 14px; color: var(--mute); margin: 8px 4px 0; }

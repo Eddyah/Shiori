@@ -142,20 +142,20 @@
     <button type="button" role="tab" aria-selected={tab === 'kanji'} onclick={() => (tab = 'kanji')}>Kanji · {kanji.length}</button>
   </div>
 
-  <label class="search">
+  <label class="search edge">
     <Icon name="search" size={18} />
     <input type="search" bind:value={query} placeholder={tab === 'words' ? 'Mot, lecture (ou romaji), sens anglais' : 'Kanji, lecture ou sens anglais'} autocomplete="off" autocapitalize="off" spellcheck="false" />
   </label>
 
   <div class="chips">
-    <button type="button" class={{ on: filter === 'all' }} onclick={() => (filter = 'all')}>Tous</button>
-    <button type="button" class={{ on: filter === 'weak' }} onclick={() => (filter = 'weak')}>À travailler · {weak}</button>
+    <button type="button" class={['edge', { on: filter === 'all' }]} onclick={() => (filter = 'all')}>Tous</button>
+    <button type="button" class={['edge', { on: filter === 'weak' }]} onclick={() => (filter = 'weak')}>À travailler · {weak}</button>
     {#each LEVELS as l (l)}
-      <button type="button" class={{ on: filter === l }} style:color={filter === l ? undefined : `var(--l${l})`} onclick={() => (filter = l)}>N{l}</button>
+      <button type="button" class={['edge', { on: filter === l }]} style:color={filter === l ? undefined : `var(--l${l})`} onclick={() => (filter = l)}>N{l}</button>
     {/each}
   </div>
   {#if $books.length}
-    <label class={['bookf', { on: !!bookFilter }]}>
+    <label class={['bookf edge', { set: !!bookFilter }]}>
       <Icon name="book" size={16} />
       <select bind:value={bookFilter} aria-label="Filtrer par livre">
         <option value="">Tous les livres</option>
@@ -276,7 +276,7 @@
 {#if any}
   <div class="banner">
     <span><b>{weakAll ? `${weakAll} à travailler` : 'Tout est maîtrisé'}</b><br /><small>Lectures et sens, en quiz</small></span>
-    <button type="button" onclick={onquiz}>Lancer un quiz</button>
+    <button type="button" class="label" onclick={onquiz}>Lancer un quiz</button>
   </div>
 {/if}
 
@@ -296,29 +296,13 @@
 
 <style>
   .has-banner { padding-bottom: calc(var(--tabbar-h) + 100px); }
-  .tabs { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 12px; background: var(--deep); }
-  .tabs button {
-    flex: 1; height: 36px; border: 0; border-radius: 9px; background: transparent; color: var(--mute); font-size: 14px; font-weight: 700;
-  }
-  .tabs button[aria-selected='true'] { background: var(--card); color: var(--ink); }
-  .search {
-    display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; margin-bottom: 12px; border-radius: 12px;
-    background: var(--card); color: var(--mute);
-  }
-  .search input { flex: 1; height: 100%; border: 0; background: none; color: var(--ink); font-size: 16px; outline: none; }
-  .search input::placeholder { color: var(--mute); }
   .chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -18px 14px; padding: 0 18px; scrollbar-width: none; }
   .chips::-webkit-scrollbar { display: none; }
-  .chips button {
-    flex: none; height: 34px; padding: 0 14px; border-radius: 17px; border: 0; background: var(--card); color: var(--ink);
-    font-size: 13px; font-weight: 700;
-  }
-  .chips button.on { background: var(--strong); color: var(--on-strong); }
-  .bookf {
-    display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; margin: -4px 0 14px; border-radius: 12px; background: var(--card); color: var(--shu);
-  }
+  .chips button { flex: none; height: 38px; padding: 0 14px; color: var(--ink); font-size: 14px; font-weight: 700; --edge: currentColor; }
+  .chips button.on { color: var(--on-strong); }
+  .bookf { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px; margin: -4px 0 14px; color: var(--shu); }
+  .bookf.set { --edge: var(--shu); }
   .bookf select { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--ink); font-size: 14px; font-weight: 700; outline: none; appearance: none; }
-  .bookf.on { box-shadow: inset 0 0 0 1.5px var(--shu); }
   .list { list-style: none; margin: 0; padding: 0; }
   .list li + li { border-top: 1px solid var(--line); }
   .list button {
@@ -342,17 +326,18 @@
   .empty b { color: var(--ink); }
   .banner {
     position: fixed; z-index: 11; left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + 10px); display: flex; align-items: center; gap: 12px;
-    padding: 12px 12px 12px 16px; border-radius: 16px; background: var(--seal); color: var(--on-seal); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-    overflow: hidden; isolation: isolate;
+    padding: 14px 18px 14px 22px; background: var(--seal); color: var(--on-seal); isolation: isolate; -webkit-mask-box-image: var(--m-label);
   }
   /* Asanoha on the right half, away from the text. */
   .banner::before {
     content: ''; position: absolute; z-index: -1; inset: 0 0 0 38%; background: linear-gradient(90deg, transparent, currentColor 60%); opacity: 0.34;
     -webkit-mask: url('../assets/patterns/asanoha.svg') center top / 30px; mask: url('../assets/patterns/asanoha.svg') center top / 30px;
   }
+  .banner::after { content: ''; position: absolute; z-index: -1; inset: 0; background: #f6efe0; -webkit-mask-box-image: var(--m-lines); }
+  .banner .label { flex: none; height: 44px; padding: 0 18px; color: var(--p-shu); --lines: #c98a72; }
+  .banner b { font: 400 21px/1.2 var(--head); }
   .banner span { flex: 1; font-size: 14px; line-height: 1.35; }
   .banner small { opacity: 0.85; font-size: 13px; }
-  .banner button { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: var(--on-seal); color: var(--seal); font-weight: 700; }
   .none { margin: 18px 0; text-align: center; color: var(--mute); font-size: 14px; }
   .sec { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; }
   .sec:first-of-type { margin-top: 4px; }

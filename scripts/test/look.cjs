@@ -145,7 +145,7 @@ const W = [
     await p.waitForTimeout(600)
     await p.locator('.lv button', { hasText: 'N1' }).click()
     await p.waitForTimeout(300)
-    const lit = await p.locator('.lv button[aria-pressed="true"]').evaluateAll((s) => s.map((e) => getComputedStyle(e).backgroundColor))
+    const lit = await p.locator('.lv button[aria-pressed="true"]').evaluateAll((s) => s.map((e) => getComputedStyle(e, '::before').backgroundColor))
     check(`${theme}: Réglages, 5 levels lit in 5 colours`, lit.length === 5 && new Set(lit).size === 5)
     await wide('Réglages')
     await p.screenshot({ path: `/tmp/shots/look-settings-${theme}.png` })

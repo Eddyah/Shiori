@@ -3,9 +3,10 @@
 
 Traditional motifs, one seamless tile each: asanoha (screen headers, quiz
 banner) and one per JLPT level for the bookmark of the kanji sheet: yagasuri
-(N5), seigaiha (N4), shippo (N3), hishi (N2), kikko (N1). They are used as CSS
-masks, so their colour comes from the style sheet. washi-*.svg are tiles of
-paper fibres drawn on the backgrounds, for a cream and for a sumi paper;
+(N5), seigaiha (N4), shippo (N3), hishi (N2), kikko (N1). label*.svg are the
+paper labels of the buttons. They are used as CSS masks, so their colour comes
+from the style sheet. washi-*.svg are tiles of paper fibres drawn on the
+backgrounds, for a cream and for a sumi paper;
 washi-launch.svg, for the launch screen, has longer, straighter ones.
 
 Drawn from geometry and a fixed random seed: same output at each run.
@@ -49,6 +50,19 @@ def asanoha():
                 g = (sum(p[0] for p in t) / 3, sum(p[1] for p in t) / 3)
                 d += line(t, True) + ''.join(line([p, g]) for p in t)
     write('asanoha', a, 2 * h, stroked(d, 4.4))
+
+
+def labels():
+    # A Japanese paper label, corners curving inwards. Not tiles: stretched as
+    # border masks (-webkit-mask-box-image, slices of 20) over the buttons.
+    def edge(i, r, s=60):
+        a, b = i, s - i
+        c = [(b, a + r), (b - r, b), (a, b - r), (a + r, a)]
+        go = ['H' + n(b - r), 'V' + n(b - r), 'H' + n(a + r), 'V' + n(a + r)]
+        return f'M{n(a + r)} {n(a)}' + ''.join(f'{g}A{r} {r} 0 0 0 {n(x)} {n(y)}' for g, (x, y) in zip(go, c)) + 'Z'
+    write('label', 60, 60, f'<path d="{edge(0, 7)}"/>')
+    write('label-lines', 60, 60, f'<g fill="none" stroke="#000"><path stroke-width="1.1" d="{edge(3.5, 7)}"/><path stroke-width=".6" d="{edge(6, 7)}"/></g>')
+    write('label-edge', 60, 60, f'<path fill="none" stroke="#000" stroke-width="1.3" d="{edge(0.8, 6)}"/>')
 
 
 def seigaiha():
@@ -158,6 +172,7 @@ shippo()
 hishi()
 kikko()
 yagasuri()
+labels()
 washi('washi-cream', '#785c34', 0.26, 7)
 washi('washi-sumi', '#ede6d6', 0.1, 3)
 kozo('washi-launch', '#ede6d6', 0.22, 5)

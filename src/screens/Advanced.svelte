@@ -117,7 +117,7 @@
     <dl>
       {#each rows as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}
     </dl>
-    <div class="exp"><button type="button" class="btn strong" onclick={copy}>{copied}</button></div>
+    <div class="exp"><button type="button" class="btn seal" onclick={copy}>{copied}</button></div>
     <div class="block">
       <b>Dernier texte lu</b>
       <p class="last" lang="ja">{lastText || '—'}</p>
@@ -128,9 +128,10 @@
 <style>
   .advanced { z-index: 26; padding-bottom: max(40px, var(--safe-bottom)); }
   .top { display: flex; align-items: center; gap: 14px; min-height: 60px; }
-  .top h2 { margin: 0; font: 800 28px/1.1 var(--title); }
-  h3 { font: 800 18px/1.2 var(--title); margin: 24px 2px 8px; }
-  .card { border-radius: 16px; }
+  .top h2 { margin: 0; font: 400 34px/1.05 var(--head); }
+  h3 { font: 400 22px/1.2 var(--head); margin: 24px 2px 8px; }
+  /* Plain cards: this screen stays sober (her words, 2026-12-21). */
+  .card { background: var(--card); }
   .card.second { margin-top: 12px; }
   .row {
     display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 8px 16px; border: 0;
