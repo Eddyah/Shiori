@@ -2,8 +2,10 @@
   // Launch screen « Le marque-page » (chosen by the user on 2026-12-21; mockup
   // /mnt/project-files/design/ouverture/, option 1): on the sumi background
   // the book opens, the bookmark drops into it and its tassel swings, the
-  // name fades in; then logo and name slide to their place on the home
-  // screen (`#intro`) and the screen fades away. 1.6 s, 0.35 s still, then
+  // name fades in; then the logo slides to its place at the top left of the
+  // home screen (`#intro`), the name fades out (sliding too, it crossed the
+  // logo; it comes back beside it with the home screen) and the screen fades
+  // away. 1.6 s, 0.35 s still, then
   // about 0.7 s. Played at a cold launch only (not after a version reload,
   // which keeps the session), never with « Animations » off or reduced
   // motion; a tap skips it. Behind it, dark washi (chosen by the user on
@@ -50,7 +52,7 @@
   onMount(() => {
     let raf = 0
     let start = 0
-    let target: { x: number; y: number; size: number; nx: number; ny: number } | null = null
+    let target: { x: number; y: number; size: number } | null = null
     let stopped = false
     let skipped = false
     const finish = () => {
@@ -64,17 +66,15 @@
     try { test = navigator.webdriver && !localStorage.getItem('dev.launch') } catch { /* storage unavailable */ }
     if (!moving() || test) return finish()
 
-    // Where the home screen has its logo and name, measured when the move
+    // Where the home screen has its logo, measured when the move
     // starts (the page may have laid out meanwhile). Nothing to aim at (the
     // presentation is shown, another screen): plain fade.
     const measure = () => {
       const logo = document.querySelector<HTMLElement>('#intro .logo')
-      const title = document.querySelector<HTMLElement>('#intro h1')
       const intro = logo?.closest<HTMLElement>('#intro')
-      if (!home() || !logo || !title || !intro || intro.hidden || !logo.getClientRects().length) return null
+      if (!home() || !logo || !intro || intro.hidden || !logo.getClientRects().length) return null
       const r = logo.getBoundingClientRect()
-      const n = title.getBoundingClientRect()
-      return { x: r.left, y: r.top, size: r.width, nx: n.left + n.width / 2, ny: n.top + n.height / 2 }
+      return { x: r.left, y: r.top, size: r.width }
     }
 
     const frame = (now: number) => {
@@ -82,7 +82,7 @@
       const t = (now - start) / 1000
       const W = innerWidth
       const H = innerHeight
-      if (t >= END + HOLD && target === null) target = measure() ?? { x: NaN, y: 0, size: 0, nx: 0, ny: 0 }
+      if (t >= END + HOLD && target === null) target = measure() ?? { x: NaN, y: 0, size: 0 }
       const aim = target && !Number.isNaN(target.x) ? target : null
       const mv = aim ? io(P(t, END + HOLD, END + HOLD + MOVE)) : 0
       const hm = P(t, END + HOLD + MOVE * 0.96, END + HOLD + MOVE * 0.96 + FADE)
@@ -108,13 +108,11 @@
       strip.setAttribute('opacity', String(P(t, 0.42, 0.52)))
       tassel.setAttribute('transform', `rotate(${sw} 60 10)`)
 
-      // Name: under the logo, fades in rising 10 pt; ends on the home title.
+      // Name: under the logo, fades in rising 10 pt; gone as the logo leaves.
       const na = out(P(t, 1.1, 1.55))
-      const ny0 = y0 + size0 + 32 + 32
-      const nx = aim ? L(W / 2, aim.nx, mv) : W / 2
-      const ny = (aim ? L(ny0, aim.ny, mv) : ny0) + 10 * (1 - na)
-      name.style.transform = `translate(${nx}px, ${ny}px) translate(-50%, -50%)`
-      name.style.opacity = String(na)
+      const ny = y0 + size0 + 32 + 32 + 10 * (1 - na)
+      name.style.transform = `translate(${W / 2}px, ${ny}px) translate(-50%, -50%)`
+      name.style.opacity = String(aim ? na * (1 - P(t, END + HOLD, END + HOLD + 0.16)) : na)
 
       root.style.opacity = String(1 - hm)
       if (t >= DONE) return finish()

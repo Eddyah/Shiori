@@ -2,8 +2,8 @@
 // after a build and npx vite preview --port 5200:
 //   node scripts/test/launch.cjs http://localhost:5200/
 // Played at a cold launch (dev.launch: test scripts skip it otherwise), ends
-// in about 2.6 s with logo and name exactly on the home screen's, both
-// themes; not after a reload in the same session; never with « Animations »
+// in about 2.6 s with the logo exactly on the home screen's, the name gone as
+// the logo leaves (sliding, it crossed the logo), both themes; not after a reload in the same session; never with « Animations »
 // off or reduced motion; a tap skips to the end; at the very first launch it
 // fades over the presentation. Réglages → Animations sets class `still`.
 // Screenshots in /tmp/shots/launch-*.png.
@@ -21,7 +21,11 @@ async function open(b, { theme = 'dark', motion = true, reduce = false, onboarde
     localStorage.setItem('shiori1.settings', JSON.stringify({ theme, motion }))
     if (onboarded) localStorage.setItem('shiori1.onboarded', '1')
     if (launch) localStorage.setItem('dev.launch', '1')
-    // Last place of the launch logo and name, frame by frame.
+    // Last place of the launch logo, and whether the name was seen away from
+    // its place or still there with the logo halfway, frame by frame.
+    let nameAt = 0
+    let from = 0
+    let crossed = false
     window.__launch = { seen: false, end: 0 }
     const t0 = performance.now()
     const spy = () => {
@@ -29,7 +33,10 @@ async function open(b, { theme = 'dark', motion = true, reduce = false, onboarde
       if (l) {
         const r = l.querySelector('.box').getBoundingClientRect()
         const n = l.querySelector('.name').getBoundingClientRect()
-        window.__launch = { seen: true, end: 0, box: [r.left, r.top, r.width], name: [n.left + n.width / 2, n.top + n.height / 2] }
+        const o = Number(l.querySelector('.name').style.opacity)
+        if (o === 1) { nameAt = n.left; from = r.width }
+        if (from && o > 0 && (Math.abs(n.left - nameAt) > 1 || r.width < from * 0.6)) crossed = true
+        window.__launch = { seen: true, end: 0, box: [r.left, r.top, r.width], name: o, shown: !!from, crossed }
       } else if (window.__launch.seen && !window.__launch.end) window.__launch.end = performance.now() - t0
       requestAnimationFrame(spy)
     }
@@ -55,12 +62,11 @@ async function open(b, { theme = 'dark', motion = true, reduce = false, onboarde
     check(`${theme}: gone after ${Math.round(L.end)} ms (2.4 to 3.4 s)`, L.end > 2400 && L.end < 3400)
     const home = await p.evaluate(() => {
       const r = document.querySelector('#intro .logo').getBoundingClientRect()
-      const n = document.querySelector('#intro h1').getBoundingClientRect()
-      return { box: [r.left, r.top, r.width], name: [n.left + n.width / 2, n.top + n.height / 2] }
+      return { box: [r.left, r.top, r.width] }
     })
     const near = (a, c, d = 2) => a.every((v, i) => Math.abs(v - c[i]) <= d)
     check(`${theme}: logo ends on the home logo ${L.box.map(Math.round)} / ${home.box.map(Math.round)}`, near(L.box, home.box))
-    check(`${theme}: name ends on the home title ${L.name.map(Math.round)} / ${home.name.map(Math.round)}`, near(L.name, home.name, 3))
+    check(`${theme}: name shown, then gone before the logo reaches its place`, L.shown && L.name === 0 && !L.crossed)
     await p.screenshot({ path: `/tmp/shots/launch-${theme}-home.png` })
     await p.reload()
     await p.waitForTimeout(300)

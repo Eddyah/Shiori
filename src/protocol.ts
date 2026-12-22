@@ -31,6 +31,8 @@ export type OcrResponse =
       localModels: boolean
       crossOriginIsolated: boolean
     }
+  // First launch: bytes of the models downloaded so far.
+  | { type: 'progress'; got: number; total: number }
   | { type: 'result'; id: number; ms: number; items: OcrItem[]; detect?: string; gpuCache?: number }
   | { type: 'line'; id: number; text: string; alts?: string[] }
   | { type: 'disposed' }

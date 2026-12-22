@@ -82,17 +82,39 @@ This file guides Claude when working in this repo.
   So that this prompt always follows a tap (validated by the user on
   2026-12-21): going back to the camera without tapping it (closing a photo
   or a frozen image, coming back to the tab or to the app) reuses a running
-  or parked camera, else shows « Ouvrir la caméra » on the black scan screen
-  (`toCamera`, `#camera-off`, mode `off`) instead of opening it.
+  or parked camera, else shows the home screen and its « Ouvrir la caméra »
+  (`toCamera`, mode `off`; a black « La caméra est éteinte » until the home
+  screen was redone on 2026-12-22) instead of opening it.
   « Éteindre » (asked by the user on 2026-12-22, to stop the camera whenever
   she wants): a labelled tool at the right of the bottom bar (`#stop-camera`,
   the place « Tourner » takes on a photo), on the live view and on a frozen
   image while the camera is parked behind it. It really stops the camera, not
   parked, so the iPhone's indicator goes out and iOS may ask for the
-  permission at the next opening. Live: « Ouvrir la caméra » shows, and only a
-  tap opens it again (no tab change or return to the app does). Frozen: the
+  permission at the next opening. Live: the home screen shows, and only a
+  tap on « Ouvrir la caméra » opens it again (no tab change or return to the app does). Frozen: the
   image stays.
   Test: `scripts/test/camera.cjs` (counts the `getUserMedia` calls).
+- Home screen (`src/scan/Home.svelte`, `#intro`; the user found the logo with two
+  explanations « moche d'avoir ça en permanence », 2026-12-22; mockups
+  « Accueil v1 » and « v2 » in `/mnt/project-files/design/accueil/vN/`, her
+  choice: option B, with the two buttons aligned). Logo and name at the top
+  left; the last page scanned (its book's title and ribbon, « Page 12 sur 12 »,
+  else its first line; « Reprendre » reopens it, ✕ comes back here); « Tes
+  livres », the 3 latest (→ the book's page in Historique, « Tout voir » → « Par
+  livre »: `openAt` in `History.svelte`); « N à travailler », the Carnet's own
+  count (`toWorkOn` in `src/quiz.ts`), → Quiz. Each part only if it has
+  something to show; without any scan, a blank page « Ta première page ».
+  « Photo » and « Ouvrir la caméra » (`#start`) on one line, same height and
+  shape, on the edges of the cards: keep them aligned. Above them, only when
+  needed: camera refused, app closed by the iPhone (« Copier le rapport »), and
+  at the first launch « Préparation de la lecture : 12 Mo sur 31 »: the OCR
+  worker downloads the models itself when they are not in the offline cache
+  (`downloadModels`), and puts them there. `syncHome` in `scanner.ts` shows it
+  at launch and whenever the camera is off (« Éteindre », closed photo, 10
+  minutes parked), and keeps it until the camera asked from it is ready. Not
+  chosen: the launch screen kept as the home (A), the camera opened at launch
+  (C: iOS asks for the permission at each launch, WebKit bug 327237). Test:
+  `scripts/test/home.cjs` (both themes).
 - Word and kanji sheets (milestone 2): `src/lib/sheets/` (`Sheets.svelte`
   shows the top of a stack kept in `src/lib/sheets.ts`: word → kanji → word…),
   data from `src/kanji.ts`, `src/jlptWords.ts` and `lookupEntry` in
@@ -195,7 +217,8 @@ This file guides Claude when working in this repo.
   reading (voiced, long vowel, small つ), the common words of the kanji
   data and kanji of the same data shard (same JLPT level first). After an
   answer: the right choice turns green (`--ok`, wakatake), a wrong one
-  vermilion, then the card flips (kept from the reviews) to the whole word
+  vermilion, then the card flips (kept from the reviews; 0.6 s, 0.5 was a little
+  too fast for the user, 2026-12-22) to the whole word
   or kanji with Écouter and the mastery before → after. The session follows
   `visualViewport` so the keyboard does not hide the field. End: score, each
   item's new mastery, « Refaire mes erreurs » (same kind of question),
@@ -315,8 +338,7 @@ This file guides Claude when working in this repo.
   weight, never bold), digits from Shippori Mincho (`Shippori Figures`: the old
   type's 1 and 0 read like i and o); numbers, kanji and stamps stay in
   Shippori (`--title`). The app's name is in the title font too (asked by the user on
-  2026-12-22): launch screen, home screen (same font and size, the name slides from
-  one to the other) and foot of Réglages; the 栞 after it stays in `--title`. The buttons over the camera image keep their own
+  2026-12-22): launch screen, home screen and foot of Réglages; the 栞 after it stays in `--title`. The buttons over the camera image keep their own
   dark look.
   Two fonts for the interface. For a few hours on 2026-12-22 every French text
   was in the title font, at the user's request; she then found it « too much »
@@ -342,8 +364,9 @@ This file guides Claude when working in this repo.
   over everything. The
   logo (`public/logo.svg` split into book, bookmark strip and tassel) opens,
   the bookmark drops in and its tassel swings, the name fades in (1.6 s);
-  0.35 s still; then logo and name slide to the home screen's (`#intro`,
-  measured then) and the screen fades (about 0.7 s). Over the presentation
+  0.35 s still; then the logo slides to the home screen's (`#intro .logo`, top
+  left, measured then), the name fades out (it comes back beside the logo;
+  sliding too, it crossed it) and the screen fades (about 0.7 s). Over the presentation
   or another screen it only fades. Only at a cold launch: a version reload
   keeps the session (`sessionStorage` `shiori1.launched`). Never with
   animations off; a tap skips to the slide. Test scripts (webdriver) skip
@@ -473,13 +496,26 @@ This file guides Claude when working in this repo.
   and after each import. Test: `scripts/test/books.cjs`.
 - Going back to one's pages (asked by the user on 2026-12-22, built without a
   mockup at her request):
-  - « Voir la page » (`src/lib/sheets/SeePage.svelte`) on the sheet of a word or
-    kanji of the Carnet: reopens its scan (`pageOf` in `src/books.ts`: the `scan`
-    kept with it, else its sentence), the word marked on it (`markWord` in
-    `scanner.ts`). No button when that scan is gone, nor on the scanner (a page is
-    already there). ✕ goes back to the same sheet, over the same tab, search,
-    filters and place in the list (`resumed` in `App.svelte`, `last` in
-    `Words.svelte`). The same for Historique: ✕ goes back to the open book.
+  - « Voir la page » / « Vu dans 3 pages » (`src/lib/sheets/SeePage.svelte`) on
+    the sheet of a word or kanji of the Carnet (mockup « Pages d'un mot v1 »,
+    `/mnt/project-files/design/pages-mot/v1/`, option A chosen by the user on
+    2026-12-22; not chosen: the sentences on the sheet, arrows from page to page).
+    On one page of the history: it opens at once. On several: their list
+    (`PagesSheet.svelte`, a sheet of the stack), the page it was added from first
+    (« Ajouté ici », `pageOf` in `src/books.ts`: the `scan` kept with it, else its
+    sentence), then in the order they were first scanned; beyond 6, by book. Found
+    by `pagesWith` (`src/pages.ts`) in the words kept with each scan
+    (`src/occurrences.ts`): older scans count, offline; a conjugated word too; a
+    word written the same with another reading does not; a word cut by the end of a
+    column does if both pieces are words of their own (a conjugated verb cut there
+    is missed); a kanji counts in any word. Each page is laid out as on the
+    screen without being shown (`passages` in `scanner.ts`, about 0.1 s for 200
+    pages here, then kept). The page opens on its bubble or sentence, panel
+    open, the word marked wherever it is (`markWord`). No button when the word is
+    on no page, nor on the scanner (a page is already there). ✕ goes back to the
+    same sheet or list, at the same place, over the same tab, search, filters and
+    place in the list (`resumed` in `App.svelte`, `last` in `Words.svelte`). The
+    same for Historique: ✕ goes back to the open book.
   - Pages of a book: a scan reopened from the history or the Carnet that is in a
     book shows « Page 3 / 12 » and is swiped sideways to the others (`startTurn` to
     `endTurn` in `scanner.ts`, canvas `#turn`). Order: when each page was first
@@ -490,7 +526,7 @@ This file guides Claude when working in this repo.
   - Taking a word or kanji out of the Carnet: « Annuler » for 7 s
     (`src/removed.ts`, `src/lib/Undo.svelte`, shared with Historique) brings it
     back as it was, mastery included; « Ajouter » touched meanwhile does too.
-  Test: `scripts/test/pages.cjs` (both themes).
+  Tests: `scripts/test/pages.cjs`, `scripts/test/seen.cjs` (both themes).
 - Correcting a misread character (asked by the user on 2026-12-22; mockups
   « Correction v1 » and « v2 », sources in `/mnt/project-files/design/correction/vN/`,
   her choice: v2, option A). One pencil in the panel's header (`#sheet-fix`)
@@ -541,7 +577,7 @@ This file guides Claude when working in this repo.
   once: localStorage `shiori1.onboarded` (not in the settings, so a
   backup does not carry it); « Revoir la présentation » in Réglages, Plus
   (formerly À propos). The camera is not asked while it shows: the home screen and its
-  « Démarrer la caméra » come after. Every test script sets
+  « Ouvrir la caméra » come after. Every test script sets
   `shiori1.onboarded` so the presentation does not cover the app. Test:
   `scripts/test/onboarding.cjs` (both themes, a 375×667 screen too).
 - Hiding what is mastered (asked by the user on 2026-12-21, both off by
@@ -1051,13 +1087,13 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     themes). Transitions and swipe down: `scripts/test/motion.cjs`.
     History, reopening, export and import: `scripts/test/history.cjs`
     (both themes). Licences screen: `scripts/test/licences.cjs` (both
-    themes). First-launch presentation: `scripts/test/onboarding.cjs`. Hiding
+    themes). Home screen: `scripts/test/home.cjs` (both themes). First-launch
+    presentation: `scripts/test/onboarding.cjs`. Hiding
     what is mastered: `scripts/test/mastered.cjs`. Examples on the word
     sheet: `scripts/test/examples.cjs` (both themes). Carnet and
     dictionary search: `scripts/test/search.cjs`. Books:
     `scripts/test/books.cjs`. « Voir la page », pages of a book swiped, « Annuler »
-    in the Carnet: `scripts/test/pages.cjs` (both themes). Correcting a misread
-    character: `scripts/test/correct.cjs` (both themes, and `live`). Search in Historique
+    in the Carnet: `scripts/test/pages.cjs`; « Vu dans 3 pages »: `scripts/test/seen.cjs` (both themes).    Correcting a misread character: `scripts/test/correct.cjs` (both themes, and `live`). Search in Historique
     opening on the text: `scripts/test/find.cjs` (both themes). Word and kanji merged in the Carnet:
     `scripts/test/merge.cjs`. Launch screen and « Animations »:
     `scripts/test/launch.cjs`. Réglages: `scripts/test/settings.cjs`. Micro-animations: `scripts/test/anim.cjs`.

@@ -65,7 +65,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(62), ok ? 
     }
     await p.waitForTimeout(500)
     check(`${tag}: closed (${theme === 'light' ? 'Passer' : 'Commencer'})`, (await ob.count()) === 0)
-    check(`${tag}: home screen with « Démarrer la caméra »`, await p.locator('#start').isVisible())
+    check(`${tag}: home screen with « Ouvrir la caméra »`, await p.locator('#start').isVisible())
     check(`${tag}: still no camera request`, (await p.evaluate(() => window.__gum)) === 0)
     await p.reload()
     await p.waitForTimeout(800)

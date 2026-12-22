@@ -10,7 +10,7 @@
   import { settings } from './lib/settings'
   import Words from './screens/Words.svelte'
   import Quiz from './screens/Quiz.svelte'
-  import History from './screens/History.svelte'
+  import History, { openAt } from './screens/History.svelte'
   import Settings from './screens/Settings.svelte'
   import Onboarding from './screens/Onboarding.svelte'
   import Launch from './lib/Launch.svelte'
@@ -37,9 +37,11 @@
   })
 
   // The strip iOS may leave below the page (see main.ts) shows the page's
-  // own background: black under the camera, the tab bar's colour elsewhere.
+  // own background: black under the camera, the tab bar's colour elsewhere
+  // (home screen included).
+  const atHome = $derived(scanMode === 'intro' || scanMode === 'off')
   $effect(() => {
-    document.documentElement.style.background = settingsOpen ? 'var(--bg)' : tab === 'scan' ? '#000' : 'var(--deep)'
+    document.documentElement.style.background = settingsOpen ? 'var(--bg)' : tab === 'scan' && !atHome ? '#000' : 'var(--deep)'
   })
 
   // Words and kanji just taken out of the Carnet (src/removed.ts).
@@ -79,14 +81,21 @@
   void scanner.then((api) =>
     api.onLeave(() => {
       resumed = tab = from.tab
+      // Opened from the home screen: the Scanner tab has not been left.
+      if (tab === 'scan') api.resume()
       // The page may have been filed into another book meanwhile.
       const bookOf = <T extends { scan?: string; book?: string }>(x: T): T => {
         const e = $scans.find((e) => e.id === x.scan)
         return e ? { ...x, book: e.book } : x
       }
-      if (from.stack.length) sheets.set(from.stack.map((s) => (s.kind === 'word' ? { ...s, w: bookOf(s.w) } : bookOf(s))))
+      if (from.stack.length) sheets.set(from.stack.map((s) => (s.kind === 'word' ? { ...s, w: bookOf(s.w) } : s.kind === 'kanji' ? bookOf(s) : s)))
     }),
   )
+  // From the home screen: a book's page in Historique, or all of them.
+  function openBooks(id: string | null) {
+    openAt(id)
+    resumed = tab = 'history'
+  }
   function openScan(e: ScanEntry, look?: PageMark | PageFind) {
     from = { tab, stack: $sheets }
     closeSheets()
@@ -97,7 +106,14 @@
   }
 </script>
 
-<Scanner active={tab === 'scan' && !settingsOpen} onmode={(m) => (scanMode = m)} from={from.tab === 'words' ? 'Carnet' : 'Historique'} />
+<Scanner
+  active={tab === 'scan' && !settingsOpen}
+  onmode={(m) => (scanMode = m)}
+  from={from.tab === 'words' ? 'Carnet' : from.tab === 'scan' ? 'Accueil' : 'Historique'}
+  onpage={(e) => openScan(e)}
+  onbook={openBooks}
+  onquiz={() => (tab = 'quiz')}
+/>
 
 <!-- Each tab's screen fades in over the previous one (see lib/motion.ts). -->
 {#if tab === 'words'}

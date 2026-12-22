@@ -15,28 +15,6 @@
 /* Pinch and drag on the image: handled by the app (camera or photo zoom), never by the page. */
 #video, #still, #stage { touch-action: none; }
 
-#intro {
-  position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: safe center;
-  overflow-y: auto; gap: 12px; text-align: center; background: var(--bg); color: var(--ink);
-  padding: max(24px, env(safe-area-inset-top)) 28px calc(var(--tabbar-h) + 20px);
-}
-#intro .logo { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
-#intro h1 { margin: 4px 0 0; font: 400 48px/1.05 var(--head); }
-#intro h1 span { font-family: var(--title); font-size: 42px; }
-#intro p { margin: 0 auto; max-width: 350px; color: var(--ink); font: 400 18px/1.46 var(--ui); text-wrap: balance; }
-#intro p.small { color: var(--ink2); font-size: 17.5px; }
-#start { margin-top: 14px; min-height: 54px; padding: 0 30px; }
-#intro .link { color: var(--ink2); font: 400 19px/1.2 var(--head); text-underline-offset: 4px; text-decoration: underline; min-height: 44px; display: inline-flex; align-items: center; }
-#crash { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-
-#camera-off {
-  position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: 14px; padding-bottom: calc(var(--tabbar-h) + 60px); color: #ede6d6; text-align: center;
-}
-#camera-off[hidden] { display: none; }
-#camera-off p { margin: 0; color: #b9b2a5; font: 400 17px/1.38 var(--ui); }
-#open-camera { min-height: 54px; padding: 0 30px; }
-
 #status {
   position: absolute; z-index: 3; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px;
   text-align: center; pointer-events: none;

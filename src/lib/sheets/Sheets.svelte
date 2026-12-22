@@ -2,23 +2,32 @@
   // The sheet on top of the stack, over the current screen. Back goes to the
   // previous sheet, ✕ or a tap outside closes them all.
   import Icon from '../Icon.svelte'
-  import { closeSheets, popSheet, pushSheet, sheets, type SheetEntry, type WordRef } from '../sheets'
+  import { closeSheets, popSheet, pushSheet, sheets, type SheetEntry } from '../sheets'
   import WordSheet from './WordSheet.svelte'
   import KanjiSheet from './KanjiSheet.svelte'
+  import PagesSheet from './PagesSheet.svelte'
   import { kanjiOf } from '../../kanji'
-  import { myKanji, myWords, wordId } from '../../mywords'
+  import { plural } from '../backupText'
   import { cubicIn, cubicOut, quadOut } from 'svelte/easing'
   import { fade, ms, release, RELEASE, SHEET_IN, SHEET_NEXT, SHEET_OUT } from '../motion'
   import { swipeDown } from '../swipeDown'
-  import type { ScanEntry } from '../../history'
+  import { scans, type ScanEntry } from '../../history'
+  import type { SeenPage } from '../../pages'
   import type { PageMark } from '../../scan/bridge'
 
-  // « Voir la page », on every screen but the scanner (a page is already there).
+  // « Voir la page », « Vu dans 3 pages », on every screen but the scanner (a page is already there).
   let { onpage }: { onpage?: (e: ScanEntry, look: PageMark) => void } = $props()
 
-  function markPage(e: ScanEntry, w: WordRef) {
-    const id = wordId(w.word, w.reading)
-    onpage?.(e, { word: w.word, context: $myWords.get(id)?.context, id })
+  // The only page opens at once, several are listed.
+  function seePages(name: string, pages: SeenPage[]) {
+    if (pages.length > 1) return pushSheet({ kind: 'pages', name, pages })
+    const e = $scans.find((x) => x.id === pages[0]?.id)
+    if (e) openPage(e, pages[0])
+  }
+  // The sheets come back scrolled to the same place.
+  function openPage(e: ScanEntry, page: SeenPage) {
+    if (top) top.top = scroller?.scrollTop
+    onpage?.(e, page.mark)
   }
 
   const top = $derived<SheetEntry | undefined>($sheets[$sheets.length - 1])
@@ -32,10 +41,14 @@
     depth = n
   })
   let scroller = $state<HTMLElement>()
-  // A new sheet starts at its top.
+  // A new sheet starts at its top, unless it comes back from a page.
+  let placed: SheetEntry | undefined
   $effect(() => {
-    void top
-    scroller?.scrollTo(0, 0)
+    if (!top || !scroller) return void (placed = undefined)
+    if (top === placed) return
+    placed = top
+    scroller.scrollTo(0, top.top ?? 0)
+    top.top = undefined
   })
   // « Kanji de 小説 · 1 sur 2 », with the other kanji of the word one tap away.
   const siblings = $derived(top?.kind === 'kanji' && top.from ? kanjiOf(top.from) : [])
@@ -106,7 +119,7 @@
     class={['sheet', { settling }]}
     role="dialog"
     aria-modal="true"
-    aria-label={top.kind === 'word' ? 'Fiche du mot' : 'Fiche du kanji'}
+    aria-label={top.kind === 'word' ? 'Fiche du mot' : top.kind === 'kanji' ? 'Fiche du kanji' : 'Pages'}
     bind:this={sheetEl}
     in:sheetIn
     out:sheetOut
@@ -117,13 +130,16 @@
       {#if $sheets.length > 1}
         <button type="button" class="round sm" aria-label="Retour" onclick={popSheet}><Icon name="back" size={20} /></button>
       {/if}
-      <span class="where">
+      <div class="where">
         {#if top.kind === 'kanji' && top.from && siblings.length > 1}
           Kanji de <span lang="ja">{top.from}</span> · {index + 1}&nbsp;sur&nbsp;{siblings.length}
         {:else if top.kind === 'kanji'}
           Kanji
+        {:else if top.kind === 'pages'}
+          <h2><span lang="ja">{top.name}</span> dans tes pages</h2>
+          <span>{plural(top.pages.length, 'page')}{top.pages[0].own ? ', la page d’ajout en premier' : ''}</span>
         {/if}
-      </span>
+      </div>
       {#if siblings.length > 1}
         <button type="button" class="round sm" aria-label="Kanji précédent" onclick={() => goSibling(-1)}><Icon name="back" size={18} /></button>
         <button type="button" class="round sm" aria-label="Kanji suivant" onclick={() => goSibling(1)}><Icon name="chevron" size={18} /></button>
@@ -134,9 +150,11 @@
       {#key top}
         <div in:slideIn>
           {#if top.kind === 'word'}
-            <WordSheet w={top.w} onkanji={(ch) => pushSheet({ kind: 'kanji', ch, from: top.w.word, context: top.w.context, book: top.w.book, scan: top.w.scan })} onpage={onpage && ((e) => markPage(e, top.w))} />
+            <WordSheet w={top.w} onkanji={(ch) => pushSheet({ kind: 'kanji', ch, from: top.w.word, context: top.w.context, book: top.w.book, scan: top.w.scan })} onpages={onpage && ((list) => seePages(top.w.word, list))} />
+          {:else if top.kind === 'kanji'}
+            <KanjiSheet ch={top.ch} from={top.from} context={top.context} book={top.book} scan={top.scan} onword={(w) => pushSheet({ kind: 'word', w: { ...w, book: top.book, scan: top.scan } })} onpages={onpage && ((list) => seePages(top.ch, list))} />
           {:else}
-            <KanjiSheet ch={top.ch} from={top.from} context={top.context} book={top.book} scan={top.scan} onword={(w) => pushSheet({ kind: 'word', w: { ...w, book: top.book, scan: top.scan } })} onpage={onpage && ((e) => onpage(e, { word: top.ch, context: $myKanji.get(top.ch)?.context }))} />
+            <PagesSheet pages={top.pages} onopen={openPage} />
           {/if}
         </div>
       {/key}
@@ -157,6 +175,8 @@
   .grip { position: absolute; top: 6px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: var(--line); }
   .bar { touch-action: none; display: flex; align-items: center; gap: 8px; padding: 12px 14px 6px 18px; }
   .where { flex: 1 1 auto; color: var(--mute); font: 400 16px/1.38 var(--ui); }
-  .round.sm { width: 36px; height: 36px; }
+  h2 { margin: 0; color: var(--ink); font: 400 25px/1.2 var(--head); }
+  h2 [lang='ja'] { font: 700 0.9em var(--jp); }
+  .round.sm { flex: none; width: 36px; height: 36px; }
   .scroll { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px max(24px, var(--safe-bottom)); }
 </style>

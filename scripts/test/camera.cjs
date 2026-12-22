@@ -100,11 +100,12 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   // it by itself (iOS would ask out of the blue), « Ouvrir la caméra » does.
   await p.click('#close')
   await p.waitForTimeout(800)
-  check(`after a photo: camera off, button shown (${await mode()})`, (await mode()) === 'off' && (await p.isVisible('#open-camera')))
+  check(`after a photo: camera off, button shown (${await mode()})`, (await mode()) === 'off' && (await p.isVisible('#start')))
   check('after a photo: no request without a tap', (await gum()) === first)
-  await p.click('#open-camera')
+  await p.click('#start')
   check('« Ouvrir la caméra »: camera opens', await playing())
-  check('« Ouvrir la caméra »: button gone', !(await p.isVisible('#open-camera')))
+  await p.waitForTimeout(400) // the home screen fades out
+  check('« Ouvrir la caméra »: button gone', !(await p.isVisible('#start')))
   const second = await gum()
   check(`« Ouvrir la caméra »: one new request (${first} → ${second})`, second > first)
 
@@ -123,7 +124,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
 
   // « Éteindre » on the live view.
   const lastEnded = () => p.evaluate(() => window.__tracks.every((t) => t.readyState === 'ended') && !document.getElementById('video').srcObject)
-  const off = async () => (await mode()) === 'off' && (await p.isVisible('#open-camera'))
+  const off = async () => (await mode()) === 'off' && (await p.isVisible('#start'))
   let calls = await gum()
   check('live: « Éteindre » shown', await p.isVisible('#stop-camera'))
   await p.screenshot({ path: '/tmp/shots/stop-live.png' })
@@ -152,7 +153,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   await tab('Scanner')
   await p.waitForTimeout(700)
   check('off: still off after a scan of the history', (await off()) && (await gum()) === calls)
-  await p.click('#open-camera')
+  await p.click('#start')
   check('off: « Ouvrir la caméra » opens it again', (await playing()) && (await gum()) > calls && (await p.isVisible('#stop-camera')))
 
   // On a frozen image: the image stays, the parked camera stops.
@@ -170,11 +171,11 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   check('frozen then ✕: camera off, no request', (await off()) && (await gum()) === calls)
 
   // Stopped while it opens, then opened again at once.
-  await p.evaluate(() => { document.getElementById('open-camera').click(); document.getElementById('stop-camera').click() })
+  await p.evaluate(() => { document.getElementById("start").click(); document.getElementById('stop-camera').click() })
   check('stopped while opening: off', await off())
   await p.waitForTimeout(3000)
   check('stopped while opening: nothing left running', (await lastEnded()) && (await off()))
-  await p.evaluate(() => { document.getElementById('open-camera').click(); document.getElementById('stop-camera').click(); document.getElementById('open-camera').click() })
+  await p.evaluate(() => { document.getElementById("start").click(); document.getElementById('stop-camera').click(); document.getElementById("start").click() })
   check('opened again at once: camera plays', (await playing()) && (await mode()) === 'live' && (await sameTrack()))
   check('opened again at once: a single camera runs', await p.evaluate(() => window.__tracks.filter((t) => t.readyState === 'live').length === 1))
 

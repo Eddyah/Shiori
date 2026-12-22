@@ -30,7 +30,7 @@
   import { lookupEntry, searchEnglish, searchJapanese, type Card } from '../dict'
   import { kanjiInfo, type KanjiInfo } from '../kanji'
   import { books, loadBooks } from '../books'
-  import { isWeak, mastery, withWords } from '../quiz'
+  import { isWeak, mastery, toWorkOn, withWords } from '../quiz'
 
   let { onsettings, onquiz, resume = false }: { onsettings: () => void; onquiz: () => void; resume?: boolean } = $props()
 
@@ -62,8 +62,9 @@
   const kanji = $derived([...$myKanji.values()].sort((a, b) => b.added - a.added))
   const mw = (w: MyWord) => mastery({ kind: 'word', w })
   const mk = (k: MyKanji) => mastery({ kind: 'kanji', k: withWords(k, wordsOfKanji(k.ch, $myWords.values())) })
-  const weakWords = $derived(words.filter((w) => isWeak(mw(w))).length)
-  const weakKanji = $derived(kanji.filter((k) => isWeak(mk(k))).length)
+  const toWork = $derived(toWorkOn($myWords, $myKanji))
+  const weakWords = $derived(toWork.words.length)
+  const weakKanji = $derived(toWork.kanji.length)
   const weakAll = $derived(weakWords + weakKanji)
   const any = $derived(words.length + kanji.length > 0)
 

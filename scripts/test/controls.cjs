@@ -6,7 +6,7 @@
 // reads again; live → Photo, Figer, Éteindre, tab bar; frozen → Photo,
 // Reprendre, Éteindre, ✕.
 // Prototype controls and where they are in v1: Démarrer la caméra and « ou
-// choisir une photo » (home), Figer/Reprendre/Caméra, Photo and Tourner (bottom
+// choisir une photo » (home: « Ouvrir la caméra », « Photo »), Figer/Reprendre/Caméra, Photo and Tourner (bottom
 // bar), Manga/Texte and close (panel), Texte de la bulle (word card), Mesures,
 // Copier les mesures and every setting (Réglages, gear in Mots and Historique),
 // Copier le rapport (home after a crash).

@@ -3,7 +3,7 @@
   // « Toucher », « Garder », over everything. Shown once (key
   // `shiori1.onboarded`), again from Réglages. The camera is not opened
   // while it is shown: the iOS permission request comes after, with a tap on
-  // « Démarrer la caméra ».
+  // « Ouvrir la caméra ».
   import { fade, ms } from '../lib/motion'
 
   let { onclose }: { onclose: () => void } = $props()
