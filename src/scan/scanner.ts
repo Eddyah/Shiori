@@ -619,6 +619,7 @@ function keepText(ps: Placed[], sc: Scene): Placed[] {
   return ps.filter((p) => {
     const it = sc.items[p.i]
     if (p.n === 0 || !JAPANESE.test(it.text)) return false
+    if (it.fixed) return true // corrected by hand: real text, however short
     if (p.n === 1 && it.confidence < 0.7) return false
     if (p.n <= 2 && median > 0 && charSize(p) < median * 0.45) return false
     // Printed furigana in the page (ひんぱん next to 頻繁): a few kana
