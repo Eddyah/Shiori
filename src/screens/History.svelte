@@ -2,12 +2,15 @@
   // Historique (mockup « Écrans de l'app », validated 2026-12-20): search in
   // the scans, Exporter / Importer, scans by day with a thumbnail, their
   // first line and « Livre · 9 mots · 1 ajouté · 07:42 ». Touching a scan
-  // reopens it on the Scanner (no new read). « Modifier » to erase some, or
-  // put them into a book. « Par jour / Par livre » (books asked by the user
+  // reopens it on the Scanner (no new read). « Sélectionner » to put some into
+  // a book, or erase them. « Par jour / Par livre » (books asked by the user
   // on 2026-12-21, src/books.ts): each book with its scans, words added, and
   // « Livre en cours », Renommer, Supprimer. Look validated on 2026-12-22:
-  // scans mounted on cream paper with a small ribbon in their book's colour,
-  // books as Japanese-bound covers (src/lib/BookCover.svelte).
+  // scans mounted on cream paper, books as Japanese-bound covers
+  // (src/lib/BookCover.svelte). Filing scans made visible the same day (she had
+  // not found « Modifier » → « Ranger »; mockup validated): a bookmark at the
+  // right of each scan, in its book's colour or empty, opens the books; a
+  // book's page has « Ajouter des pages » (src/lib/AddPages.svelte).
   import { onDestroy } from 'svelte'
   import Icon from '../lib/Icon.svelte'
   import { firstLine, historyError, loadScans, removeScans, scans, type ScanEntry } from '../history'
@@ -15,6 +18,7 @@
   import { exportSize } from '../backup'
   import { mb, plural, runExport, runImport } from '../lib/backupText'
   import { kataToHira } from '../kana'
+  import AddPages from '../lib/AddPages.svelte'
   import BookCover from '../lib/BookCover.svelte'
   import BookPicker from '../lib/BookPicker.svelte'
   import { addBook, books, currentBook, loadBooks, removeBook, renameBook, setScansBook, type Book } from '../books'
@@ -26,7 +30,10 @@
 
   let view = $state<'days' | 'books'>('days')
   let openBook = $state<string | null>(null) // a book's page ('' = scans without a book)
-  let filing = $state(false) // BookPicker for the scans picked
+  let filing = $state(false) // BookPicker, for the scans in `toFile`
+  let toFile = $state<string[]>([])
+  let adding = $state(false) // « Ajouter des pages » to the open book
+  let added = $state('') // « 3 pages ajoutées »
   let newTitle = $state('')
   let creating = $state(false)
   let renaming = $state('')
@@ -67,9 +74,10 @@
   // « 12 pages · 8 mots ajoutés »
   const bookMeta = (s: { list: ScanEntry[]; words: number }) =>
     [plural(s.list.length, 'page'), ...(s.words ? [`${s.words} mot${s.words > 1 ? 's' : ''} ajouté${s.words > 1 ? 's' : ''}`] : [])].join(' · ')
-  const lookOf = (e: ScanEntry) => (e.book ? $books.find((b) => b.id === e.book)?.look : undefined)
+  const bookOf = (e: ScanEntry | undefined) => (e?.book ? $books.find((b) => b.id === e.book) : undefined)
   const own = $derived(shelf.find((x) => x.b.id === openBook)) // the open book's row
   const loose = $derived(found.filter((e) => inBook(e, '')))
+  const filed = $derived(toFile.length === 1 ? $scans.find((e) => e.id === toFile[0]) : undefined) // the only scan to file
   async function createBook(ev: SubmitEvent) {
     ev.preventDefault()
     if (!newTitle.trim()) return
@@ -81,6 +89,7 @@
     openBook = id
     renaming = ''
     confirmDelete = false
+    added = ''
     editing = false
     picked = new Set()
   }
@@ -90,10 +99,21 @@
     confirmDelete = false
   }
   async function file(id: string | null) {
-    await setScansBook([...picked], id)
     filing = false
     picked = new Set()
     editing = false
+    await setScansBook(toFile, id)
+  }
+  function pickBook(ids: string[]) {
+    toFile = ids
+    filing = true
+  }
+  // Each scan's bookmark, except on the page of its own book.
+  const marks = $derived(!editing && !(view === 'books' && openBook))
+  async function addPages(b: Book, ids: string[]) {
+    adding = false
+    await setScansBook(ids, b.id)
+    added = `${plural(ids.length, 'page')} ajoutée${ids.length > 1 ? 's' : ''}`
   }
 
   // Days, newest first: « Aujourd’hui », « Hier », « 18 décembre ».
@@ -107,15 +127,16 @@
     if (d.toDateString() === y.toDateString()) return 'Hier'
     return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', ...(d.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}) })
   }
-  const days = $derived.by(() => {
+  function byDay(list: ScanEntry[]) {
     const out: { key: string; label: string; list: ScanEntry[] }[] = []
-    for (const e of shown) {
+    for (const e of list) {
       const k = dayKey(e.at)
       if (out[out.length - 1]?.key !== k) out.push({ key: k, label: dayLabel(e.at), list: [] })
       out[out.length - 1].list.push(e)
     }
     return out
-  })
+  }
+  const days = $derived(byDay(shown))
 
   // Words saved from that scan: their sentence is part of its text.
   const flat = (s: string) => s.replace(/\s+/g, '')
@@ -145,6 +166,7 @@
   }
   function toggleEdit() {
     editing = !editing
+    added = ''
     picked = new Set()
   }
   async function erase(ids: string[]) {
@@ -192,10 +214,21 @@
   }
 </script>
 
-{#snippet photo(e: ScanEntry, ribbon = true)}
+{#snippet photo(e: ScanEntry)}
   <span class="photo paper">
     <img class="thumb" src={thumbUrl(e)} alt="" />
-    {#if ribbon && lookOf(e) !== undefined}<span class="ribbon" style:background="var(--c{lookOf(e)})" aria-hidden="true"></span>{/if}
+  </span>
+{/snippet}
+{#snippet mark(e: ScanEntry, b: Book | undefined)}
+  <button type="button" class={['mark', { has: b }]} style:color={b ? `var(--c${b.look ?? 0})` : undefined} aria-label={b ? `Livre : ${b.title}. Changer de livre` : 'Ranger dans un livre'} onclick={() => pickBook([e.id])}>
+    <Icon name="bookmark" size={28} filled={!!b} />
+  </button>
+{/snippet}
+{#snippet row(e: ScanEntry)}
+  {@render photo(e)}
+  <span class="main">
+    <span class="t" lang="ja">{firstLine(e.text)}</span>
+    <span class="m">{meta(e)}</span>
   </span>
 {/snippet}
 
@@ -204,11 +237,11 @@
   <div class="screen-head">
     <div>
       <h2 id="history-title">Historique</h2>
-      <div class="sub">Gardé sur ce téléphone uniquement</div>
+      <div class="sub">Gardé sur ce téléphone</div>
     </div>
     <div class="head-btns">
       {#if $scans.length && !(view === 'books' && openBook === null)}
-        <button type="button" class="text-btn" onclick={toggleEdit}>{editing ? 'OK' : 'Modifier'}</button>
+        <button type="button" class="text-btn" onclick={toggleEdit}>{editing ? 'OK' : 'Sélectionner'}</button>
       {/if}
       <button type="button" class="round" aria-label="Réglages" onclick={onsettings}><Icon name="gear" /></button>
     </div>
@@ -263,7 +296,7 @@
     {#if !$books.length}
       <div class="card empty">
         <p><b>Aucun livre pour l’instant.</b></p>
-        <p>Crée un livre, puis choisis-le en haut de l’écran du Scanner (« Aucun livre ») : tes prochains scans y seront rangés. Avec « Modifier », tu peux aussi y ranger des scans déjà faits.</p>
+        <p>Crée un livre, puis choisis-le en haut de l’écran du Scanner (« Aucun livre ») : tes prochains scans y seront rangés. Pour y ranger des scans déjà faits, touche « Ajouter des pages » dans le livre.</p>
       </div>
     {:else}
       <ul class="books">
@@ -279,7 +312,7 @@
         {#if loose.length}
           <li>
             <button type="button" onclick={() => enterBook('')}>
-              <span class="loose" aria-hidden="true">{#each loose.slice(0, 2).reverse() as e (e.id)}{@render photo(e, false)}{/each}</span>
+              <span class="loose" aria-hidden="true">{#each loose.slice(0, 2).reverse() as e (e.id)}{@render photo(e)}{/each}</span>
               <span class="bt">Sans livre</span>
               <span class="m">{plural(loose.length, 'scan')}</span>
             </button>
@@ -322,6 +355,10 @@
               <button type="button" class="btn seal" onclick={() => deleteBook(book)}>Supprimer</button>
             </div>
           {/if}
+          {#if $scans.length && !editing}
+            <button type="button" class="addbook addpages" onclick={() => ((adding = true), (added = ''))}><Icon name="plus" size={18} />Ajouter des pages</button>
+          {/if}
+          {#if added}<p class="note" role="status">{added}</p>{/if}
         {:else}
           <h3 class="booktitle dim">Sans livre</h3>
         {/if}
@@ -341,17 +378,14 @@
         <ul class="card list">
           {#each d.list as e (e.id)}
             <li>
-              <button type="button" class={{ picked: picked.has(e.id) }} onclick={() => tap(e)} aria-pressed={editing ? picked.has(e.id) : undefined}>
+              <button type="button" class={['open', { picked: picked.has(e.id) }]} onclick={() => tap(e)} aria-pressed={editing ? picked.has(e.id) : undefined}>
                 {#if editing}
                   <span class="check" aria-hidden="true">{#if picked.has(e.id)}<Icon name="check" size={16} />{/if}</span>
                 {/if}
-                {@render photo(e, view === 'days')}
-                <span class="main">
-                  <span class="t" lang="ja">{firstLine(e.text)}</span>
-                  <span class="m">{meta(e)}</span>
-                </span>
-                {#if !editing}<span class="chev" aria-hidden="true"><Icon name="chevron" size={18} /></span>{/if}
+                {@render row(e)}
+                {#if !editing && !marks}<span class="chev" aria-hidden="true"><Icon name="chevron" size={18} /></span>{/if}
               </button>
+              {#if marks}{@render mark(e, bookOf(e))}{/if}
             </li>
           {/each}
         </ul>
@@ -362,19 +396,24 @@
 
 {#if editing}
   <div class="erase">
+    <button type="button" class="btn seal file" disabled={!picked.size} onclick={() => pickBook([...picked])}><Icon name="bookmark" size={18} />{picked.size ? `Ranger ${plural(picked.size, 'page')} dans un livre` : 'Ranger dans un livre'}</button>
+    <button type="button" class="btn ghost" disabled={!picked.size} onclick={() => erase([...picked])}>Effacer{picked.size ? ` (${picked.size})` : ''}</button>
     <button type="button" class="btn ghost" onclick={() => erase(shown.map((e) => e.id))}>Tout effacer</button>
-    <button type="button" class="btn ghost" disabled={!picked.size} onclick={() => (filing = true)}>Ranger{picked.size ? ` (${picked.size})` : ''}</button>
-    <button type="button" class="btn seal" disabled={!picked.size} onclick={() => erase([...picked])}>Effacer{picked.size ? ` (${picked.size})` : ''}</button>
   </div>
 {/if}
 
 {#if filing}
-  <BookPicker title={`Ranger ${plural(picked.size, 'scan')} dans`} selected={null} noneLabel="Aucun livre (les sortir de leur livre)" onpick={file} onclose={() => (filing = false)} />
+  {#snippet lead()}{#if filed}<span class="lead">{@render photo(filed)}</span>{/if}{/snippet}
+  <BookPicker title={toFile.length > 1 ? `Ranger ces ${toFile.length} pages dans` : 'Ranger cette page dans'} selected={filed ? (bookOf(filed)?.id ?? null) : undefined} {lead} onpick={file} onclose={() => (filing = false)} />
+{/if}
+{#if adding && book}
+  <AddPages {book} days={byDay($scans.filter((e) => inBook(e, '')))} {row} onadd={(ids) => addPages(book, ids)} onclose={() => (adding = false)} />
 {/if}
 
 <style>
-  .editing { padding-bottom: calc(var(--tabbar-h) + 90px); }
+  .editing { padding-bottom: calc(var(--tabbar-h) + 146px); }
   .erase .btn { padding: 0 8px; font-size: 14px; }
+  .erase .file { grid-column: 1 / -1; font-size: 15px; }
   .tabs { display: flex; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 12px; background: var(--deep); }
   .tabs button { flex: 1; height: 36px; border: 0; border-radius: 9px; background: transparent; color: var(--mute); font-size: 14px; font-weight: 700; }
   .tabs button[aria-selected='true'] { background: var(--card); color: var(--ink); }
@@ -382,6 +421,8 @@
     width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; margin-bottom: 12px; border: 0; border-radius: 12px;
     background: var(--card); color: var(--shu); font-size: 14px; font-weight: 700;
   }
+  .addpages { margin: 14px 0 0; }
+  .addpages + .note { margin: 12px 2px 0; }
   .new { display: flex; gap: 8px; margin-bottom: 12px; }
   .new input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--card); color: var(--ink); font-size: 16px; outline: none; }
   .new .btn { height: 44px; padding: 0 14px; }
@@ -429,9 +470,13 @@
   .day { margin: 16px 2px 8px; }
   .list { list-style: none; margin: 0; padding: 0; }
   .list li + li { border-top: 1px solid var(--line); }
-  .list button {
-    width: 100%; display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 0; background: none; color: var(--ink); text-align: left;
+  .list li { display: flex; align-items: stretch; }
+  .list .open {
+    flex: 1; display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 0; background: none; color: var(--ink); text-align: left;
   }
+  .list .mark { flex: none; width: 52px; display: flex; align-items: center; justify-content: center; padding: 0 6px 0 0; border: 0; background: none; color: var(--mute); }
+  /* The covers' dark colours, lighter on a dark card. */
+  :global(:root:not([data-theme='light'])) .list .mark.has { filter: brightness(1.45); }
   .list button.picked { background: rgba(229, 113, 95, 0.12); }
   .check {
     flex: none; width: 24px; height: 24px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line); display: flex; align-items: center; justify-content: center;
@@ -442,7 +487,8 @@
   .list li:nth-child(odd) .photo { transform: rotate(-1.6deg); }
   .list li:nth-child(even) .photo { transform: rotate(1.2deg); }
   .thumb { display: block; width: 100%; height: 100%; border-radius: 1px; object-fit: cover; background: #e6e0d3; }
-  .ribbon { position: absolute; top: -4px; right: 7px; width: 12px; height: 30px; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%); }
+  .lead { flex: none; }
+  .lead .photo { display: block; width: 44px; height: 57px; padding: 3px; transform: rotate(-1.6deg); }
   .main { flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; }
   .t { font: 700 17px/1.3 var(--jp); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .m { font-size: 12px; line-height: 1.4; color: var(--mute); }
@@ -452,7 +498,7 @@
   .empty b { color: var(--ink); }
   .none { margin: 18px 0; text-align: center; color: var(--mute); font-size: 14px; }
   .erase {
-    position: fixed; z-index: 11; left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + 10px); display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;
+    position: fixed; z-index: 11; left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + 10px); display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
     padding: 10px; border-radius: 16px; background: var(--card); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   }
 </style>

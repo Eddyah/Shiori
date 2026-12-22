@@ -54,6 +54,20 @@
   top: calc(max(12px, env(safe-area-inset-top)) + 5px); max-width: calc(50% - 86px); height: 34px; border-radius: 17px;
 }
 
+/* Scan reopened from the history: « Historique » goes next to ✕ to leave room
+   for the title of its book, with a ribbon in that book's colour. */
+#topbar.history { justify-content: flex-start; }
+#topbar.history .round-spacer { display: none; }
+#scan-book {
+  position: absolute; z-index: 3; top: calc(max(12px, env(safe-area-inset-top)) + 5px); right: 16px; max-width: calc(100% - 204px);
+  display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px; border: 0; border-radius: 17px;
+  background: #2a2927; color: #ede6d6; font-size: 13px; font-weight: 700;
+}
+#scan-book::after { content: ''; position: absolute; inset: -6px 0; }
+#scan-book span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#scan-book svg { flex: none; color: #e5715f; }
+#scan-book i { flex: none; align-self: flex-start; width: 10px; height: 24px; filter: brightness(1.5); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%); }
+
 /* Live: photo, Figer (centre), above the tab bar. */
 #bar {
   position: absolute; z-index: 3; left: 0; right: 0; bottom: var(--tabbar-h); display: flex; align-items: center;

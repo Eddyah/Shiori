@@ -7,7 +7,9 @@
 // into it; a word added from it keeps the book; the next photo goes into it;
 // back to « Aucun livre », the next one has no book. Historique « Par
 // livre »: the book (2 pages, 1 word added), « Sans livre » (1); its page;
-// « Modifier » → « Ranger » the loose scan into it; rename; Carnet filter
+// the loose scan filed from its bookmark in « Par jour », with
+// « Sélectionner » → « Ranger », with « Ajouter des pages » on the book's page
+// and from the scan reopened; rename; Carnet filter
 // by book; export carries the books; deleting the book keeps scans and
 // words (without a book); import brings it back. Screenshots in
 // /tmp/shots/books-*.png.
@@ -96,18 +98,79 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
 
   check('bookmark on the cover of the book in progress', (await p.locator('.bookcover [aria-label="Livre en cours"]').count()) === 1)
 
-  // « Modifier » → « Ranger » the loose scan.
+  // The loose scan, filed in every way (mockup validated on 2026-12-22).
   await p.getByRole('button', { name: 'Livres' }).click(); await p.waitForTimeout(300)
   await p.getByRole('tab', { name: 'Par jour' }).click(); await p.waitForTimeout(300)
-  check('Par jour: a ribbon in the book\'s colour on its 2 scans, none on the loose one', (await p.locator('.photo').count()) === 3 && (await p.locator('.photo .ribbon').count()) === 2)
-  await p.getByRole('button', { name: 'Modifier' }).click(); await p.waitForTimeout(200)
+  check('Par jour: a bookmark on each scan, filled on the 2 of the book, empty on the loose one', (await p.locator('.list .mark').count()) === 3 && (await p.locator('.list .mark.has').count()) === 2)
+  await p.screenshot({ path: `/tmp/shots/books-days-${theme}.png` })
+  const bookOfLoose = async () => (await all('scans')).find((e) => e.id === loose.id).book ?? null
+  const closed = async () => { await p.waitForTimeout(700); return (await p.locator('.layer').count()) === 0 }
+  // The bookmark: the sheet covers the tab bar, reads and closes entirely.
   const loose = (await all('scans')).find((e) => !e.book)
-  const rows = p.locator('section.screen ul.list li button')
+  const rows = p.locator('section.screen ul.list li .open')
   const texts = await p.locator('section.screen ul.list li .t').allInnerTexts()
   const firstLine = loose.text.split('\n').find((l) => /[\u3040-\u30ff\u3400-\u9fff]/.test(l))
-  await rows.nth(texts.findIndex((t) => t === firstLine)).click()
-  await p.getByRole('button', { name: /Ranger \(1\)/ }).click(); await p.waitForTimeout(400)
-  await p.locator('.picker button', { hasText: 'Tsubasa 1' }).click(); await p.waitForTimeout(600)
+  const at = texts.findIndex((t) => t === firstLine)
+  await p.locator('.list .mark').nth(at).click(); await p.waitForTimeout(700)
+  await p.screenshot({ path: `/tmp/shots/books-mark-${theme}.png` })
+  check('bookmark → « Ranger cette page dans », above the tab bar, « Aucun livre » ticked', (await p.locator('.bottom h2').innerText()) === 'Ranger cette page dans' &&
+    (await p.evaluate(() => { const r = document.querySelector('.picker .new').getBoundingClientRect(); return !!document.elementFromPoint(r.x + 20, r.y + r.height / 2)?.closest('.picker') })) &&
+    (await p.locator('.picker button[aria-pressed=true]').innerText()).trim() === 'Aucun livre')
+  await p.locator('.picker button', { hasText: 'Tsubasa 1' }).click()
+  check('the sheet is gone, the app still there', (await closed()) && (await p.locator('.tabbar').count()) === 1)
+  check('filed from its bookmark, now filled', (await bookOfLoose()) === book.id && (await p.locator('.list .mark.has').count()) === 3)
+  check('the book in progress did not change', (await p.evaluate(() => localStorage.getItem('shiori1.book'))) === book.id)
+  // Swiped down: closes, nothing filed.
+  await p.locator('.list .mark').nth(at).click(); await p.waitForTimeout(700)
+  await p.evaluate(async () => {
+    const el = document.querySelector('.bottom .bar'); const r = el.getBoundingClientRect()
+    const fire = (t, y) => { const c = new Touch({ identifier: 1, target: el, clientX: 200, clientY: y }); el.dispatchEvent(new TouchEvent(t, { bubbles: true, cancelable: true, touches: t === 'touchend' ? [] : [c], changedTouches: [c] })) }
+    fire('touchstart', r.y + 10)
+    for (let i = 1; i <= 8; i++) { fire('touchmove', r.y + 10 + i * 15); await new Promise((f) => setTimeout(f, 16)) }
+    fire('touchend', r.y + 130)
+  })
+  check('swiped down: closed, still in its book', (await closed()) && (await bookOfLoose()) === book.id)
+  // Out of the book, from the scan reopened: its button at the top right.
+  await rows.nth(at).click(); await p.waitForTimeout(1200)
+  const sb = p.locator('#scan-book')
+  check(`scan reopened: its book at the top right, not the chip in progress (${await sb.innerText()})`, /Tsubasa 1/.test(await sb.innerText()) && (await chip.count()) === 0)
+  const [pl, sr] = [await p.locator('#topbar .pill').boundingBox(), await sb.boundingBox()]
+  check('« Historique » and the book do not overlap', pl.x + pl.width <= sr.x)
+  await p.screenshot({ path: `/tmp/shots/books-opened-${theme}.png` })
+  await sb.click(); await p.waitForTimeout(700)
+  await p.screenshot({ path: `/tmp/shots/books-opened-picker-${theme}.png` })
+  await p.locator('.picker button', { hasText: 'Aucun livre' }).click()
+  check('« Aucun livre » from the scan reopened: « Ranger » again', (await closed()) && (await bookOfLoose()) === null && /Ranger/.test(await sb.innerText()))
+  check('the book in progress did not change either', (await p.evaluate(() => localStorage.getItem('shiori1.book'))) === book.id)
+  await p.locator('#close').click(); await p.waitForTimeout(700)
+  // « Ajouter des pages » on the book's page.
+  await p.getByRole('tab', { name: /Par livre/ }).click(); await p.waitForTimeout(300)
+  await p.locator('.books li').first().click(); await p.waitForTimeout(300)
+  await p.getByRole('button', { name: 'Ajouter des pages' }).click(); await p.waitForTimeout(700)
+  const sheet = p.locator('.bottom')
+  check('« Ajouter des pages »: only the loose scan, nothing to add yet', (await sheet.locator('li').count()) === 1 && (await sheet.locator('.add').isDisabled()))
+  await sheet.getByRole('button', { name: /Tout cocher/ }).click(); await p.waitForTimeout(150)
+  await p.screenshot({ path: `/tmp/shots/books-add-${theme}.png` })
+  await sheet.getByRole('button', { name: 'Ajouter 1 page' }).click()
+  check(`added (${await p.locator('.note').innerText()})`, (await closed()) && (await bookOfLoose()) === book.id && /1 page ajoutée/.test(await p.locator('.note').innerText()) && /3 pages/.test(await p.locator('.bookinfo .m').innerText()))
+  await p.screenshot({ path: `/tmp/shots/books-added-${theme}.png` })
+  await p.getByRole('button', { name: 'Ajouter des pages' }).click(); await p.waitForTimeout(700)
+  check('no page left: said so', /déjà dans un livre/.test(await sheet.innerText()))
+  await sheet.getByRole('button', { name: 'Fermer' }).click(); await closed()
+  // « Sélectionner »: two pages at once out of the book, then into it.
+  await p.getByRole('button', { name: 'Livres' }).click(); await p.waitForTimeout(300)
+  await p.getByRole('tab', { name: 'Par jour' }).click(); await p.waitForTimeout(300)
+  const two = async (choice) => {
+    await p.getByRole('button', { name: 'Sélectionner' }).click(); await p.waitForTimeout(200)
+    await rows.nth(at).click(); await rows.nth((at + 1) % 3).click()
+    await p.screenshot({ path: `/tmp/shots/books-select-${theme}.png` })
+    await p.getByRole('button', { name: 'Ranger 2 pages dans un livre' }).click(); await p.waitForTimeout(700)
+    const title = await p.locator('.bottom h2').innerText()
+    await p.locator('.picker button', { hasText: choice }).click(); await closed()
+    return title
+  }
+  check('« Sélectionner » → « Ranger 2 pages »', (await two('Aucun livre')) === 'Ranger ces 2 pages dans' && (await all('scans')).filter((e) => !e.book).length === 2)
+  await two('Tsubasa 1')
   sc = await all('scans')
   check('« Ranger »: the loose scan is in the book now', sc.every((e) => e.book === book.id))
 
@@ -121,7 +184,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
   await p.locator('.tabbar .tab', { hasText: 'Historique' }).click(); await p.waitForTimeout(500)
   await p.getByRole('button', { name: 'Exporter' }).click()
   const [dl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: /Sans les images/ }).click()])
-  const file = '/tmp/books-export.json'
+  const file = `/tmp/books-export-${theme}.json`
   await dl.saveAs(file)
   const j = JSON.parse(fs.readFileSync(file, 'utf8'))
   check('export: the book, scans and word with their book', j.books?.length === 1 && j.scans.every((e) => e.book === book.id) && j.words[0].book === book.id)

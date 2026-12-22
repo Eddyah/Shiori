@@ -2211,15 +2211,23 @@ async function storeScan(
 // Reopens a scan of the history: its image with its furigana and its panel,
 // from what was read then (no new read). ✕ goes back to the history.
 let fromHistory = false
-const originListeners: ((h: boolean) => void)[] = []
-function setFromHistory(h: boolean) {
+let openedScan: string | null = null
+const originListeners: ((h: boolean, id: string | null) => void)[] = []
+function setFromHistory(h: boolean, id: string | null = null) {
   fromHistory = h
-  for (const f of originListeners) f(h)
+  openedScan = id
+  for (const f of originListeners) f(h, id)
 }
+// Filed into another book while it is open (its button, top right): the words
+// saved from it from now on go into that book.
+scans.subscribe((list) => {
+  const e = openedScan && list.find((x) => x.id === openedScan)
+  if (e) shownBook = e.book
+})
 async function openScan(e: ScanEntry) {
   const gen = ++photoGen
   setMode('photo')
-  setFromHistory(true)
+  setFromHistory(true, e.id)
   dropHold()
   parkCamera()
   releaseStill()
@@ -3581,7 +3589,7 @@ provideScanner({
   openScan: (e) => void openScan(e),
   onOrigin: (f) => {
     originListeners.push(f)
-    f(fromHistory)
+    f(fromHistory, openedScan)
   },
   onLeave: (f) => {
     leaveListeners.push(f)

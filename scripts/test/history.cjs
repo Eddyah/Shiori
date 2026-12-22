@@ -130,7 +130,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   console.log(`   files: ${Math.round(fs.statSync(withImg).size / 1024)} Ko / ${Math.round(fs.statSync(noImg).size / 1024)} Ko`)
 
   // Erase everything, then import.
-  await p.getByRole('button', { name: 'Modifier' }).click()
+  await p.getByRole('button', { name: 'Sélectionner' }).click()
   await p.screenshot({ path: `/tmp/shots/h-edit-${theme}.png` })
   await p.getByRole('button', { name: 'Tout effacer' }).click()
   await p.waitForTimeout(400)

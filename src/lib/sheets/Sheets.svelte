@@ -8,6 +8,7 @@
   import { kanjiOf } from '../../kanji'
   import { cubicIn, cubicOut, quadOut } from 'svelte/easing'
   import { fade, ms, release, RELEASE } from '../motion'
+  import { swipeDown } from '../swipeDown'
 
   const top = $derived<SheetEntry | undefined>($sheets[$sheets.length - 1])
   // Which way the content slides when the top sheet changes: forward (a
@@ -34,10 +35,7 @@
     dir = d
     sheets.update((s) => [...s.slice(0, -1), { kind: 'kanji', ch, from: top.from, book: top.book }])
   }
-  // Swipe the sheet down to close it (asked by the user on 2026-12-21): from
-  // its top bar, or from its content once scrolled to the top. Let go past
-  // 70 pt, or flicked down, and it closes from there at the finger's pace, as
-  // the bottom panel does (2026-12-22); otherwise it springs back.
+  // Swipe the sheet down to close it (src/lib/swipeDown.ts).
   let sheetEl = $state<HTMLElement>()
   let drag = $state(0)
   let settling = $state(false)
@@ -45,63 +43,17 @@
   let swiped = false
   let letGo = 0 // px per ms
   $effect(() => {
-    const el = sheetEl
-    if (!el) return
-    let y0 = 0, last = 0, lastT = 0, speed = 0, mode: 'idle' | 'maybe' | 'drag' | 'off' = 'idle'
-    const start = (e: TouchEvent) => {
-      if (e.touches.length !== 1) return (mode = 'off')
-      const fromBar = (e.target as Element).closest('.bar')
-      const atTop = (scroller?.scrollTop ?? 0) <= 0
-      mode = fromBar || atTop ? 'maybe' : 'off'
-      y0 = last = e.touches[0].clientY
-      lastT = e.timeStamp
-      speed = 0
-      settling = false
-    }
-    const move = (e: TouchEvent) => {
-      if (mode === 'off' || mode === 'idle') return
-      const y = e.touches[0].clientY
-      const dy = y - y0
-      if (mode === 'maybe') {
-        if (Math.abs(dy) < 6) return
-        // Upwards first: the content scrolls as usual.
-        if (dy < 0 || (scroller?.scrollTop ?? 0) > 0) return (mode = 'off')
-        mode = 'drag'
-        y0 = y
-      }
-      e.preventDefault()
-      drag = Math.max(0, y - y0)
-      const dt = e.timeStamp - lastT
-      if (dt > 0) speed = (y - last) / dt
-      last = y
-      lastT = e.timeStamp
-    }
-    const end = (e: TouchEvent) => {
-      if (mode === 'drag') {
-        // px per ms over the last move, still moving when the finger left.
-        const flick = e.timeStamp - lastT < 80 && speed > 0.5
-        if (drag > 70 || flick) {
-          swiped = true
-          letGo = e.timeStamp - lastT < 80 ? speed : 0
-          closeSheets()
-        }
-        else {
-          settling = true
-          drag = 0
-        }
-      }
-      mode = 'idle'
-    }
-    el.addEventListener('touchstart', start, { passive: true })
-    el.addEventListener('touchmove', move, { passive: false })
-    el.addEventListener('touchend', end)
-    el.addEventListener('touchcancel', end)
-    return () => {
-      el.removeEventListener('touchstart', start)
-      el.removeEventListener('touchmove', move)
-      el.removeEventListener('touchend', end)
-      el.removeEventListener('touchcancel', end)
-    }
+    if (!sheetEl) return
+    return swipeDown(sheetEl, {
+      scroller: () => scroller,
+      drag: (y) => (drag = y),
+      settle: (on) => (settling = on),
+      close: (speed) => {
+        swiped = true
+        letGo = speed
+        closeSheets()
+      },
+    })
   })
   // Opening slides the sheet up, slowly enough to be followed (0.3 s was too
   // fast for the user, 2026-12-22); closing slides it down from where the

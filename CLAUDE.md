@@ -255,8 +255,8 @@ This file guides Claude when working in this repo.
   - tab bar: the current tab's icon is filled for Carnet, Quiz and Historique
     (asked 2026-12-22), not Scanner's, which is only corners.
   - Historique (mockup validated 2026-12-22): asanoha behind the title; each
-    scan is mounted on cream paper, laid a little askew, with a small ribbon in
-    its book's colour (« Par jour » only); « Par livre » shows the books as
+    scan is mounted on cream paper, laid a little askew (its small ribbon
+    became the bookmark button of « Filing scans » below); « Par livre » shows the books as
     Japanese-bound covers in two columns (`src/lib/BookCover.svelte`: 6
     colours `--c0` to `--c5`, one motif each, title on a paper slip, vermilion
     bookmark on the « livre en cours »), and « Sans livre » as a dashed tile
@@ -325,7 +325,8 @@ This file guides Claude when working in this repo.
   at most, the oldest erased. `src/screens/History.svelte`: search in the
   text, Exporter / Importer, scans by day (thumbnail, first line with
   Japanese, « Manga · 3 bulles · 1 ajouté · 08:06 », « ajouté » = saved
-  words whose sentence is in that scan), « Modifier » to erase some or all.
+  words whose sentence is in that scan), « Sélectionner »
+  (« Modifier » until 2026-12-22) to file or erase some, or erase all.
   Touching a scan reopens it on the Scanner (`openScan` through the bridge):
   photo mode, pill « Historique », its image and the saved reading laid out
   again, no new read; ✕ goes back to the list (the camera starts again
@@ -376,10 +377,25 @@ This file guides Claude when working in this repo.
   while a new scan without a book is on screen puts it in. Words and kanji
   saved from a scan keep its book (`book` on the sheets' refs). Historique:
   « Par jour / Par livre »; a book's page (« Livre en cours », Renommer,
-  Supprimer: its scans and words stay, without a book); « Modifier » →
-  « Ranger » files the selected scans in a book or takes them out. Carnet:
+  Supprimer: its scans and words stay, without a book). Carnet:
   « Tous les livres » filter. Books go into the export (`books`) and come
   back with an import. Test: `scripts/test/books.cjs`.
+- Filing scans into a book (asked by the user on 2026-12-22: she had not found
+  « Modifier » → « Ranger »; mockup validated the same day, sources in
+  `/mnt/project-files/design/ranger/`), four ways, none of which changes the
+  « livre en cours »: in « Par jour » (and « Sans livre ») a bookmark at the
+  right of each scan, empty without a book, else in its book's colour, opens
+  the books; « Sélectionner » → tick → « Ranger N pages dans un livre », the
+  main button, above Effacer / Tout effacer; on a book's page, « Ajouter des
+  pages » (`src/lib/AddPages.svelte`: the scans without a book, by day, « Tout
+  cocher » per day); on a scan reopened from the history, a button at the top
+  right (`#scan-book`: « Ranger », or its book with a ribbon), not to be
+  confused with the chip of the « livre en cours » (`#book-chip`), which such a
+  scan does not show. `BookPicker` and `AddPages` sit in
+  `src/lib/BottomSheet.svelte`, moved to `<body>` (a screen is a layer under
+  the tab bar, which used to cover the bottom of the picker); its swipe down is
+  shared with the word sheets (`src/lib/swipeDown.ts`). Test:
+  `scripts/test/books.cjs`.
 - First-launch presentation (milestone 5, 2026-12-21; content agreed with
   the user): `src/screens/Onboarding.svelte`, three screens over everything,
   « Scanner » (aim, keep still, furigana appear; photo too), « Toucher »

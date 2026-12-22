@@ -3,6 +3,7 @@
   // user on 2026-12-22): one of 6 colours, each with its motif, sewn on the
   // right, its title on a paper slip. A vermilion bookmark marks the « livre
   // en cours ». The cover is decoration: the title is written next to it.
+  // `mini`: the small cover of a list (colour, motif and blank slip).
   import m0 from '../assets/patterns/asanoha.svg'
   import m1 from '../assets/patterns/seigaiha.svg'
   import m2 from '../assets/patterns/kikko.svg'
@@ -11,14 +12,14 @@
   import m5 from '../assets/patterns/yagasuri.svg'
 
   const MOTIFS = [m0, m1, m2, m3, m4, m5]
-  let { title, look = 0, current = false }: { title: string; look?: number; current?: boolean } = $props()
+  let { title, look = 0, current = false, mini = false }: { title: string; look?: number; current?: boolean; mini?: boolean } = $props()
   const i = $derived(look % MOTIFS.length)
 </script>
 
-<span class="cover" style:background="var(--c{i})">
+<span class={['cover', { mini }]} style:background="var(--c{i})">
   <span class={['motif', { wide: i === 0 }]} style:--m={`url("${MOTIFS[i]}")`} aria-hidden="true"></span>
-  <svg viewBox="0 0 18 120" preserveAspectRatio="none" aria-hidden="true"><path d="M7 0V120M7 12H18M7 44H18M7 76H18M7 108H18" /></svg>
-  <span class="slip paper" aria-hidden="true"><span lang="ja">{title}</span></span>
+  {#if !mini}<svg viewBox="0 0 18 120" preserveAspectRatio="none" aria-hidden="true"><path d="M7 0V120M7 12H18M7 44H18M7 76H18M7 108H18" /></svg>{/if}
+  <span class="slip paper" aria-hidden="true">{#if !mini}<span lang="ja">{title}</span>{/if}</span>
   {#if current}<span class="now" role="img" aria-label="Livre en cours"></span>{/if}
 </span>
 
@@ -37,4 +38,8 @@
   }
   .slip span { writing-mode: vertical-rl; max-height: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 15px/1.15 var(--jp); }
   .now { position: absolute; top: -9px; right: 26%; width: 24px; height: 64px; background: var(--seal); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 84%, 0 100%); }
+  .mini { box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35); }
+  .mini .motif { opacity: 0.3; }
+  .mini .motif.wide { -webkit-mask-size: 16px; mask-size: 16px; }
+  .mini .slip { padding: 0; }
 </style>
