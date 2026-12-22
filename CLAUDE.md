@@ -375,7 +375,8 @@ This file guides Claude when working in this repo.
   create one). Every new scan takes it (`keepScan`; a page already in the
   history keeps its book, or takes this one if it had none); picking a book
   while a new scan without a book is on screen puts it in. Words and kanji
-  saved from a scan keep its book (`book` on the sheets' refs). Historique:
+  saved from a scan keep its book (`book` on the sheets' refs) and follow it
+  when it moves (« Filing scans » below). Historique:
   « Par jour / Par livre »; a book's page (« Livre en cours », Renommer,
   Supprimer: its scans and words stay, without a book). Carnet:
   « Tous les livres » filter. Books go into the export (`books`) and come
@@ -394,8 +395,18 @@ This file guides Claude when working in this repo.
   scan does not show. `BookPicker` and `AddPages` sit in
   `src/lib/BottomSheet.svelte`, moved to `<body>` (a screen is a layer under
   the tab bar, which used to cover the bottom of the picker); its swipe down is
-  shared with the word sheets (`src/lib/swipeDown.ts`). Test:
-  `scripts/test/books.cjs`.
+  shared with the word sheets (`src/lib/swipeDown.ts`). The words and kanji
+  saved from a page follow it (approved by the user on 2026-12-22; before, those
+  saved while the page was loose were missing from the Carnet's book filter):
+  `itemsFollow` in `src/books.ts`, on every move of a scan. They must come from
+  that page (`isFrom` in `src/history.ts`, on the sentence kept with them,
+  `context`, which kanji keep too since then; an older kanji goes with the word
+  it was saved from) and be in its old book or in none; words of another book,
+  or also found on a page still in the old book, stay. `isFrom` does not expect
+  the lines in reading order: a plain search missed most bubbles of several
+  columns (it also gives the « ajoutés » counts of Historique). Pages filed
+  earlier: `catchUpItems`, once per phone (localStorage `shiori1.itemsfiled`)
+  and after each import. Test: `scripts/test/books.cjs`.
 - First-launch presentation (milestone 5, 2026-12-21; content agreed with
   the user): `src/screens/Onboarding.svelte`, three screens over everything,
   « Scanner » (aim, keep still, furigana appear; photo too), « Toucher »

@@ -7,8 +7,8 @@
 // the book in progress is in localStorage (this phone only).
 import { get, writable } from 'svelte/store'
 import { run } from './db'
-import { scans, putScan } from './history'
-import { clearBook } from './mywords'
+import { historyError, isFrom, loadScans, putScan, scans, type ScanEntry } from './history'
+import { clearBook, loadMyWords, myKanji, myWords, setItemsBook, storeError, type MyKanji, type MyWord } from './mywords'
 
 /** `look`: its cover (colour and motif, src/lib/BookCover.svelte), given once
  *  and kept, so that a book is always recognised by its colour. */
@@ -93,7 +93,8 @@ export async function removeBook(id: string) {
   }
 }
 
-/** Puts scans into a book (null: out of any book). */
+/** Puts scans into a book (null: out of any book); the words and kanji saved
+ *  from them follow. */
 export async function setScansBook(ids: string[], book: string | null) {
   const want = new Set(ids)
   for (const e of get(scans)) {
@@ -102,7 +103,58 @@ export async function setScansBook(ids: string[], book: string | null) {
     if (book) next.book = book
     else delete next.book
     await putScan(next)
+    await itemsFollow(e, book)
   }
+}
+
+/** The words with this test, and the kanji saved with them. A kanji saved
+ *  before 2026-12-22 has no sentence of its own: it goes with its word. */
+function savedItems(test: (x: MyWord | MyKanji) => boolean): [MyWord[], MyKanji[]] {
+  const ws = [...get(myWords).values()].filter(test)
+  const names = new Set(ws.map((w) => w.word))
+  return [ws, [...get(myKanji).values()].filter((k) => (k.context === undefined ? !!k.from && names.has(k.from) : test(k)))]
+}
+
+/** A scan moved from its book (`e`, as it was) to another one, or out of any
+ *  (asked by the user on 2026-12-22: words saved before the page was filed
+ *  were missing from the Carnet's book filter). The words and kanji of that
+ *  scan go with it, if they were in the same book or, when it is filed, in
+ *  none; those of another book stay there, and so do those found on another
+ *  page still in the old book. */
+export async function itemsFollow(e: ScanEntry, book: string | null) {
+  await loadMyWords()
+  const old = e.book ?? null
+  const others = old ? get(scans).filter((x) => x.id !== e.id && x.book === old) : []
+  const mine = (b?: string) => (b ? b === old : !!book)
+  const [ws, ks] = savedItems((x) => mine(x.book) && isFrom(e, x.context) && !(x.book && others.some((o) => isFrom(o, x.context))))
+  await setItemsBook(ws, ks.filter((k) => mine(k.book)), book)
+}
+
+/** Words and kanji without a book whose page is already in one: filed before
+ *  they followed, or a backup of that time. Only when every page they may
+ *  come from is in the same book. */
+export async function catchUpItems() {
+  await Promise.all([loadMyWords(), loadScans(), loadBooks()])
+  const known = new Set(get(books).map((b) => b.id))
+  const all = get(scans)
+  const home = new Map<string, string>() // sentence → the book of its pages
+  for (const c of new Set([...get(myWords).values(), ...get(myKanji).values()].filter((x) => !x.book && x.context).map((x) => x.context!))) {
+    const from = new Set(all.filter((e) => isFrom(e, c)).map((e) => e.book))
+    const [b] = from
+    if (from.size === 1 && b && known.has(b)) home.set(c, b)
+  }
+  for (const b of new Set(home.values())) {
+    const [ws, ks] = savedItems((x) => !x.book && !!x.context && home.get(x.context) === b)
+    await setItemsBook(ws, ks.filter((k) => !k.book), b)
+  }
+}
+
+/** Once on each phone, after launch: from then on they follow by themselves. */
+const CAUGHT_UP = 'shiori1.itemsfiled'
+export async function catchUpOnce() {
+  if (localStorage.getItem(CAUGHT_UP)) return
+  await catchUpItems()
+  if (!get(storeError) && !get(historyError) && !get(booksError)) localStorage.setItem(CAUGHT_UP, '1')
 }
 
 /** Import (src/backup.ts): adds the books not here yet. */

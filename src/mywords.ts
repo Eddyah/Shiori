@@ -26,6 +26,7 @@ export type MyKanji = {
   kun: string[]
   level: number | null
   from?: string // word it was saved from
+  context?: string // bubble or sentence of that word (since 2026-12-22)
   book?: string // book of the scan it was found in
   added: number
   quiz?: QuizResults
@@ -127,6 +128,7 @@ export async function saveKanji(k: Omit<MyKanji, 'added'> & { added?: number }) 
   await loadMyWords()
   const rec: MyKanji = { ...k, meanings: [...k.meanings], on: [...k.on], kun: [...k.kun], added: k.added ?? Date.now() }
   if (rec.from === undefined) delete rec.from
+  if (rec.context === undefined) delete rec.context
   const prev = get(myKanji).get(rec.ch)
   if (prev?.quiz) rec.quiz = prev.quiz
   rec.book ??= prev?.book
@@ -145,20 +147,27 @@ export async function removeKanji(ch: string) {
   await run('kanji', 'readwrite', (s) => s.delete(ch)).catch(fail)
 }
 
+/** Puts words and kanji into a book, or out of any book (null). */
+export async function setItemsBook(ws: MyWord[], ks: MyKanji[], book: string | null) {
+  const put = <T extends { book?: string }>(x: T): T => {
+    const next = { ...x }
+    if (book) next.book = book
+    else delete next.book
+    return next
+  }
+  const newW = ws.map(put)
+  const newK = ks.map(put)
+  if (newW.length) myWords.update((m) => new Map([...m, ...newW.map((w) => [w.id, w] as const)]))
+  if (newK.length) myKanji.update((m) => new Map([...m, ...newK.map((k) => [k.ch, k] as const)]))
+  // All asked at once: a quiz answer given meanwhile is written after them.
+  await Promise.all([...newW.map((w) => run('words', 'readwrite', (s) => s.put(w))), ...newK.map((k) => run('kanji', 'readwrite', (s) => s.put(k)))]).catch(fail)
+}
+
 /** A book deleted (src/books.ts): its words and kanji stay, without a book. */
 export async function clearBook(book: string) {
-  for (const w of get(myWords).values()) {
-    if (w.book !== book) continue
-    const { book: _, ...next } = w
-    myWords.update((m) => new Map(m).set(w.id, next))
-    await run('words', 'readwrite', (s) => s.put(next)).catch(fail)
-  }
-  for (const k of get(myKanji).values()) {
-    if (k.book !== book) continue
-    const { book: _, ...next } = k
-    myKanji.update((m) => new Map(m).set(k.ch, next))
-    await run('kanji', 'readwrite', (s) => s.put(next)).catch(fail)
-  }
+  await loadMyWords()
+  const of = (x: { book?: string }) => x.book === book
+  await setItemsBook([...get(myWords).values()].filter(of), [...get(myKanji).values()].filter(of), null)
 }
 
 /** Import (src/backup.ts): adds the words and kanji not saved yet; those

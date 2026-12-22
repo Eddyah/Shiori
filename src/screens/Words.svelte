@@ -120,7 +120,7 @@
     for (const ch of typedKanji) if (!(ch in kinfo)) void kanjiInfo(ch).then((i) => (kinfo = { ...kinfo, [ch]: i }), () => (kinfo = { ...kinfo, [ch]: null }))
   })
 
-  const openWord = (w: MyWord) => openWordSheet({ word: w.word, reading: w.reading, senses: w.senses, context: w.context })
+  const openWord = (w: MyWord) => openWordSheet({ word: w.word, reading: w.reading, senses: w.senses, context: w.context, book: w.book })
   const openKanji = (k: MyKanji) => sheets.set([{ kind: 'kanji', ch: k.ch, from: k.from }])
   const LEVELS = [5, 4, 3, 2, 1] as const
 </script>

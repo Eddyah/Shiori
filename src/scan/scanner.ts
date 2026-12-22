@@ -15,7 +15,7 @@ import { openWordSheet, sheets } from '../lib/sheets'
 import { loadMyWords, myKanji, myWords, wordId } from '../mywords'
 import { masteredFrom, masteredMask, rubyMastered, signature, type Mastered } from './mastered'
 import { IMAGE_SIDE, THUMB_SIDE, japaneseCount, jpeg, loadScans, newScanId, putScan, samePage, scans, type ScanEntry } from '../history'
-import { currentBook, setScansBook } from '../books'
+import { currentBook, itemsFollow, setScansBook } from '../books'
 import { moving, release, RELEASE } from '../lib/motion'
 
 // First of all: report of the previous crash, if there was one.
@@ -2188,6 +2188,7 @@ async function storeScan(
         // in progress if it had none).
         lastKept = { id: same.id, photo }
         await putScan({ ...same, at: entry.at, ...(same.book || !entry.book ? {} : { book: entry.book }) })
+        if (!same.book && entry.book) await itemsFollow(same, entry.book)
         log('historique : page déjà là, remontée')
         return
       }
@@ -2197,11 +2198,13 @@ async function storeScan(
     const thumb = await jpeg(el, w, h, THUMB_SIDE, 0.6)
     lastKept = { id: id ?? newScanId(entry.at), photo }
     // A page already kept stays in its book.
-    const book = (id ? get(scans).find((e) => e.id === id)?.book : undefined) ?? entry.book
+    const before = id ? get(scans).find((e) => e.id === id) : undefined
+    const book = before?.book ?? entry.book
     const rec: ScanEntry = { ...entry, id: lastKept.id, image: image.blob, thumb: thumb.blob, w: image.w, h: image.h }
     if (book) rec.book = book
     else delete rec.book
     await putScan(rec)
+    if (before && !before.book && book) await itemsFollow(before, book)
     log(`historique ${id ? 'mis à jour' : '+1'} (${Math.round(image.blob.size / 1024)} Ko, ${Math.round(performance.now() - t0)} ms)`)
   } catch (e) {
     log(`historique : ${e instanceof Error ? e.message : e}`)

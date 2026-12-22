@@ -18,7 +18,7 @@
   import { myKanji, myWords, wordsOfKanji } from '../../mywords'
   import { mastery, withWords } from '../../quiz'
 
-  let { ch, from, book, onword }: { ch: string; from?: string; book?: string; onword: (w: WordRef) => void } = $props()
+  let { ch, from, context, book, onword }: { ch: string; from?: string; context?: string; book?: string; onword: (w: WordRef) => void } = $props()
 
   let k = $state<KanjiInfo | null | undefined>(undefined)
   let error = $state('')
@@ -64,7 +64,7 @@
   <p class="mean">{k?.m?.slice(0, 4).join(', ') ?? (k === null ? 'Kanji rare, absent de KANJIDIC2' : '…')}</p>
   {#if facts}<p class="facts">{facts}</p>{/if}
 </div>
-{#if k !== undefined}<div class="addrow"><AddKanji {ch} info={k} {from} {book} /></div>{/if}
+{#if k !== undefined}<div class="addrow"><AddKanji {ch} info={k} {from} {context} {book} /></div>{/if}
 {#if error}<p class="small error">{error}</p>{/if}
 
 {#if k?.on?.length}

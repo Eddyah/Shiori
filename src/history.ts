@@ -112,6 +112,73 @@ export function samePage(a: string, b: string): boolean {
   return (2 * common) / (pa.size + pb.size) >= 0.6
 }
 
+const flat = (s: string) => s.replace(/\s+/g, '')
+type Finder = (context: string) => boolean
+const finders = new WeakMap<ScanEntry, Finder>()
+
+/** Does this bubble or sentence (kept with a saved word) come from that scan?
+ *  The scan keeps its lines as the OCR listed them, not in reading order, so
+ *  a bubble of several columns is looked for as a chain of whole lines (the
+ *  end of a line first and the start of one last, for a sentence). A page
+ *  read again since then may differ by a few characters: 75 % of the pairs of
+ *  neighbouring characters are then enough, from 8 pairs up. */
+export function isFrom(e: ScanEntry, context: string | undefined): boolean {
+  const c = flat(context ?? '')
+  if (!c) return false
+  let find = finders.get(e)
+  if (!find) finders.set(e, (find = finder(e.text)))
+  return find(c)
+}
+const contextPairs = new Map<string, Set<string>>()
+// Asked for every scan and every saved word when Historique opens (up to 200
+// scans): almost all are unrelated and must be told apart at once.
+function finder(text: string): Finder {
+  const lines = text.split('\n').map(flat).filter(Boolean)
+  const all = lines.join('')
+  const signs = new Set(all)
+  const known = new Map<string, boolean>()
+  let index: { whole: Set<string>; sizes: number[]; starts: Set<string>; ends: Set<string>; pairs: Set<string> } | null = null
+  const build = () => {
+    const whole = new Set(lines)
+    const starts = new Set<string>()
+    const ends = new Set<string>()
+    for (const l of whole) {
+      for (let n = 1; n <= l.length; n++) {
+        starts.add(l.slice(0, n))
+        ends.add(l.slice(-n))
+      }
+    }
+    return { whole, sizes: [...new Set(lines.map((l) => l.length))], starts, ends, pairs: pairs(text) }
+  }
+  const search = (c: string) => {
+    if (all.includes(c)) return true
+    const size = [...c].length
+    let absent = 0
+    for (const ch of c) if (!signs.has(ch) && ++absent > size / 4) return false
+    index ??= build()
+    if (!absent) {
+      // reach[i]: the first i characters are a chain of lines.
+      const reach = Array<boolean>(c.length + 1).fill(false)
+      for (let i = 1; i < c.length; i++) {
+        if (!reach[i] && !index.ends.has(c.slice(0, i))) continue
+        if (index.starts.has(c.slice(i))) return true
+        for (const n of index.sizes) if (i + n < c.length && index.whole.has(c.slice(i, i + n))) reach[i + n] = true
+      }
+    }
+    let want = contextPairs.get(c)
+    if (!want) contextPairs.set(c, (want = pairs(c)))
+    if (want.size < 8) return false
+    let missing = 0
+    for (const p of want) if (!index.pairs.has(p) && ++missing > want.size / 4) return false
+    return true
+  }
+  return (c) => {
+    let found = known.get(c)
+    if (found === undefined) known.set(c, (found = search(c)))
+    return found
+  }
+}
+
 /** JPEG of a bitmap reduced to `side` pixels at most. */
 export async function jpeg(src: CanvasImageSource, w: number, h: number, side: number, quality: number) {
   const s = Math.min(1, side / Math.max(w, h))

@@ -33,7 +33,7 @@
     if (top?.kind !== 'kanji' || index < 0) return
     const ch = siblings[(index + d + siblings.length) % siblings.length]
     dir = d
-    sheets.update((s) => [...s.slice(0, -1), { kind: 'kanji', ch, from: top.from, book: top.book }])
+    sheets.update((s) => [...s.slice(0, -1), { kind: 'kanji', ch, from: top.from, context: top.context, book: top.book }])
   }
   // Swipe the sheet down to close it (src/lib/swipeDown.ts).
   let sheetEl = $state<HTMLElement>()
@@ -125,9 +125,9 @@
       {#key top}
         <div in:slideIn>
           {#if top.kind === 'word'}
-            <WordSheet w={top.w} onkanji={(ch) => pushSheet({ kind: 'kanji', ch, from: top.w.word, book: top.w.book })} />
+            <WordSheet w={top.w} onkanji={(ch) => pushSheet({ kind: 'kanji', ch, from: top.w.word, context: top.w.context, book: top.w.book })} />
           {:else}
-            <KanjiSheet ch={top.ch} from={top.from} book={top.book} onword={(w) => pushSheet({ kind: 'word', w: { ...w, book: top.book } })} />
+            <KanjiSheet ch={top.ch} from={top.from} context={top.context} book={top.book} onword={(w) => pushSheet({ kind: 'word', w: { ...w, book: top.book } })} />
           {/if}
         </div>
       {/key}

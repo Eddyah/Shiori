@@ -9,6 +9,7 @@ import './app.css'
 import { mount } from 'svelte'
 import App from './App.svelte'
 import { log } from './journal'
+import { catchUpOnce } from './books'
 import { offline, startOffline } from './offline'
 
 // iOS 26–27 home-screen apps: the page can be shorter than the screen by the
@@ -38,6 +39,9 @@ addEventListener('resize', () => log(checkViewport()))
 document.addEventListener('securitypolicyviolation', (e: SecurityPolicyViolationEvent) => log(`CSP bloque ${e.effectiveDirective} : ${e.blockedURI || 'inline'}`))
 
 mount(App, { target: document.getElementById('app')! })
+
+// Words saved from pages filed into a book before 2026-12-22 (src/books.ts).
+setTimeout(() => void catchUpOnce().catch(() => {}), 3000)
 
 // The whole dictionary, downloaded in the background for offline use.
 startOffline()

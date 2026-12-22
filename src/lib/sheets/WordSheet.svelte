@@ -90,7 +90,7 @@
         <Stamp level={kanjiLevel(ch)} size={34} />
       </button>
       <div class="foot">
-        <AddKanji {ch} info={infos[ch]} from={w.word} book={w.book} />
+        <AddKanji {ch} info={infos[ch]} from={w.word} context={w.context} book={w.book} />
         <button type="button" class="more" onclick={() => onkanji(ch)}>Fiche complète <Icon name="chevron" size={14} /></button>
       </div>
     </div>

@@ -13,7 +13,7 @@
   // book's page has « Ajouter des pages » (src/lib/AddPages.svelte).
   import { onDestroy } from 'svelte'
   import Icon from '../lib/Icon.svelte'
-  import { firstLine, historyError, loadScans, removeScans, scans, type ScanEntry } from '../history'
+  import { firstLine, historyError, isFrom, loadScans, removeScans, scans, type ScanEntry } from '../history'
   import { loadMyWords, myWords } from '../mywords'
   import { exportSize } from '../backup'
   import { mb, plural, runExport, runImport } from '../lib/backupText'
@@ -139,11 +139,9 @@
   const days = $derived(byDay(shown))
 
   // Words saved from that scan: their sentence is part of its text.
-  const flat = (s: string) => s.replace(/\s+/g, '')
   function addedFrom(e: ScanEntry) {
-    const t = flat(e.text)
     let n = 0
-    for (const w of $myWords.values()) if (w.context && t.includes(flat(w.context))) n++
+    for (const w of $myWords.values()) if (isFrom(e, w.context)) n++
     return n
   }
   const KIND = { livre: 'Livre', manga: 'Manga', texte: 'Texte' }

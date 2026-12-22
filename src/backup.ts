@@ -7,7 +7,7 @@ import { get } from 'svelte/store'
 import { settings, DEFAULTS, type Settings } from './lib/settings'
 import { importItems, loadMyWords, myKanji, myWords, type MyKanji, type MyWord } from './mywords'
 import { loadScans, MAX_SCANS, putScan, scans, type ScanEntry } from './history'
-import { books, importBooks, loadBooks, type Book } from './books'
+import { books, catchUpItems, importBooks, loadBooks, type Book } from './books'
 
 const APP = 'shiori'
 const FORMAT = 1
@@ -130,6 +130,8 @@ export async function importFile(file: File): Promise<ImportReport> {
     await putScan({ ...rest, w, h, image: imageBlob, thumb: thumbBlob })
     nScans++
   }
+  // A backup made before words followed their page into a book.
+  await catchUpItems()
   let took = false
   if (data.settings && typeof data.settings === 'object') {
     const keep = Object.fromEntries(Object.entries(data.settings).filter(([k]) => k in DEFAULTS))
