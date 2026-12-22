@@ -24,6 +24,7 @@
   // book's page has « Ajouter des pages » (src/lib/AddPages.svelte).
   import { flushSync, onDestroy, onMount, tick, untrack } from 'svelte'
   import Icon from '../lib/Icon.svelte'
+  import SearchField from '../lib/SearchField.svelte'
   import { firstLine, historyError, loadScans, removeScans, restoreScans, scans, type ScanEntry } from '../history'
   import { loadMyWords, myWords } from '../mywords'
   import { plural } from '../lib/backupText'
@@ -287,10 +288,7 @@
   </div>
 
   {#if $scans.length}
-    <label class="search edge">
-      <Icon name="search" size={18} />
-      <input type="search" bind:value={query} placeholder="Chercher dans tes scans" autocomplete="off" autocapitalize="off" spellcheck="false" />
-    </label>
+    <SearchField bind:value={query} placeholder="Chercher dans tes scans" />
   {/if}
 
   {#if $historyError}<p class="small error">{$historyError}</p>{/if}
