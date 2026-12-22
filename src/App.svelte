@@ -5,6 +5,7 @@
   import { putBackAll, removed } from './removed'
   import { closeSheets, sheets, type SheetEntry } from './lib/sheets'
   import Undo from './lib/Undo.svelte'
+  import Copied from './lib/Copied.svelte'
   import TabBar from './lib/TabBar.svelte'
   import type { Tab } from './lib/nav'
   import { settings } from './lib/settings'
@@ -145,6 +146,8 @@
     {#if gone.length > 1}{gone.length} retirés du carnet{:else}<span lang="ja">{gone[0]}</span> retiré du carnet{/if}
   </Undo>
 {/if}
+
+<Copied />
 
 {#if onboarding}
   <Onboarding onclose={endOnboarding} />
