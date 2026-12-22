@@ -2365,15 +2365,6 @@ function holdWatch() {
   if (!step || step.lost || Math.hypot(step.dx, step.dy) > 0.5 || Math.abs(step.s - 1) > 0.005) lastMotionAt = performance.now()
 }
 
-// The page freezes: a light cream flash over it (CSS, #flash).
-const flashEl = $('flash')
-function flash() {
-  if (!moving()) return
-  flashEl.classList.remove('go')
-  void flashEl.offsetWidth
-  flashEl.classList.add('go')
-}
-
 async function holdFrame() {
   const t0 = lastMotionAt
   const vw = video.videoWidth
@@ -2393,7 +2384,6 @@ async function holdFrame() {
   frameCount = 0
   showStill()
   drawStill()
-  flash()
   while (busy) await new Promise((r) => setTimeout(r, 30))
   if (hold?.bitmap !== bitmap) return
   await processOnce(stillSide())
@@ -2953,7 +2943,6 @@ function freezeFrame(): 'held' | 'new' | undefined {
     })
     // While waiting for the bitmap, the canvas serves as the frozen image.
     showStill()
-    flash()
     const ctx = sizeCanvas(still)
     const m = mapper({ el: keep, w: keep.width, h: keep.height, fit: 'cover' })
     ctx.drawImage(keep, m.x(0), m.y(0), keep.width * m.scale, keep.height * m.scale)

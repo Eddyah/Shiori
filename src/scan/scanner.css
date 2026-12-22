@@ -6,13 +6,8 @@
 #video, #still, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform 0.25s ease; }
 #video { object-fit: cover; background: #000; transition: transform 0.25s ease, opacity 0.25s ease; }
 #overlay { pointer-events: none; }
-/* Micro-animation (scanner.ts, off with « Animations »): a cream flash when
-   the page freezes. No glow while a page is read (removed at the user's
-   request on 2026-12-21: not needed). */
-#flash { position: absolute; inset: 0; pointer-events: none; }
-#flash { background: #f4eee1; opacity: 0; }
-#flash.go { animation: flash 0.26s ease-out; }
-@keyframes flash { from { opacity: 0.32; } to { opacity: 0; } }
+/* No flash when the page freezes and no glow while it is read (both removed
+   at the user's request, 2026-12-21 and 2026-12-22). */
 /* Pinch and drag on the image: handled by the app (camera or photo zoom), never by the page. */
 #video, #still, #stage { touch-action: none; }
 

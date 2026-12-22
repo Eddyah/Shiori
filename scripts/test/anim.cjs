@@ -5,9 +5,9 @@
 // With animations on: no glow while the photo is read (removed 2026-12-21),
 // the furigana and marks appear bubble by bubble (alpha of the overlay rising
 // over several frames, under 0.5 s), the panel's word lines come in one
-// after the other, the held page flashes. Removed at the user's request on
-// 2026-12-21, checked absent: the glow, the bookmark dropping into the Carnet
-// tab, the panel's bounce (it rises without overshooting).
+// after the other. Removed at the user's request on 2026-12-21 and 22,
+// checked absent: the glow, the bookmark dropping into the Carnet tab, the
+// panel's bounce (it rises without overshooting), the flash on freeze.
 // Off: everything at once, nothing added. Screenshots in /tmp/shots/anim-*.png.
 const { chromium } = require('playwright')
 const URL = process.argv[2]
@@ -93,10 +93,12 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(66), ok ? 
     await p.locator('.sheet button[aria-label="Fermer"]').click()
     await p.waitForTimeout(500)
     // The live camera: the page held after 0.5 s still (the fake camera
-    // counts as still), with its cream flash.
+    // counts as still), without a flash (removed 2026-12-22): nothing laid
+    // over the stage while it freezes.
     await p.evaluate(() => {
       window.__flashes = 0
-      new MutationObserver(() => { if (document.getElementById('flash').classList.contains('go')) window.__flashes++ }).observe(document.getElementById('flash'), { attributes: true })
+      const stage = document.getElementById('stage')
+      new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.id === 'flash' || n.getAnimations?.().length) window.__flashes++ }).observe(stage, { childList: true, subtree: true })
     })
     await p.locator('#freeze').click()
     await p.waitForFunction(() => document.getElementById('stage').dataset.mode === 'live', null, { timeout: 15000 })
@@ -104,7 +106,8 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(66), ok ? 
     await p.waitForTimeout(60)
     await p.screenshot({ path: `/tmp/shots/anim-${tag}-flash.png` })
     const fl = await p.evaluate(() => ({ hold: window.__shiori().hold, n: window.__flashes }))
-    check(`${tag}: page held ${motion ? 'with' : 'without'} a flash (${fl.n})`, fl.hold && (motion ? fl.n > 0 : fl.n === 0))
+    const el = await p.evaluate(() => !!document.getElementById('flash'))
+    check(`${tag}: page held without a flash (${fl.n})`, fl.hold && fl.n === 0 && !el)
     await ctx.close()
   }
   await b.close()

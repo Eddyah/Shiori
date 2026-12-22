@@ -228,14 +228,14 @@ This file guides Claude when working in this repo.
   it unless `localStorage` `dev.launch` is set. Test:
   `scripts/test/launch.cjs`.
 - Micro-animations (asked by the user on 2026-12-21, each about 0.3 s at
-  most, never delaying a read, all off with the setting): a cream flash
-  when the page freezes (`flash`, held frame or « Figer »); after a new read
+  most, never delaying a read, all off with the setting): after a new read
   of a still image, furigana and marks appear bubble by bubble, numbers
   popping (`startReveal`, redraws of the overlay); the panel slides up
   (no overshoot), follows the finger and slides back, its word lines come in
   one after the other; quiz: the mastery bar fills from before to after.
-  Removed at her request after trying them on the iPhone (2026-12-21), do
-  not bring them back: a glow sweeping the page while it is read, a pulse
+  Removed at her request after trying them on the iPhone (2026-12-21 and
+  22), do not bring them back: the cream flash when the page freezes (held
+  frame or « Figer »), a glow sweeping the page while it is read, a pulse
   on the touched bubble, the panel's bounce (opening and spring-back, and
   its upward give), the bookmark dropping into the Carnet tab on « Ajouter »,
   the quiz's glow on the right answer and shake on a wrong one (the colours

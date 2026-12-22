@@ -45,7 +45,6 @@
   <video id="video" playsinline muted autoplay></video>
   <canvas id="still" hidden></canvas>
   <canvas id="overlay"></canvas>
-  <div id="flash" aria-hidden="true"></div>
 
   <section id="intro">
     <img class="logo" src={logo} alt="" width="96" height="96" />
