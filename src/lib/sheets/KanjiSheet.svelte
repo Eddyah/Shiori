@@ -16,11 +16,11 @@
   import { canSpeak, speak } from '../speak'
   import AddKanji from './AddKanji.svelte'
   import SeePage from './SeePage.svelte'
-  import type { ScanEntry } from '../../history'
+  import type { SeenPage } from '../../pages'
   import { myKanji, myWords, wordsOfKanji } from '../../mywords'
   import { mastery, withWords } from '../../quiz'
 
-  let { ch, from, context, book, scan, onword, onpage }: { ch: string; from?: string; context?: string; book?: string; scan?: string; onword: (w: WordRef) => void; onpage?: (e: ScanEntry) => void } = $props()
+  let { ch, from, context, book, scan, onword, onpages }: { ch: string; from?: string; context?: string; book?: string; scan?: string; onword: (w: WordRef) => void; onpages?: (pages: SeenPage[]) => void } = $props()
 
   let k = $state<KanjiInfo | null | undefined>(undefined)
   let error = $state('')
@@ -67,7 +67,7 @@
   {#if facts}<p class="facts">{facts}</p>{/if}
 </div>
 {#if k !== undefined}<div class="addrow"><AddKanji {ch} info={k} {from} {context} {book} {scan} /></div>{/if}
-{#if saved && onpage}<SeePage item={saved} {onpage} />{/if}
+{#if saved && onpages}<SeePage item={saved} {onpages} />{/if}
 {#if error}<p class="small error">{error}</p>{/if}
 
 {#if k?.on?.length}

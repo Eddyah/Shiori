@@ -5,7 +5,7 @@
   // signs or more; then up to 3 sentences of Tatoeba linked to the word's
   // senses (JMdict_e_examp, CC BY 2.0 FR), with their English. Furigana
   // always (whatever the reading settings), the word highlighted.
-  import { hasKanji, kataToHira, splitFurigana } from '../../kana'
+  import Sentence from './Sentence.svelte'
   import { lookupExamples } from '../../dict'
   import { japaneseCount } from '../../history'
   import { scanner } from '../../scan/bridge'
@@ -13,52 +13,9 @@
 
   let { word, reading, context }: { word: string; reading: string; context?: string } = $props()
 
-  type Part = { text: string; ruby: string | null; hl: boolean }
-  // Runs of parts, highlighted or not: one highlight box for the whole word.
-  type Run = { hl: boolean; parts: Part[] }
-  type Item = { own: boolean; runs: Run[]; en: string }
-  const runsOf = (parts: Part[]): Run[] =>
-    parts.reduce<Run[]>((runs, p) => {
-      const last = runs.at(-1)
-      if (last && last.hl === p.hl) last.parts.push(p)
-      else runs.push({ hl: p.hl, parts: [p] })
-      return runs
-    }, [])
+  type Item = { own: boolean; text: string; tokens?: Token[]; from: number; to: number; en: string }
   let items = $state<Item[]>([])
   let tatoeba = $state(false)
-
-  // Pieces of a sentence with their furigana; [hs, he) highlighted (code points).
-  function partsOf(text: string, tokens: Token[] | undefined, hs: number, he: number): Part[] {
-    const chars = [...text]
-    const parts: Part[] = []
-    const push = (from: number, to: number, ruby: string | null) => {
-      if (to > from) parts.push({ text: chars.slice(from, to).join(''), ruby, hl: from < he && to > hs })
-    }
-    // Without the dictionary: plain text, the highlight kept.
-    if (!tokens?.length) {
-      push(0, Math.max(0, hs), null)
-      push(Math.max(0, hs), Math.max(0, he), null)
-      push(Math.max(0, he), chars.length, null)
-      return parts
-    }
-    let at = 0
-    for (const tk of tokens) {
-      const start = tk.start
-      const n = [...tk.surface].length
-      if (start > at) push(at, start, null)
-      const segs = hasKanji(tk.surface) && tk.reading ? splitFurigana(tk.surface, kataToHira(tk.reading)) : [{ text: tk.surface, start: 0, ruby: null }]
-      for (const seg of segs) {
-        const from = start + seg.start
-        const to = from + [...seg.text].length
-        // Split plain text at the highlight's edges; a group with furigana stays whole.
-        if (seg.ruby) push(from, to, seg.ruby)
-        else for (const [a, b] of [[from, Math.min(to, Math.max(from, hs))], [Math.max(from, hs), Math.min(to, he)], [Math.max(from, Math.min(to, he)), to]]) if (b > a) push(a, b, null)
-      }
-      at = start + n
-    }
-    if (at < chars.length) push(at, chars.length, null)
-    return parts
-  }
 
   // Code-point range of `needle` in `text`, or of a token whose dictionary form is the word.
   function find(text: string, needles: string[], tokens: Token[] | undefined): [number, number] {
@@ -91,8 +48,8 @@
       texts.forEach((t, i) => {
         const x = mine ? ex[i - 1] : ex[i]
         const ownOne = !!mine && i === 0
-        const [hs, he] = find(t, ownOne ? [w] : [x?.form ?? '', w], tokens[i])
-        out.push({ own: ownOne, runs: runsOf(partsOf(t, tokens[i], hs, he)), en: ownOne ? '' : (x?.en ?? '') })
+        const [from, to] = find(t, ownOne ? [w] : [x?.form ?? '', w], tokens[i])
+        out.push({ own: ownOne, text: t, tokens: tokens[i], from, to, en: ownOne ? '' : (x?.en ?? '') })
       })
       items = out
       tatoeba = ex.length > 0
@@ -103,14 +60,12 @@
   })
 </script>
 
-{#snippet parts(list: Part[])}{#each list as p, k (k)}{#if p.ruby}<ruby>{p.text}<rt>{p.ruby}</rt></ruby>{:else}{p.text}{/if}{/each}{/snippet}
-
 {#if items.length}
   <div class="sep"><span class="lbl">{items.length === 1 ? 'Exemple' : 'Exemples'}</span><span class="line"></span></div>
   {#each items as it, i (i)}
     <div class="ex card">
       {#if it.own}<p class="tag">Vu dans tes pages</p>{/if}
-      <p class="ja" lang="ja">{#each it.runs as run, j (j)}{#if run.hl}<span class="hl">{@render parts(run.parts)}</span>{:else}{@render parts(run.parts)}{/if}{/each}</p>
+      <p class="ja" lang="ja"><Sentence text={it.text} tokens={it.tokens} from={it.from} to={it.to} /></p>
       {#if it.en}<p class="en" lang="en">{it.en}</p>{/if}
     </div>
   {/each}
@@ -123,8 +78,6 @@
   .ex { padding: 12px 14px; margin-bottom: 10px; }
   .tag { margin: 0 0 4px; color: var(--shu); font: 400 15.5px/1.38 var(--ui); }
   .ja { margin: 0; font: 500 19px/2 var(--jp); color: var(--ink); }
-  rt { font-size: 0.5em; color: var(--shu); }
-  .hl { background: color-mix(in srgb, var(--seal) 24%, transparent); border-radius: 4px; padding: 0 2px; margin: 0 -2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
   .en { margin: 4px 0 0; font-size: 14px; line-height: 1.4; color: var(--ink2); }
   .src { margin: 2px 0 0; text-align: center; color: var(--mute); font: 400 15px/1.38 var(--ui); }
 </style>

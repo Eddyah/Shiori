@@ -474,13 +474,26 @@ This file guides Claude when working in this repo.
   and after each import. Test: `scripts/test/books.cjs`.
 - Going back to one's pages (asked by the user on 2026-12-22, built without a
   mockup at her request):
-  - « Voir la page » (`src/lib/sheets/SeePage.svelte`) on the sheet of a word or
-    kanji of the Carnet: reopens its scan (`pageOf` in `src/books.ts`: the `scan`
-    kept with it, else its sentence), the word marked on it (`markWord` in
-    `scanner.ts`). No button when that scan is gone, nor on the scanner (a page is
-    already there). ✕ goes back to the same sheet, over the same tab, search,
-    filters and place in the list (`resumed` in `App.svelte`, `last` in
-    `Words.svelte`). The same for Historique: ✕ goes back to the open book.
+  - « Voir la page » / « Vu dans 3 pages » (`src/lib/sheets/SeePage.svelte`) on
+    the sheet of a word or kanji of the Carnet (mockup « Pages d'un mot v1 »,
+    `/mnt/project-files/design/pages-mot/v1/`, option A chosen by the user on
+    2026-12-22; not chosen: the sentences on the sheet, arrows from page to page).
+    On one page of the history: it opens at once. On several: their list
+    (`PagesSheet.svelte`, a sheet of the stack), the page it was added from first
+    (« Ajouté ici », `pageOf` in `src/books.ts`: the `scan` kept with it, else its
+    sentence), then in the order they were first scanned; beyond 6, by book. Found
+    by `pagesWith` (`src/pages.ts`) in the words kept with each scan
+    (`src/occurrences.ts`): older scans count, offline; a conjugated word too; a
+    word written the same with another reading does not; a word cut by the end of a
+    column does if both pieces are words of their own (a conjugated verb cut there
+    is missed); a kanji counts in any word. Each page is laid out as on the
+    screen without being shown (`passages` in `scanner.ts`, about 0.1 s for 200
+    pages here, then kept). The page opens on its bubble or sentence, panel
+    open, the word marked wherever it is (`markWord`). No button when the word is
+    on no page, nor on the scanner (a page is already there). ✕ goes back to the
+    same sheet or list, at the same place, over the same tab, search, filters and
+    place in the list (`resumed` in `App.svelte`, `last` in `Words.svelte`). The
+    same for Historique: ✕ goes back to the open book.
   - Pages of a book: a scan reopened from the history or the Carnet that is in a
     book shows « Page 3 / 12 » and is swiped sideways to the others (`startTurn` to
     `endTurn` in `scanner.ts`, canvas `#turn`). Order: when each page was first
@@ -491,7 +504,7 @@ This file guides Claude when working in this repo.
   - Taking a word or kanji out of the Carnet: « Annuler » for 7 s
     (`src/removed.ts`, `src/lib/Undo.svelte`, shared with Historique) brings it
     back as it was, mastery included; « Ajouter » touched meanwhile does too.
-  Test: `scripts/test/pages.cjs` (both themes).
+  Tests: `scripts/test/pages.cjs`, `scripts/test/seen.cjs` (both themes).
 - Search in Historique that opens on the text (asked by the user on
   2026-12-22): a page opened from a search opens its panel on the first bubble
   or sentence with that text, in reading order (`showFound` in `scanner.ts`);
@@ -1028,7 +1041,7 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     sheet: `scripts/test/examples.cjs` (both themes). Carnet and
     dictionary search: `scripts/test/search.cjs`. Books:
     `scripts/test/books.cjs`. « Voir la page », pages of a book swiped, « Annuler »
-    in the Carnet: `scripts/test/pages.cjs` (both themes). Search in Historique
+    in the Carnet: `scripts/test/pages.cjs`; « Vu dans 3 pages »: `scripts/test/seen.cjs` (both themes). Search in Historique
     opening on the text: `scripts/test/find.cjs` (both themes). Word and kanji merged in the Carnet:
     `scripts/test/merge.cjs`. Launch screen and « Animations »:
     `scripts/test/launch.cjs`. Réglages: `scripts/test/settings.cjs`. Micro-animations: `scripts/test/anim.cjs`.

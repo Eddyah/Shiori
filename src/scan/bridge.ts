@@ -1,12 +1,13 @@
 // Link between the scanner (camera, reading, furigana: plain TypeScript, loaded
 // once the scan screen is in the page) and the app's other screens.
 import type { ScanEntry } from '../history'
+import type { Passage, Sought } from '../occurrences'
 import type { Token } from '../protocol'
 export type ScanMode = 'intro' | 'live' | 'frozen' | 'photo' | 'picking' | 'off'
 
-/** A word to mark on a page reopened from the Carnet, and the sentence or
- *  bubble it was saved with. `id`: its key in the Carnet. */
-export type PageMark = { word: string; context?: string; id?: string }
+/** A word or kanji to mark on a page reopened from the Carnet, and the sentence
+ *  or bubble to open the panel on. `id`: the word's key in the Carnet. */
+export type PageMark = { what: Sought; context?: string; id?: string }
 /** Text searched in Historique: the page opens on the first bubble with it. */
 export type PageFind = { find: string }
 
@@ -29,6 +30,9 @@ export type ScannerApi = {
   // Scan of the history shown, new or reopened (null: none, or not kept yet).
   onShown: (f: (id: string | null) => void) => void
   onLeave: (f: () => void) => void
+  // Bubbles and sentences of a scan of the history in reading order, as they are
+  // on its page, without showing it.
+  passages: (e: ScanEntry) => Passage[]
   // Word segmentation with readings (kuromoji, the scanner's worker), for
   // the furigana of example sentences. Empty lists if it is unavailable.
   tokenize: (texts: string[]) => Promise<Token[][]>
