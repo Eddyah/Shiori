@@ -6,6 +6,9 @@
   // reviews) and shows the whole word or kanji. Each answer updates the
   // item's mastery right away (src/quiz.ts).
   import Icon from '../lib/Icon.svelte'
+  import Bookmark from '../lib/sheets/Bookmark.svelte'
+  import Seal from '../lib/sheets/Seal.svelte'
+  import ScoreRing from '../lib/ScoreRing.svelte'
   import { settings } from '../lib/settings'
   import { canSpeak, speak } from '../lib/speak'
   import { loadMyWords, myKanji, myWords, setKanjiQuiz, setWordQuiz, soloKanji, storeError, wordsOfKanji, type MyKanji } from '../mywords'
@@ -158,6 +161,7 @@
     requestAnimationFrame(() => el.focus())
   }
 
+  const levelOf = (it: Item) => (it.kind === 'word' ? it.w.level : it.k.level)
   const glyph = (it: Item) => (it.kind === 'word' ? it.w.word : it.k.ch)
   const KIND: Record<QType, string> = { reading: 'lecture', meaning: 'sens', on: 'lecture on', kun: 'lecture kun' }
   const kindLabel = (x: Question) => `${x.item.kind === 'word' ? 'Mot' : 'Kanji'} · ${KIND[x.type]}`
@@ -177,6 +181,7 @@
 
 {#if phase === 'home' || phase === 'loading'}
   <section class="screen" aria-labelledby="quiz-title">
+    <div class="asanoha" aria-hidden="true"></div>
     <div class="screen-head">
       <div>
         <h2 id="quiz-title">Quiz</h2>
@@ -227,17 +232,22 @@
         </div>
       </div>
 
-      <div class="card go">
+      <!-- The questions wait as a small deck of paper cards. -->
+      <div class="deck">
+      <span class="under paper" aria-hidden="true"></span><span class="under paper" aria-hidden="true"></span>
+      <div class="go paper">
         <p><b>{nWords + nKanji}</b> question{nWords + nKanji > 1 ? 's' : ''} · {nWords} mot{nWords > 1 ? 's' : ''} · {nKanji} kanji</p>
         <p class="small">Les moins maîtrisés d’abord · {weak} à travailler</p>
         <button type="button" class="btn seal" disabled={!(nWords + nKanji) || phase === 'loading'} onclick={startNew}>
           {phase === 'loading' ? 'Préparation…' : 'Commencer'}
         </button>
       </div>
+      </div>
     {/if}
   </section>
 {:else if phase === 'quiz' && q}
   <section aria-label="Quiz" style:top={vv ? `${vv.top}px` : undefined} style:height={vv ? `${vv.h}px` : undefined} style:bottom={vv ? 'auto' : undefined} class={['session', { kb: !!vv }]}>
+    <div class="asanoha" aria-hidden="true"></div>
     <div class="top">
       <button type="button" class="round" aria-label="Arrêter le quiz" onclick={stop}><Icon name="close" /></button>
       <div class="bar"><div style:width="{Math.round((answered.length / questions.length) * 100)}%"></div></div>
@@ -248,16 +258,27 @@
       <div class={['flip', { flipped, small: q.typed }]}>
         <div class="inner">
           <div class="face front" aria-hidden={flipped}>
-            <span class="kind">{kindLabel(q)}</span>
-            <span class="level">Maîtrise {pct(mastery(fresh(q.item)))}</span>
-            <span class="big" lang="ja">{glyph(q.item)}</span>
-            <span class="ask">{prompt(q)}</span>
+            {@render level(q.item)}
+            <div class="body paper">
+              <span class="info"><span class="kind">{kindLabel(q)}</span><span>Maîtrise {pct(mastery(fresh(q.item)))}</span></span>
+              {#if q.item.kind === 'kanji'}
+                <span class="big one" lang="ja">
+                  <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 1v98M1 50h98M1 1h98v98H1z" /></svg>
+                  <span>{glyph(q.item)}</span>
+                </span>
+              {:else}
+                <span class="big" lang="ja">{glyph(q.item)}</span>
+              {/if}
+              <span class="ask">{prompt(q)}</span>
+            </div>
           </div>
           <div class="face back" aria-hidden={!flipped}>
+            {@render level(q.item)}
+            <div class="body paper">
             <span class={['verdict', { ok: last?.ok }]}>
               {#if last?.ok}<Icon name="check" size={18} /> Bonne réponse{:else}<Icon name="close" size={18} /> Pas cette fois{/if}
             </span>
-            <span class="level">{pct(last?.before ?? null)} → <b>{pct(last?.after ?? null)}</b></span>
+            <span class="moved">{pct(last?.before ?? null)} → <b>{pct(last?.after ?? null)}</b></span>
             <span class="gauge" aria-hidden="true"><span style:width="{Math.round(((flipped ? last?.after : last?.before) ?? 0) * 100)}%"></span></span>
             {#if q.item.kind === 'word'}
               <span class="reading" lang="ja">{q.item.w.reading}</span>
@@ -272,6 +293,8 @@
             {#if canSpeak()}
               <button type="button" class="round" aria-label="Écouter" onclick={() => say(q.item)} tabindex={flipped ? 0 : -1}><Icon name="speaker" /></button>
             {/if}
+            {#if last?.after === 1}<span class="sealed"><Seal size={42} /></span>{/if}
+            </div>
           </div>
         </div>
       </div>
@@ -327,14 +350,15 @@
   </section>
 {:else if phase === 'end'}
   <section class="screen" aria-labelledby="end-title">
+    <div class="asanoha" aria-hidden="true"></div>
     <div class="screen-head">
       <div>
         <h2 id="end-title">Résultat</h2>
         <div class="sub">Ta maîtrise est enregistrée sur ce téléphone</div>
       </div>
     </div>
-    <div class="card score">
-      <span class="big-score"><b>{score}</b> / {answered.length}</span>
+    <div class="score paper">
+      <ScoreRing part={answered.length ? score / answered.length : 0}><span class="big-score"><b>{score}</b> / {answered.length}</span></ScoreRing>
       <span class="small">{score === answered.length ? 'Sans faute !' : `${wrongCount} erreur${wrongCount > 1 ? 's' : ''}`}</span>
     </div>
     <ul class="card list">
@@ -344,8 +368,12 @@
           <span class="g" lang="ja">{glyph(r.q.item)}</span>
           <span class="what">{KIND[r.q.type]}</span>
           <span class="m">
-            <span class="meter"><span style:width="{Math.round((r.after ?? 0) * 100)}%"></span></span>
-            {pct(r.after)}
+            {#if r.after === 1}
+              <Seal flat />
+            {:else}
+              <span class="meter"><span style:width="{Math.round((r.after ?? 0) * 100)}%"></span></span>
+              {pct(r.after)}
+            {/if}
           </span>
         </li>
       {/each}
@@ -357,6 +385,11 @@
     <button type="button" class="link" onclick={onwords}>Voir mon carnet</button>
   </section>
 {/if}
+
+<!-- JLPT level, slipped into the card like on the kanji sheet. -->
+{#snippet level(it: Item)}
+  {#if levelOf(it)}<div class="lvl"><Bookmark level={levelOf(it) ?? 1} /></div>{/if}
+{/snippet}
 
 <style>
   .empty { padding: 18px; color: var(--ink2); font-size: 15px; }
@@ -376,9 +409,14 @@
   .seg button[aria-checked='true'] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
   .seg button:disabled { opacity: 0.35; }
   .hint { margin: 0; font-size: 13px; color: var(--mute); }
-  .go { margin-top: 18px; padding: 18px; display: flex; flex-direction: column; gap: 4px; }
+  .deck { position: relative; isolation: isolate; margin: 30px 6px 8px; }
+  .under { position: absolute; z-index: -1; inset: 0; border-radius: 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
+  .under:nth-child(1) { transform: rotate(-2.6deg) translateY(-7px); filter: brightness(0.8); }
+  .under:nth-child(2) { transform: rotate(1.7deg) translateY(-4px); filter: brightness(0.9); }
+  .go { padding: 18px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; gap: 4px; }
   .go p { margin: 0; }
-  .go b { font: 800 26px var(--title); }
+  .go b { font: 800 34px/1.1 var(--title); }
+  .go .small { color: var(--p-ink2); }
   .go .btn { margin-top: 12px; }
   .btn:disabled { opacity: 0.5; }
   .link { display: block; margin: 18px auto 0; border: 0; background: none; color: var(--shu); font-weight: 700; font-size: 14px; }
@@ -393,34 +431,50 @@
   .bar div { height: 100%; background: var(--seal); transition: width 0.3s ease; }
   .n { font-size: 13px; font-weight: 700; color: var(--ink2); }
 
-  .flip { position: relative; flex: 1 1 auto; min-height: 200px; perspective: 1400px; }
+  .flip { position: relative; flex: 1 1 auto; min-height: 200px; margin-top: 10px; container-type: size; perspective: 1400px; }
   .kb .flip { min-height: 120px; }
   .inner { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform 0.5s cubic-bezier(0.3, 0.7, 0.2, 1); }
   .flipped .inner { transform: rotateY(180deg); }
-  .face {
+  .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+  .body {
     position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-    padding: 46px 20px 20px; border-radius: 24px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line);
-    text-align: center; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow-y: auto;
+    padding: 58px 20px 20px; border-radius: 14px; box-shadow: 0 5px 14px rgba(0, 0, 0, 0.35); text-align: center; overflow-y: auto;
   }
   .back { transform: rotateY(180deg); }
-  .kind { position: absolute; top: 18px; left: 20px; font-size: 12px; font-weight: 700; color: var(--mute); }
-  .front .level { position: absolute; top: 18px; right: 20px; font-size: 12px; font-weight: 700; color: var(--mute); }
-  .big { font: 800 72px/1.05 var(--jp); word-break: break-all; }
-  .kb .big { font-size: 48px; }
-  .ask { font-size: 16px; font-weight: 700; color: var(--ink2); }
-  .verdict { position: absolute; top: 14px; left: 16px; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; color: var(--shu); }
-  .verdict.ok { color: var(--ok); }
-  .back .level { position: absolute; top: 16px; right: 18px; font-size: 13px; color: var(--mute); }
-  .back .level b { color: var(--ink); }
+  .lvl { position: absolute; z-index: 1; top: -9px; right: 18px; transform-origin: top right; }
+  .info { position: absolute; top: 16px; left: 20px; display: flex; flex-direction: column; font-size: 12px; line-height: 1.6; font-weight: 700; text-align: left; color: var(--p-ink2); }
+  .big { max-width: 100%; font: 800 72px/1.05 var(--jp); word-break: break-all; }
+  /* One kanji: as large as the card allows, on its squares. */
+  .big.one {
+    --z: clamp(48px, 100cqh - 140px, 188px);
+    position: relative; flex: none; width: var(--z); height: var(--z); display: flex; align-items: center; justify-content: center;
+    font: 500 calc(var(--z) * 0.86) / 1 var(--jp);
+  }
+  .big.one svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .big.one path { fill: none; stroke: var(--p-line); stroke-width: 0.6; stroke-dasharray: 3 3; }
+  .big.one span { position: relative; }
+  .kb .big:not(.one) { font-size: 48px; }
+  .ask { font-size: 16px; font-weight: 700; color: var(--p-ink2); }
+  .verdict { position: absolute; top: 14px; left: 18px; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; color: var(--p-shu); }
+  .verdict.ok { color: var(--b3); }
+  .moved { position: absolute; top: 38px; left: 20px; font-size: 13px; color: var(--p-ink2); }
+  .moved b { color: var(--p-ink); }
   /* Mastery bar: fills from before to after once the card has turned. */
-  .gauge { position: absolute; top: 38px; right: 18px; width: 72px; height: 5px; border-radius: 3px; background: var(--deep); overflow: hidden; }
-  .gauge span { display: block; height: 100%; background: var(--ok); transition: width 0.3s ease-out 0.2s; }
-  .reading { font: 700 18px var(--jp); color: var(--shu); letter-spacing: 0.12em; }
+  .gauge { position: absolute; top: 62px; left: 20px; width: 96px; height: 5px; border-radius: 3px; background: #cfc2a8; overflow: hidden; }
+  .gauge span { display: block; height: 100%; background: var(--p-ink); transition: width 0.3s ease-out 0.2s; }
+  .back .body { padding-top: 76px; }
+  .reading { font: 700 18px var(--jp); color: var(--p-shu); letter-spacing: 0.12em; }
   .mid { font: 800 56px/1.05 var(--jp); word-break: break-all; }
   .sense { font-size: 18px; line-height: 1.35; }
-  .rd { font-size: 16px; color: var(--ink2); }
-  .rd b { color: var(--shu); font-family: var(--jp); }
-  .back .round { flex: none; background: var(--deep); }
+  .rd { font-size: 16px; color: var(--p-ink2); }
+  .rd b { color: var(--p-shu); font-family: var(--jp); }
+  .back .round { flex: none; background: none; color: var(--p-ink); box-shadow: inset 0 0 0 1.5px var(--p-line); }
+  .sealed { position: absolute; right: 20px; bottom: 20px; }
+  /* Short card (keyboard open, small iPhone): smaller bookmark. */
+  @container (max-height: 270px) {
+    .lvl { transform: scale(0.62); }
+    .sealed { transform: scale(0.7); transform-origin: bottom right; right: 12px; bottom: 12px; }
+  }
 
   .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .choices.long { grid-template-columns: 1fr; }
@@ -446,9 +500,10 @@
   .expected span { font: 800 20px var(--jp); color: var(--ink); }
   .next { height: 54px; font-size: 16px; flex: none; }
 
-  .score { padding: 20px; display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: 14px; }
-  .big-score { font: 400 22px var(--title); }
-  .big-score b { font-size: 44px; }
+  .score { padding: 16px; border-radius: 12px; box-shadow: 0 5px 14px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: 14px; }
+  .score .small { color: var(--p-ink2); }
+  .big-score { position: relative; font: 400 22px var(--title); }
+  .big-score b { font-size: 52px; line-height: 1; }
   .list { list-style: none; margin: 0; padding: 0; }
   .list li { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
   .list li + li { border-top: 1px solid var(--line); }
@@ -458,7 +513,7 @@
   .what { flex: 1; font-size: 13px; color: var(--mute); }
   .m { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; min-width: 104px; justify-content: flex-end; }
   .meter { width: 56px; height: 6px; border-radius: 3px; background: var(--deep); overflow: hidden; }
-  .meter span { display: block; height: 100%; background: var(--ok); animation: fill 0.3s ease-out both; }
+  .meter span { display: block; height: 100%; background: var(--ink); animation: fill 0.3s ease-out both; }
   @keyframes fill { from { width: 0; } }
   .ends { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
 </style>

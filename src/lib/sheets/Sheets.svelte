@@ -183,7 +183,7 @@
   .overlay { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.45); }
   .sheet {
     position: fixed; z-index: 61; left: 0; right: 0; bottom: 0; top: max(72px, calc(env(safe-area-inset-top) + 40px));
-    display: flex; flex-direction: column; background: var(--bg); color: var(--ink);
+    display: flex; flex-direction: column; background: var(--washi) 0 0 / 320px, var(--bg); color: var(--ink);
     border-radius: 26px 26px 0 0; box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.4);
   }
   .sheet.settling { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1); }

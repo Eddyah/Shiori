@@ -107,6 +107,7 @@
 </script>
 
 <section class="screen settings" aria-labelledby="settings-title" transition:push|global>
+  <div class="asanoha" aria-hidden="true"></div>
   <header class="top">
     <button type="button" class="round" aria-label="Retour" onclick={onclose}><Icon name="back" /></button>
     <h2 id="settings-title">Réglages</h2>
@@ -119,7 +120,7 @@
       <small>{$settings.known ? `Pas de furigana sur les kanji ${KNOWN[$settings.known]}` : 'Touche ton niveau pour alléger la page'}</small>
       <div class="lv" role="group" aria-labelledby="known-label">
         {#each LEVELS as n (n)}
-          <button type="button" aria-pressed={$settings.known > 0 && n >= $settings.known} onclick={() => pickLevel(n)}>N{n}</button>
+          <button type="button" style:--b="var(--b{n})" style:--l="var(--l{n})" class={{ n4: n === 4 }} aria-pressed={$settings.known > 0 && n >= $settings.known} onclick={() => pickLevel(n)}>N{n}</button>
         {/each}
       </div>
     </div>
@@ -280,9 +281,11 @@
   .lv { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 12px; }
   .lv button {
     height: 46px; border: 0; border-radius: 12px; background: none; box-shadow: inset 0 0 0 1.5px var(--line);
-    font-weight: 700; font-size: 15px; color: var(--mute); transition: background 0.18s, color 0.18s, box-shadow 0.18s;
+    font-weight: 700; font-size: 15px; color: var(--l); transition: background 0.18s, color 0.18s, box-shadow 0.18s;
   }
-  .lv button[aria-pressed='true'] { background: var(--seal); color: #f4eee1; box-shadow: none; }
+  /* Each level in its colour, as on the stamps and bookmarks (2026-12-22). */
+  .lv button[aria-pressed='true'] { background: var(--b); color: #f4eee1; box-shadow: none; }
+  .lv button.n4[aria-pressed='true'] { color: #1e1b18; }
   .sw { width: 52px; height: 32px; border-radius: 16px; background: var(--off); flex: none; position: relative; transition: background 0.18s; }
   .sw::after {
     content: ''; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 13px; background: #fbf8f1;
@@ -313,7 +316,8 @@
   .note { font-size: 14px; color: var(--mute); margin: 8px 4px 0; }
   .note.error { color: #ff8a75; }
   :global(:root[data-theme='light']) .note.error { color: #a3261a; }
-  .id { cursor: default; padding: 16px; gap: 16px; }
+  .row.id { cursor: default; padding: 16px; gap: 16px; border-top: 0; color: var(--p-ink); background: url('../assets/patterns/washi-cream.svg') 0 0 / 320px, var(--paper); }
+  .id small { color: var(--p-ink2); }
   .id img { border-radius: 10px; flex: none; }
   .id b { font: 800 18px/1.2 var(--title); }
   :focus-visible { outline: 2px solid var(--shu); outline-offset: 2px; }

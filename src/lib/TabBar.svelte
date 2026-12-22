@@ -1,4 +1,6 @@
 <script lang="ts">
+  // The icon of the current tab is filled, except Scanner's, only corners
+  // (asked by the user on 2026-12-22).
   import Icon from './Icon.svelte'
   import { bar } from './motion'
   import type { Tab } from './nav'
@@ -14,7 +16,7 @@
 <nav class="tabbar" aria-label="Onglets" transition:bar|global>
   {#each TABS as t (t.id)}
     <button type="button" class="tab" aria-current={tab === t.id ? 'page' : undefined} onclick={() => (tab = t.id)}>
-      <Icon name={t.icon} />
+      <Icon name={t.icon} filled={t.id !== 'scan' && tab === t.id} />
       {t.label}
       <span class="dot" aria-hidden="true"></span>
     </button>

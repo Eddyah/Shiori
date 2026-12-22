@@ -1,9 +1,11 @@
 <script lang="ts">
-  // Full kanji sheet (mockup « Écrans de l'app »): meanings, strokes,
+  // Full kanji sheet (mockup « Écrans de l'app »; cream paper card with the
+  // JLPT bookmark, validated on 2026-12-22): meanings, strokes,
   // radical, school grade, JLPT, on and kun readings with their sound, stroke
   // order (KanjiVG) with an « Animer » button, and common words with it.
   import Icon from '../Icon.svelte'
-  import Stamp from './Stamp.svelte'
+  import Bookmark from './Bookmark.svelte'
+  import Seal from './Seal.svelte'
   import KanjiTile from './KanjiTile.svelte'
   import Strokes from './Strokes.svelte'
   import { splitKun } from './kun'
@@ -13,6 +15,8 @@
   import { kataToHira } from '../../kana'
   import { canSpeak, speak } from '../speak'
   import AddKanji from './AddKanji.svelte'
+  import { myKanji, myWords, wordsOfKanji } from '../../mywords'
+  import { mastery, withWords } from '../../quiz'
 
   let { ch, from, book, onword }: { ch: string; from?: string; book?: string; onword: (w: WordRef) => void } = $props()
 
@@ -34,6 +38,9 @@
       .filter(Boolean)
       .join(' · '),
   )
+  const level = $derived(kanjiLevel(ch))
+  const saved = $derived($myKanji.get(ch))
+  const mastered = $derived(!!saved && mastery({ kind: 'kanji', k: withWords(saved, wordsOfKanji(ch, $myWords.values())) }) === 1)
   // Spoken readings: on'yomi in hiragana, kun'yomi without the dot and dash.
   const sayOn = () => speak((k?.on ?? []).map(kataToHira).join('、'))
   const sayKun = () => speak((k?.kun ?? []).map((r) => r.replace(/[.-]/g, '')).join('、'))
@@ -50,15 +57,14 @@
   }
 </script>
 
-<div class="top">
-  <KanjiTile {ch} size={120} paths={k?.p ?? []} {animate} />
-  <div class="info">
-    <p class="mean">{k?.m?.slice(0, 4).join(', ') ?? (k === null ? 'Kanji rare, absent de KANJIDIC2' : '…')}</p>
-    {#if facts}<p class="small">{facts}</p>{/if}
-    {#if k !== undefined}<div class="addrow"><AddKanji {ch} info={k} {from} {book} /></div>{/if}
-  </div>
-  <Stamp level={kanjiLevel(ch)} />
+<div class="hero paper">
+  {#if level}<div class="level"><Bookmark {level} /></div>{/if}
+  <KanjiTile {ch} size={196} paths={k?.p ?? []} {animate} look="bare" />
+  {#if mastered}<div class="seal"><Seal size={42} /></div>{/if}
+  <p class="mean">{k?.m?.slice(0, 4).join(', ') ?? (k === null ? 'Kanji rare, absent de KANJIDIC2' : '…')}</p>
+  {#if facts}<p class="facts">{facts}</p>{/if}
 </div>
+{#if k !== undefined}<div class="addrow"><AddKanji {ch} info={k} {from} {book} /></div>{/if}
 {#if error}<p class="small error">{error}</p>{/if}
 
 {#if k?.on?.length}
@@ -101,10 +107,17 @@
 {/if}
 
 <style>
-  .top { display: flex; align-items: flex-start; gap: 16px; }
-  .info { flex: 1 1 auto; }
-  .addrow { margin-top: 10px; }
-  .mean { margin: 4px 0 6px; font-size: 20px; font-weight: 700; line-height: 1.3; }
+  .hero {
+    position: relative; display: flex; flex-direction: column; align-items: center; margin-top: 12px; padding: 16px; border-radius: 12px;
+    text-align: center; box-shadow: 0 5px 14px rgba(0, 0, 0, 0.35);
+  }
+  /* Slipped into the card: sticks out at the top. */
+  .level { position: absolute; z-index: 1; top: -9px; right: 18px; }
+  .seal { position: absolute; top: 146px; right: 20px; }
+  .mean { margin: 12px 0 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
+  .facts { margin: 4px 0 0; font-size: 13px; color: var(--p-ink2); }
+  .addrow { display: grid; margin-top: 12px; }
+  .addrow :global(.add) { height: 44px; border-radius: 22px; justify-content: center; font-size: 14px; }
   .row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
   .badge {
     flex: none; width: 26px; height: 26px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;

@@ -7,8 +7,11 @@
   // dictionnaire »; a kanji typed in the Kanji tab opens its sheet),
   // filters « À travailler » (quiz mastery under 60 % or never asked) and
   // JLPT level. Touching a line opens its sheet; each line shows its mastery.
+  // Look validated on 2026-12-22: asanoha behind the title and in the quiz
+  // banner, kanji on cream paper, levels in their colours, seal at 100 %.
   import Icon from '../lib/Icon.svelte'
   import Stamp from '../lib/sheets/Stamp.svelte'
+  import Seal from '../lib/sheets/Seal.svelte'
   import KanjiTile from '../lib/sheets/KanjiTile.svelte'
   import { openWordSheet, sheets } from '../lib/sheets'
   import { loadMyWords, myKanji, myWords, soloKanji, storeError, wordId, wordsOfKanji, type MyKanji, type MyWord } from '../mywords'
@@ -123,6 +126,7 @@
 </script>
 
 <section class={['screen', { 'has-banner': any }]} aria-labelledby="words-title">
+  <div class="asanoha" aria-hidden="true"></div>
   <div class="screen-head">
     <div>
       <h2 id="words-title">Mon carnet</h2>
@@ -147,7 +151,7 @@
     <button type="button" class={{ on: filter === 'all' }} onclick={() => (filter = 'all')}>Tous</button>
     <button type="button" class={{ on: filter === 'weak' }} onclick={() => (filter = 'weak')}>À travailler · {weak}</button>
     {#each LEVELS as l (l)}
-      <button type="button" class={{ on: filter === l }} onclick={() => (filter = l)}>N{l}</button>
+      <button type="button" class={{ on: filter === l }} style:color={filter === l ? undefined : `var(--l${l})`} onclick={() => (filter = l)}>N{l}</button>
     {/each}
   </div>
   {#if $books.length}
@@ -228,7 +232,7 @@
           {#each shownKanji as k (k.ch)}
             <li>
               <button type="button" onclick={() => openKanji(k)}>
-                <KanjiTile ch={k.ch} size={48} />
+                <KanjiTile ch={k.ch} size={56} look="paper" />
                 <span class="main">
                   <span class="r" lang="ja">{[...k.on.slice(0, 2), ...k.kun.slice(0, 2).map((r) => r.replace(/[.-]/g, ''))].join('、')}</span>
                   <span class="s" lang="en">{k.meanings.slice(0, 3).join(', ')}</span>
@@ -249,7 +253,7 @@
         {#each typedKanji as ch (ch)}
           <li>
             <button type="button" onclick={() => sheets.set([{ kind: 'kanji', ch }])}>
-              <KanjiTile {ch} size={48} />
+              <KanjiTile {ch} size={56} look="paper" />
               <span class="main">
                 {#if kinfo[ch]}
                   <span class="r" lang="ja">{[...(kinfo[ch]!.on ?? []).slice(0, 2), ...(kinfo[ch]!.kun ?? []).slice(0, 2).map((r) => r.replace(/[.-]/g, ''))].join('、')}</span>
@@ -276,14 +280,16 @@
   </div>
 {/if}
 
-<!-- Mastery from the quiz: a small bar and its %, « nouveau » if never asked. -->
+<!-- Mastery from the quiz: a small bar and its %, « nouveau » if never asked,
+     the seal at 100 %. -->
 {#snippet side(level: number | null, m: number | null)}
-  <span class="side">
+  <span class={['side', { done: m === 1 }]}>
+    {#if m === 1}<Seal />{/if}
     <Stamp {level} size={30} />
     {#if m === null}
-      <span class="st weak">nouveau</span>
-    {:else}
-      <span class={['st', { weak: isWeak(m) }]}><span class="meter"><span style:width="{Math.round(m * 100)}%"></span></span>{Math.round(m * 100)} %</span>
+      <span class="st">nouveau</span>
+    {:else if m < 1}
+      <span class="st"><span class="meter"><span style:width="{Math.round(m * 100)}%"></span></span>{Math.round(m * 100)} %</span>
     {/if}
   </span>
 {/snippet}
@@ -327,18 +333,22 @@
   .as-word { font-size: 12px; color: var(--mute); }
   .as-word span { color: var(--shu); }
   .side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
-  .st { font-size: 11px; font-weight: 700; color: var(--mute); }
-  .st { display: inline-flex; align-items: center; gap: 6px; }
-  .st.weak { color: var(--shu); }
+  .side.done { flex-direction: row; align-items: center; gap: 8px; }
+  .st { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: var(--ink2); }
   .meter { width: 34px; height: 5px; border-radius: 3px; background: var(--deep); overflow: hidden; }
-  .meter span { display: block; height: 100%; background: var(--ok); }
-  .weak .meter span { background: var(--shu); }
+  .meter span { display: block; height: 100%; background: var(--ink); }
   .empty { padding: 18px; color: var(--ink2); font-size: 15px; }
   .empty p { margin: 0 0 8px; }
   .empty b { color: var(--ink); }
   .banner {
     position: fixed; z-index: 11; left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + 10px); display: flex; align-items: center; gap: 12px;
     padding: 12px 12px 12px 16px; border-radius: 16px; background: var(--seal); color: var(--on-seal); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    overflow: hidden; isolation: isolate;
+  }
+  /* Asanoha on the right half, away from the text. */
+  .banner::before {
+    content: ''; position: absolute; z-index: -1; inset: 0 0 0 38%; background: linear-gradient(90deg, transparent, currentColor 60%); opacity: 0.34;
+    -webkit-mask: url('../assets/patterns/asanoha.svg') center top / 30px; mask: url('../assets/patterns/asanoha.svg') center top / 30px;
   }
   .banner span { flex: 1; font-size: 14px; line-height: 1.35; }
   .banner small { opacity: 0.85; font-size: 13px; }

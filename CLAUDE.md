@@ -224,6 +224,38 @@ This file guides Claude when working in this repo.
   last text read. Rejected by the user: example sentences or word lists in
   Réglages, large theme thumbnails, large camera drawings. Test:
   `scripts/test/settings.cjs`.
+- Richer look (asked by the user on 2026-12-22: « un peu trop simple / épuré »;
+  mockups validated by her the same day, sources in
+  `/mnt/project-files/design/enrichi/`). Washi × Sumi kept, plus:
+  - one colour per JLPT level (`--b5` to `--b1` as backgrounds, `--l5` to
+    `--l1` for text, in `app.css`: asagi, yamabuki, wakatake, fuji, suo) on
+    the stamps, the Carnet's level chips and Réglages' N5–N1 buttons. The
+    vermilion is left to readings, buttons and the seal;
+  - cream washi paper (`.paper`, always dark ink on it, both themes): kanji
+    tiles of the Carnet, stroke frames, card of the kanji sheet, quiz card,
+    foot of Réglages; the sheets have faint fibres (`--washi`);
+  - asanoha filigree (`.asanoha`) behind the titles of the Carnet, the quiz
+    and Réglages, and in the « Lancer un quiz » banner;
+  - Carnet (« light » version): same lists; the mastery bar is in the text
+    colour, and at 100 % the seal 合格 (`Seal.svelte`) replaces it;
+  - kanji sheet (« decorated » version): large centred kanji on a paper card,
+    seal when mastered, and the JLPT level as a coloured bookmark slipped into
+    the card (`Bookmark.svelte`, her idea), with one traditional motif per
+    level: yagasuri N5, seigaiha N4, shippo N3, hishi N2, kikko N1. Kanji
+    without a level: no bookmark;
+  - quiz: the start card is a small deck of paper cards; question and answer
+    on a paper card with the bookmark; seal when mastery reaches 100 %; score
+    in a brush circle that closes with it (`ScoreRing.svelte`). No added
+    animation (she had the quiz's glow and shake removed);
+  - Réglages kept sober on purpose (see her « too much » above);
+  - tab bar: the current tab's icon is filled for Carnet, Quiz and Historique
+    (asked 2026-12-22), not Scanner's, which is only corners.
+  Motifs and fibres are SVG tiles written by `scripts/gen-patterns.py` into
+  `src/assets/patterns/` (no bitmap: images are banned from the repo), used as
+  CSS masks. The scan screen, the panel and the page are unchanged. Not
+  chosen: kanji as cards in two columns, a coloured band instead of the
+  bookmark, ribbons on the Carnet's words. Test: `scripts/test/look.cjs`
+  (both themes).
 - Launch screen « Le marque-page » (chosen by the user on 2026-12-21 among
   three filmed mockups, `/mnt/project-files/design/ouverture/`, sumi
   background in both themes): `src/lib/Launch.svelte`, over everything. The
@@ -841,7 +873,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     `scripts/test/books.cjs`. Word and kanji merged in the Carnet:
     `scripts/test/merge.cjs`. Launch screen and « Animations »:
     `scripts/test/launch.cjs`. Réglages: `scripts/test/settings.cjs`. Micro-animations: `scripts/test/anim.cjs`.
-    Offline dictionary: `scripts/test/offline.cjs`.
+    Offline dictionary: `scripts/test/offline.cjs`. Look (JLPT colours,
+    paper, seal, bookmark, filled tab icon): `scripts/test/look.cjs`.
 11. **Layout of every scan screen** (asked by the user on 2026-12-21, after
     the bottom strip was fixed for the camera but still there on an imported
     photo): check the bottom bar, the panel and the edges of the screen on an

@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Writes the patterns of the app's look (src/assets/patterns/*.svg).
+
+Traditional motifs, one seamless tile each: asanoha (screen headers, quiz
+banner) and one per JLPT level for the bookmark of the kanji sheet: yagasuri
+(N5), seigaiha (N4), shippo (N3), hishi (N2), kikko (N1). They are used as CSS
+masks, so their colour comes from the style sheet. washi-*.svg are tiles of
+paper fibres drawn on the backgrounds, for a cream and for a sumi paper.
+
+Drawn from geometry and a fixed random seed: same output at each run.
+Usage: python3 scripts/gen-patterns.py
+"""
+import math
+import os
+import random
+
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'assets', 'patterns')
+S3 = math.sqrt(3)
+
+
+def n(x):
+    return f'{x:.1f}'.rstrip('0').rstrip('.') if abs(x) >= 0.05 else '0'
+
+
+def line(pts, close=False):
+    return 'M' + 'L'.join(f'{n(x)} {n(y)}' for x, y in pts) + ('Z' if close else '')
+
+
+def write(name, w, h, body):
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.4g} {h:.5g}" width="{w:.4g}" height="{h:.5g}">{body}</svg>\n'
+    with open(os.path.join(OUT, name + '.svg'), 'w') as f:
+        f.write(svg)
+    print(name, len(svg))
+
+
+def stroked(d, width):
+    return f'<path fill="none" stroke="#000" stroke-width="{width}" stroke-linejoin="round" stroke-linecap="round" d="{d}"/>'
+
+
+def asanoha():
+    # Triangles whose corners are joined to their centre. Drawn at 4 times
+    # the unit, so that one decimal is enough.
+    a, h, d = 96, 48 * S3, ''
+    for r in (-1, 0, 1, 2):
+        for c in (-1, 0, 1):
+            x, y = c * a + (r % 2) * a / 2, r * h
+            for t in ([(x, y), (x + a, y), (x + a / 2, y + h)], [(x + a / 2, y + h), (x + a, y), (x + 1.5 * a, y + h)]):
+                g = (sum(p[0] for p in t) / 3, sum(p[1] for p in t) / 3)
+                d += line(t, True) + ''.join(line([p, g]) for p in t)
+    write('asanoha', a, 2 * h, stroked(d, 4.4))
+
+
+def seigaiha():
+    # Rows of scales, each hidden by the ones in front of it.
+    d = ''
+    for cx, cy in [(x * 20, y * 10) for y in range(-1, 5) for x in range(-1, 4) if (x + y) % 2 == 0]:
+        front = [(cx - 20, cy + 10), (cx + 20, cy + 10), (cx, cy + 20)]
+        for r in (19.3, 14, 8.7, 3.5):
+            run = []
+            for i in range(31):
+                t = math.pi + math.pi * i / 30
+                p = (cx + r * math.cos(t), cy + r * math.sin(t))
+                if all(math.dist(p, c) >= 19.7 for c in front):
+                    run.append(p)
+                    continue
+                if len(run) > 1:
+                    d += line(run)
+                run = []
+            if len(run) > 1:
+                d += line(run)
+    write('seigaiha', 40, 20, stroked(d, 1.5))
+
+
+def shippo():
+    c = ''.join(f'<circle cx="{x}" cy="{y}" r="12"/>' for x, y in [(0, 0), (24, 0), (0, 24), (24, 24), (12, 12)])
+    write('shippo', 24, 24, f'<g fill="none" stroke="#000" stroke-width="1.3">{c}</g>')
+
+
+def hishi():
+    d = ''.join(line([(12, 8 - 8 * k), (12 + 12 * k, 8), (12, 8 + 8 * k), (12 - 12 * k, 8)], True) for k in (1, 0.5))
+    d += ''.join(line([(x, y - 4), (x + 6, y), (x, y + 4), (x - 6, y)], True) for x in (0, 24) for y in (0, 16))
+    write('hishi', 24, 16, stroked(d, 1.2))
+
+
+def kikko():
+    s, d = 10, ''
+    w, h = S3 * s, 3 * s
+    for cx, cy in [(0, 0), (w, 0), (w / 2, 1.5 * s), (0, h), (w, h)]:
+        for k in (1, 0.52):
+            d += line([(cx + k * s * math.sin(math.pi / 3 * i), cy + k * s * math.cos(math.pi / 3 * i)) for i in range(6)], True)
+    write('kikko', w, h, stroked(d, 1.2))
+
+
+def yagasuri():
+    d = ''.join(f'M1 {y + 8}L9 {y}V{y + 13}L1 {y + 21}ZM11 {y + 12}L19 {y + 20}V{y + 33}L11 {y + 25}Z' for y in (-24, 0, 24))
+    write('yagasuri', 20, 24, f'<path d="{d}"/>')
+
+
+def washi(name, colour, strongest, seed, count=150):
+    # Curved fibres that go on from one tile to the next, in 3 strengths.
+    random.seed(seed)
+    size, by = 320, ['', '', '']
+    for _ in range(count):
+        x, y, a = random.random() * size, random.random() * size, random.random() * 2 * math.pi
+        bend, pts = random.uniform(-0.3, 0.3), []
+        for _ in range(random.randint(3, 13)):
+            pts.append((x, y))
+            x, y = x + 7 * math.cos(a), y + 7 * math.sin(a)
+            a += bend + random.uniform(-0.18, 0.18)
+        k = random.randrange(3)
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        for ox in (-size, 0, size):
+            for oy in (-size, 0, size):
+                if max(xs) + ox < -1 or min(xs) + ox > size + 1 or max(ys) + oy < -1 or min(ys) + oy > size + 1:
+                    continue
+                q = [(p[0] + ox, p[1] + oy) for p in pts]
+                s = f'M{n(q[0][0])} {n(q[0][1])}'
+                for i in range(1, len(q) - 1):
+                    s += f'Q{n(q[i][0])} {n(q[i][1])} {n((q[i][0] + q[i + 1][0]) / 2)} {n((q[i][1] + q[i + 1][1]) / 2)}'
+                by[k] += s
+    body = ''.join(f'<path stroke-opacity="{strongest * f:.3f}" stroke-width="{w}" d="{d}"/>' for d, f, w in zip(by, (0.4, 0.7, 1), (0.9, 0.6, 0.5)))
+    write(name, size, size, f'<g fill="none" stroke="{colour}" stroke-linecap="round">{body}</g>')
+
+
+os.makedirs(OUT, exist_ok=True)
+asanoha()
+seigaiha()
+shippo()
+hishi()
+kikko()
+yagasuri()
+washi('washi-cream', '#785c34', 0.26, 7)
+washi('washi-sumi', '#ede6d6', 0.1, 3)

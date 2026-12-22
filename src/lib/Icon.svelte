@@ -23,9 +23,20 @@
     upload: 'M12 16V4M7 9l5-5 5 5M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4',
     download: 'M12 4v12M7 11l5 5 5-5M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4',
   }
+  // Filled versions of the tab bar's icons that are not one closed shape: what
+  // is filled, then what is drawn over it (« cut » in the bar's colour).
+  const SOLID: Record<string, { fill: string; line: string; cut?: boolean }> = {
+    cards: { fill: 'M6 6h9a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z', line: 'M8 3h10a2 2 0 0 1 2 2v12' },
+    clock: { fill: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', line: 'M12 7v5l3 2', cut: true },
+  }
   let { name, size = 22, filled = false }: { name: string; size?: number; filled?: boolean } = $props()
 </script>
 
-<svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d={PATHS[name]} />
+<svg width={size} height={size} viewBox="0 0 24 24" fill={filled && !SOLID[name] ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  {#if filled && SOLID[name]}
+    <path d={SOLID[name].fill} fill="currentColor" />
+    <path d={SOLID[name].line} style:stroke={SOLID[name].cut ? 'var(--deep)' : undefined} />
+  {:else}
+    <path d={PATHS[name]} />
+  {/if}
 </svg>

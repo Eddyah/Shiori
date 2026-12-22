@@ -13,6 +13,12 @@
      is kept for it (class set in main.ts). */
   --safe-bottom: env(safe-area-inset-bottom);
   --tabbar-h: calc(62px + max(8px, var(--safe-bottom)));
+  /* Richer look (mockups validated on 2026-12-22): one colour per JLPT level
+     (asagi, yamabuki, wakatake, fuji, suo), as a background with its text
+     colour; --l5 to --l1 below are the same colours for text. */
+  --b5: #2f7587; --b4: #d3a12e; --b3: #2f7358; --b2: #6e60a8; --b1: #9a3a5c;
+  /* Cream paper: always dark ink on it, in both themes. */
+  --p-ink: #1e1b18; --p-ink2: #4a443d; --p-shu: #a93222; --p-line: #c2b291;
 }
 :root,
 :root[data-theme='dark'] {
@@ -32,6 +38,9 @@
   --on-strong: #1e1b18;
   /* Right answer in the quiz: wakatake green, lighter on dark. */
   --ok: #5fa587;
+  --l5: #6fb3c4; --l4: #dcae45; --l3: #74b594; --l2: #aea1dc; --l1: #dc8aa5;
+  --paper: #e9e0cd;
+  --washi: url('./assets/patterns/washi-sumi.svg');
 }
 :root.cut-viewport { --safe-bottom: 0px; }
 :root[data-theme='light'] {
@@ -50,6 +59,9 @@
   --strong: #1e1b18;
   --on-strong: #f4eee1;
   --ok: #2f7358;
+  --l5: #2b6f81; --l4: #8a6200; --l3: #2f7358; --l2: #6252a0; --l1: #9a3a5c;
+  --paper: #fdfaf3;
+  --washi: url('./assets/patterns/washi-cream.svg');
 }
 
 * { box-sizing: border-box; min-width: 0; }
@@ -92,6 +104,19 @@ a { color: var(--shu); }
 .small { font-size: 13px; color: var(--mute); }
 .error { color: #ff8a75; }
 :root[data-theme='light'] .error { color: #a3261a; }
+
+/* Cream paper with its fibres (kanji tiles, card of the kanji sheet). */
+.paper { color: var(--p-ink); background: url('./assets/patterns/washi-cream.svg') 0 0 / 320px, var(--paper); }
+/* The logo's asanoha, faint, at the top of a screen or a sheet: it fades
+   towards the bottom left, where the title is. */
+.asanoha {
+  position: absolute; z-index: -1; top: 0; left: 0; right: 0; height: calc(200px + env(safe-area-inset-top)); opacity: 0.17; pointer-events: none;
+  -webkit-mask-image: linear-gradient(200deg, #000 10%, transparent 68%); mask-image: linear-gradient(200deg, #000 10%, transparent 68%);
+}
+.asanoha::before {
+  content: ''; position: absolute; inset: 0; background: var(--ink);
+  -webkit-mask: url('./assets/patterns/asanoha.svg') center top / 44px; mask: url('./assets/patterns/asanoha.svg') center top / 44px;
+}
 
 /* « Animations » off, or reduced motion asked by the iPhone (src/lib/motion.ts):
    nothing moves. The stroke order (« Animer ») is asked for, so it stays. */
