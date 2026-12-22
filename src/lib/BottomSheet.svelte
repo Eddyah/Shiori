@@ -7,7 +7,7 @@
   import type { Snippet } from 'svelte'
   import { cubicIn, quadOut } from 'svelte/easing'
   import Icon from './Icon.svelte'
-  import { fade, ms, release, RELEASE } from './motion'
+  import { fade, ms, release, RELEASE, SHEET_IN, SHEET_OUT } from './motion'
   import { swipeDown } from './swipeDown'
 
   let {
@@ -20,7 +20,6 @@
     onclose,
   }: { title: string; sub?: Snippet; lead?: Snippet; tall?: boolean; foot?: Snippet; children: Snippet; onclose: () => void } = $props()
 
-  const OPEN = 400 // as the word sheet (0.3 s was too fast for the user)
   let sheet = $state<HTMLElement>()
   let scroller = $state<HTMLElement>()
   let drag = $state(0)
@@ -44,24 +43,24 @@
   }
   function sheetIn(node: HTMLElement) {
     const h = node.offsetHeight
-    return { duration: ms(OPEN), easing: quadOut, css: (_t: number, u: number) => `transform:translateY(${u * h}px)` }
+    return { duration: ms(SHEET_IN), easing: quadOut, css: (_t: number, u: number) => `transform:translateY(${u * h}px)` }
   }
   function sheetOut(node: HTMLElement) {
     const h = node.offsetHeight
     const from = drag
     return {
-      duration: ms(speed < 0 ? 240 : RELEASE),
+      duration: ms(speed < 0 ? SHEET_OUT : RELEASE),
       easing: speed < 0 ? cubicIn : release(speed, h - from, RELEASE),
       css: (_t: number, u: number) => `transform:translateY(${from + u * (h - from)}px)`,
     }
   }
-  const fadeOut = (node: Element) => fade(node, { duration: speed < 0 ? 200 : RELEASE })
+  const fadeOut = (node: Element) => fade(node, { duration: speed < 0 ? SHEET_OUT : RELEASE })
 </script>
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
 
 <div class="layer" {@attach toBody}>
-  <div class="overlay" role="presentation" onclick={onclose} in:fade|global={{ duration: OPEN }} out:fadeOut|global style:opacity={drag ? Math.max(0.2, 1 - drag / 500) : undefined}></div>
+  <div class="overlay" role="presentation" onclick={onclose} in:fade|global={{ duration: SHEET_IN }} out:fadeOut|global style:opacity={drag ? Math.max(0.2, 1 - drag / 500) : undefined}></div>
   <div
     class={['bottom', { tall, settling }]}
     role="dialog"

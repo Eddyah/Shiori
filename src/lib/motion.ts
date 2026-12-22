@@ -29,8 +29,16 @@ export function release(speed: number, distance: number, duration: number) {
   const b = 1.1 // still moving when it leaves the screen
   return (t: number) => a * (t ** 3 - 2 * t * t + t) + 3 * t * t - 2 * t ** 3 + b * (t ** 3 - t * t)
 }
-/** How long it takes (0.11 s at first for the sheets, too fast for the user). */
-export const RELEASE = 320
+/** How long it takes (0.11 s at first for the sheets, too fast for the user;
+ *  0.32 s, then « un tout petit peu plus rapide », 2026-12-22). */
+export const RELEASE = 270
+/** A sheet slides up: 0.3 s was too fast for the user, 0.48 then 0.4 s a
+ *  little too slow (2026-12-22). */
+export const SHEET_IN = 350
+/** … down when closed without a swipe (✕, a tap beside it). */
+export const SHEET_OUT = 210
+/** … and its content sideways, word → kanji. */
+export const SHEET_NEXT = 280
 
 /** A tab's screen comes in: fades in while rising a few points. */
 export function viewIn(_: Element, { y = 10, duration = 220 } = {}): TransitionConfig {

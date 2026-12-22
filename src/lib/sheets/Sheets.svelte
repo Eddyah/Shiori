@@ -8,7 +8,7 @@
   import { kanjiOf } from '../../kanji'
   import { myKanji, myWords, wordId } from '../../mywords'
   import { cubicIn, cubicOut, quadOut } from 'svelte/easing'
-  import { fade, ms, release, RELEASE } from '../motion'
+  import { fade, ms, release, RELEASE, SHEET_IN, SHEET_NEXT, SHEET_OUT } from '../motion'
   import { swipeDown } from '../swipeDown'
   import type { ScanEntry } from '../../history'
   import type { PageMark } from '../../scan/bridge'
@@ -66,26 +66,24 @@
       },
     })
   })
-  // Opening slides the sheet up, slowly enough to be followed (0.3 s was too
-  // fast for the user, 2026-12-22); closing slides it down from where the
-  // finger left it.
-  const OPEN = 400
+  // Opening slides the sheet up, slowly enough to be followed; closing slides
+  // it down from where the finger left it.
   function sheetIn(node: Element) {
     const h = (node as HTMLElement).offsetHeight
-    return { duration: ms(OPEN), easing: quadOut, css: (_t: number, u: number) => `transform:translateY(${u * h}px)` }
+    return { duration: ms(SHEET_IN), easing: quadOut, css: (_t: number, u: number) => `transform:translateY(${u * h}px)` }
   }
   function sheetOut(node: Element) {
     const h = (node as HTMLElement).offsetHeight
     const from = drag
     if (swiped) return { duration: ms(RELEASE), easing: release(letGo, h - from, RELEASE), css: (_t: number, u: number) => `transform:translateY(${from + u * (h - from)}px)` }
-    return { duration: ms(240), easing: cubicIn, css: (_t: number, u: number) => `transform:translateY(${from + u * (h - from)}px)` }
+    return { duration: ms(SHEET_OUT), easing: cubicIn, css: (_t: number, u: number) => `transform:translateY(${from + u * (h - from)}px)` }
   }
   function fadeOut(node: Element) {
-    return fade(node, { duration: swiped ? RELEASE : 200 })
+    return fade(node, { duration: swiped ? RELEASE : SHEET_OUT })
   }
   function slideIn(_: Element) {
     const x = 44 * dir
-    return { duration: ms(320), easing: quadOut, css: (t: number, u: number) => `opacity:${t};transform:translateX(${u * x}px)` }
+    return { duration: ms(SHEET_NEXT), easing: quadOut, css: (t: number, u: number) => `opacity:${t};transform:translateX(${u * x}px)` }
   }
   // Once closed, the next sheet starts undragged.
   $effect(() => {
@@ -103,7 +101,7 @@
 <svelte:window onkeydown={onkey} />
 
 {#if top}
-  <div class="overlay" role="presentation" onclick={closeSheets} in:fade={{ duration: OPEN }} out:fadeOut style:opacity={drag ? Math.max(0.2, 1 - drag / 500) : undefined}></div>
+  <div class="overlay" role="presentation" onclick={closeSheets} in:fade={{ duration: SHEET_IN }} out:fadeOut style:opacity={drag ? Math.max(0.2, 1 - drag / 500) : undefined}></div>
   <div
     class={['sheet', { settling }]}
     role="dialog"

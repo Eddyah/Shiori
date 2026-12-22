@@ -211,17 +211,18 @@ This file guides Claude when working in this repo.
   previous one (which stays still under it; towards the scanner it fades
   out over the camera, and the scanner is hidden only once the next screen
   is in); Réglages slides from the right; the tab bar slides down for a
-  frozen image or a photo and back; sheets slide up in 0.4 s, and down when closed;
+  frozen image or a photo and back; sheets slide up in 0.35 s, and down in 0.21 s;
   moving to another sheet of the stack (word → kanji) slides its content
-  sideways in 0.32 s (0.3 and 0.22 s were too fast for the user, then 0.48
-  and 0.38 s « juste un peu » too slow, 2026-12-22). In Historique, what used
+  sideways in 0.28 s (`SHEET_IN`, `SHEET_OUT`, `SHEET_NEXT`; 0.3 and 0.22 s were
+  too fast for the user, then 0.48 and 0.38 s, then 0.4 and 0.32 s a little too
+  slow, 2026-12-22). In Historique, what used
   to jump takes 0.34 s (`SOFT`, asked the same day): the ticks, bookmarks and
   buttons of « Sélectionner » open and close, erased or moved scans fold up
   (not those a search leaves out), so does the « Supprimer » confirmation. Swipe a
   sheet down to close it (asked 2026-12-21): from its top bar, or from its
   content once scrolled to the top; past 70 pt (like the bottom panel) or
   flicked, it closes from where the finger left it, at the finger's speed
-  (`release` in `motion.ts`), in 0.32 s; else it springs back. The scan panel
+  (`release` in `motion.ts`), in 0.27 s; else it springs back. The scan panel
   closed by the user slides out the same way (class `leaving`; it used to
   vanish at once). 0.11 s was too fast for her, but she does not want it
   jerky either (2026-12-22). Test: `scripts/test/motion.cjs`.
@@ -432,8 +433,9 @@ This file guides Claude when working in this repo.
   `shiori1.book`, now erased at launch). A page scanned again keeps its scan
   and so its book. Words and kanji saved from a scan keep that scan and its book
   (`scan` and `book` on the sheets' refs) and follow it when it moves (« Filing
-  scans » below). Historique: « Par jour / Par livre »; a book's page (Renommer,
-  Supprimer: its scans and words stay, without a book). Carnet:
+  scans » below). Historique: « Par jour / Par livre »; a book's page (Renommer:
+  the field takes the focus within the tap, iOS opens the keyboard only then,
+  and stays while empty; Supprimer: its scans and words stay, without a book). Carnet:
   filter by book in « Trier et filtrer ». Books go into the export (`books`) and come
   back with an import. Test: `scripts/test/books.cjs`.
 - Filing scans into a book (asked by the user on 2026-12-22: she had not found

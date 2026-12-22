@@ -61,12 +61,12 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(56), ok ? 
   await p.locator('.list li button').first().click()
   await p.waitForSelector('.sheet[role=dialog]')
   const up = await ends('.sheet')
-  check(`sheet opens in ${up} ms`, up >= 400 && up <= 600)
+  check(`sheet opens in ${up} ms`, up >= 320 && up <= 390)
   await p.waitForTimeout(600)
   await p.locator('.sheet').getByText('電', { exact: true }).first().click()
   await p.waitForSelector('.sheet[aria-label="Fiche du kanji"]')
   const side = await ends('.sheet .scroll > div')
-  check(`word → kanji sheet in ${side} ms`, side >= 300 && side <= 500)
+  check(`word → kanji sheet in ${side} ms`, side >= 250 && side <= 320)
   await p.waitForTimeout(500)
   await p.locator('.sheet button[aria-label="Fermer"]').click()
   await p.waitForTimeout(100)
@@ -93,7 +93,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(56), ok ? 
   const tf = await p.evaluate(() => document.querySelector('.sheet')?.style.transform || 'none')
   check(`short slow drag: springs back (${tf})`, (await p.locator('.sheet').count()) === 1 && tf === 'none')
   // Slow drag of 90 pt, then let go: it leaves at the finger's speed and is
-  // gone in about 0.32 s (0.11 s was too fast for the user, 2026-12-22), always
+  // gone in about 0.27 s (0.11 s was too fast for the user, 2026-12-22), always
   // downwards and without a jump.
   await p.evaluate(() => { window.__slide = (q) => {
     const at = [], t0 = performance.now()
@@ -111,7 +111,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(56), ok ? 
   await p.waitForFunction(() => window.__slid)
   const slid = await p.evaluate(() => window.__slid)
   const gone = Math.round(slid[slid.length - 1][0])
-  check(`slow drag past 70 pt: sheet slides out in ${gone} ms`, gone > 200 && gone < 480 && (await p.locator('.sheet').count()) === 0)
+  check(`slow drag past 70 pt: sheet slides out in ${gone} ms`, gone > 180 && gone < 430 && (await p.locator('.sheet').count()) === 0)
   check(`always downwards, slowly at first (${slid.length} frames)`, slid.every((x, i) => !i || x[1] >= slid[i - 1][1] - 0.5) && slid.filter((x) => x[0] < 60).every((x) => x[1] - slid[0][1] < 140))
   await open()
   await drag(260)

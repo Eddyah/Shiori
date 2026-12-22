@@ -144,7 +144,19 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
   check('a tap elsewhere closes it', (await p.locator('.menu').count()) === 0)
   await more.click()
   await p.getByRole('button', { name: 'Renommer', exact: true }).click()
-  await p.getByLabel('Nouveau titre').fill('Tsubasa 1')
+  // Renommer did nothing on the iPhone (2026-12-22): no keyboard, and the field
+  // went away as soon as it was emptied. Typed key by key, as there.
+  const title = p.getByLabel('Nouveau titre')
+  check('the field has the focus, the keyboard opens', await title.evaluate((e) => e === document.activeElement))
+  const old = (await title.inputValue()).length
+  for (let i = 0; i < old; i++) await p.keyboard.press('Backspace')
+  check('emptied, the field stays', (await title.count()) === 1 && (await title.inputValue()) === '')
+  await p.getByRole('button', { name: 'OK', exact: true }).click(); await p.waitForTimeout(200)
+  check('OK with no title: the book keeps its own', (await title.count()) === 0 && (await p.locator('.booktitle').innerText()).length === old)
+  await more.click()
+  await p.getByRole('button', { name: 'Renommer', exact: true }).click()
+  for (let i = 0; i < old; i++) await p.keyboard.press('Backspace')
+  await p.keyboard.type('Tsubasa 1')
   await p.getByRole('button', { name: 'OK', exact: true }).click(); await p.waitForTimeout(300)
   check('renamed', /Tsubasa 1/.test(await p.locator('.booktitle').innerText()))
   await p.screenshot({ path: `/tmp/shots/books-page-${theme}.png` })

@@ -1626,7 +1626,7 @@ function refreshSheet() {
   // Opening: slides up, without a bounce (removed at the user's request on
   // 2026-12-21).
   if (sheet.hidden && moving())
-    sheet.animate([{ transform: 'translateY(48px)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' })
+    sheet.animate([{ transform: 'translateY(48px)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }], { duration: 190, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' })
   stopLeaving()
   sheet.hidden = false
   sheet.classList.toggle('peek', peeking())
