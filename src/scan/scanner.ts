@@ -9,6 +9,7 @@ import { dictDate, lookupReadings, lookupWords, type Word } from '../dict'
 import { pauseDownload } from '../offline'
 import { measureSkew, rotateBitmap } from '../deskew'
 import { get } from 'svelte/store'
+import { copyText } from '../copy'
 import { settings as settingsStore, type Settings } from '../lib/settings'
 import { provideScanner, type FixApi, type FixDone, type FixGone, type FixView, type FixWord, type ModelLoad, type PageFind, type PageMark, type ScanMode } from './bridge'
 import { altsFrom, applyCells, applyFixes, applyReadings, readingAs, readingFix, type CharRef, type Fix } from './fix'
@@ -1696,27 +1697,29 @@ function refreshSheet() {
   stopLeaving()
   sheet.hidden = false
   sheet.classList.toggle('peek', peeking())
-  sheetTitle.textContent = sheetMode !== 'auto' ? 'Texte de la bulle' : sheetLabel(list)
+  sheetTitle.textContent = sheetMode !== 'auto' ? 'Bulle' : sheetLabel(list)
   updateModeButton()
-  // The pencil corrects the active bubble: not while the panel is collapsed,
+  // They copy and correct the active bubble: not while the panel is collapsed,
   // nor on a moving image (continuous reading).
-  fixBtn.hidden = peeking() || (mode === 'live' && !hold)
-  fixBtn.setAttribute('aria-label', focusedBubble()?.range ? 'Corriger la phrase' : 'Corriger la bulle')
+  copyBtn.hidden = fixBtn.hidden = peeking() || (mode === 'live' && !hold)
+  const what = focusedBubble()?.range ? 'la phrase' : 'la bulle'
+  copyBtn.setAttribute('aria-label', `Copier ${what}`)
+  fixBtn.setAttribute('aria-label', `Corriger ${what}`)
   if (key === sheetKey) return
   sheetKey = key
   void fillSheet(list)
 }
 
-// Panel title: sentences of a running text, tight bubbles, or both.
+// Panel title: sentences of a running text, tight bubbles, or both. Short once
+// the panel is open: the header also holds three round buttons.
 function sheetLabel(list: Bubble[]) {
   const nS = list.filter((b) => b.spans).length
   const nB = list.length - nS
   const phrases = `${nS} ${nS > 1 ? 'phrases' : 'phrase'}`
   const bulles = `${nB} ${nB > 1 ? 'bulles serrées' : 'bulle serrée'}`
   if (peeking()) return `${nS && nB ? `${phrases}, ${bulles}` : nS ? phrases : bulles} : toucher pour lire`
-  if (nS && nB) return 'Texte et bulles serrées'
   if (nS) return 'Texte'
-  return nB > 1 ? 'Bulles serrées' : 'Bulle serrée'
+  return nB > 1 ? 'Bulles' : 'Bulle'
 }
 
 // "Manga / Texte" button: forces reading as bubbles or as running text
@@ -1746,6 +1749,15 @@ modeBtn.addEventListener('click', (e) => {
 })
 
 const fixBtn = $<HTMLButtonElement>('sheet-fix')
+
+// « Copier v1 », option A (chosen by the user on 2026-12-22): the active bubble
+// or sentence, as the panel shows it, corrections included, without furigana.
+const copyBtn = $<HTMLButtonElement>('sheet-copy')
+copyBtn.addEventListener('click', (e) => {
+  e.stopPropagation()
+  const b = focusedBubble()
+  if (b) void copyText(b.text)
+})
 
 // What is marked on the page (`searched`), in the text of each entry: it may
 // start in a sentence and end in the next one.
@@ -2354,7 +2366,7 @@ const fixApi: FixApi = { open: openFix, go: goFix, crop: cropFix, others: others
 
 // Tapping the collapsed panel expands it.
 sheet.addEventListener('click', (e) => {
-  if (!peeking() || (e.target as HTMLElement).closest('#sheet-close, #sheet-mode, #sheet-fix')) return
+  if (!peeking() || (e.target as HTMLElement).closest('#sheet-close, #sheet-mode, #sheet-copy, #sheet-fix')) return
   sheetExpanded = true
   refreshSheet()
   draw()

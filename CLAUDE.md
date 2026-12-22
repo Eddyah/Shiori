@@ -556,6 +556,18 @@ This file guides Claude when working in this repo.
     replaced (same date, book and page, quiz back to « nouveau ») or kept.
     « Annuler » also puts the Carnet back.
   Test: `scripts/test/correct.cjs` (both themes, and `live` for the camera).
+- Copying (asked by the user on 2026-12-22; mockup « Copier v1 », sources in
+  `/mnt/project-files/design/copier/v1/`, her choice: option A). One icon, the
+  same everywhere: in the panel's header left of the pencil (`#sheet-copy`: the
+  active bubble or sentence), next to the word on its sheet, on the paper card of
+  the kanji sheet. Plain text as shown, corrections included, without furigana;
+  the sheet's word in its dictionary form. **One sentence at a time, never a
+  whole page** (her rule). `src/copy.ts`, icon `CopyIcon.svelte` (a tick once
+  copied), message « Copié : … » for 2.6 s (`Copied.svelte`, in `App.svelte`). The
+  open panel's title is short (« Bulles », « Bulle », « Texte ») to leave room for
+  the three round buttons, and hidden up to 400 pt wide. Not chosen: touching the
+  text (B), a « … » menu instead of the pencil (C). Test: `scripts/test/copy.cjs`
+  (both themes).
 - Search in Historique that opens on the text (asked by the user on
   2026-12-22): a page opened from a search opens its panel on the first bubble
   or sentence with that text, in reading order (`showFound` in `scanner.ts`);
@@ -1093,7 +1105,9 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     sheet: `scripts/test/examples.cjs` (both themes). Carnet and
     dictionary search: `scripts/test/search.cjs`. Books:
     `scripts/test/books.cjs`. « Voir la page », pages of a book swiped, « Annuler »
-    in the Carnet: `scripts/test/pages.cjs`; « Vu dans 3 pages »: `scripts/test/seen.cjs` (both themes).    Correcting a misread character: `scripts/test/correct.cjs` (both themes, and `live`). Search in Historique
+    in the Carnet: `scripts/test/pages.cjs`; « Vu dans 3 pages »: `scripts/test/seen.cjs` (both themes).
+    Correcting a misread character: `scripts/test/correct.cjs` (both themes, and `live`).
+    Copying: `scripts/test/copy.cjs` (both themes). Search in Historique
     opening on the text: `scripts/test/find.cjs` (both themes). Word and kanji merged in the Carnet:
     `scripts/test/merge.cjs`. Launch screen and « Animations »:
     `scripts/test/launch.cjs`. Réglages: `scripts/test/settings.cjs`. Micro-animations: `scripts/test/anim.cjs`.

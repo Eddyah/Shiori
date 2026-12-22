@@ -11,6 +11,8 @@
   import { wordLevel } from '../../jlptWords'
   import { canSpeak, speak } from '../speak'
   import AddKanji from './AddKanji.svelte'
+  import CopyIcon from '../CopyIcon.svelte'
+  import { copyText } from '../../copy'
   import Examples from './Examples.svelte'
   import SeePage from './SeePage.svelte'
   import { myWords, saveWord, wordId } from '../../mywords'
@@ -55,7 +57,10 @@
 <div class="head">
   <div class="title">
     <p class="reading" lang="ja">{w.reading}</p>
-    <h2 lang="ja">{w.word}</h2>
+    <div class="word">
+      <h2 lang="ja">{w.word}</h2>
+      <button type="button" class="round copy" aria-label="Copier le mot" onclick={() => copyText(w.word)}><CopyIcon text={w.word} size={20} /></button>
+    </div>
   </div>
   <Stamp {level} />
 </div>
@@ -111,7 +116,9 @@
 <style>
   .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .reading { margin: 0; font-size: 16px; letter-spacing: 0.12em; color: var(--shu); }
-  h2 { margin: 2px 0 0; font: 800 48px/1.1 var(--jp); word-break: break-all; }
+  .word { display: flex; align-items: center; gap: 14px; }
+  .copy { flex: none; width: 42px; height: 42px; }
+  h2 { min-width: 0; margin: 2px 0 0; font: 800 48px/1.1 var(--jp); word-break: break-all; }
   .senses { margin: 14px 0 0; padding-left: 22px; font-size: 16px; line-height: 1.45; color: var(--ink2); }
   .senses li { margin: 3px 0; }
   .senses.single { list-style: none; padding-left: 0; }

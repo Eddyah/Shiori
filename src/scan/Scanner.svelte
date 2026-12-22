@@ -5,6 +5,7 @@
   import { onMount } from 'svelte'
   import './scanner.css'
   import Icon from '../lib/Icon.svelte'
+  import CopyIcon from '../lib/CopyIcon.svelte'
   import { scanner, type FixApi, type FixView, type ModelLoad, type ScanMode } from './bridge'
   import FixSheet from './FixSheet.svelte'
   import Undo from '../lib/Undo.svelte'
@@ -136,8 +137,9 @@
   <section id="sheet" hidden>
     <div class="grip" aria-hidden="true"></div>
     <div class="row">
-      <h2 id="sheet-title">Texte de la bulle</h2>
+      <h2 id="sheet-title">Bulle</h2>
       <button id="sheet-mode" type="button"><span data-m="manga">Manga</span><span data-m="texte">Texte</span></button>
+      <button id="sheet-copy" type="button" class="round small-round" aria-label="Copier la bulle"><CopyIcon size={18} /></button>
       <button id="sheet-fix" type="button" class="round small-round" aria-label="Corriger la bulle"><Icon name="pencil" size={18} /></button>
       <button id="sheet-close" type="button" class="round small-round" aria-label="Fermer le panneau"><Icon name="close" size={18} /></button>
     </div>

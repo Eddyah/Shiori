@@ -87,10 +87,16 @@
 #sheet .row { display: flex; align-items: center; gap: 10px; }
 #sheet h2 { flex: 1 1 auto; min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 400 19px/1.2 var(--head); color: var(--ink2); }
 #sheet .small-round { width: 36px; height: 36px; }
-/* The pencil: easier to touch than it looks. */
-#sheet-fix { position: relative; }
-#sheet-fix::after { content: ''; position: absolute; inset: -5px; }
-#sheet-fix[hidden] { display: none; }
+/* Copy and pencil: easier to touch than they look. */
+#sheet-copy, #sheet-fix { position: relative; }
+#sheet-copy::after, #sheet-fix::after { content: ''; position: absolute; inset: -5px; }
+#sheet-copy[hidden], #sheet-fix[hidden] { display: none; }
+/* Narrow screens: no room left for the title (collapsed, it is the panel's
+   only line and stays). */
+@media (max-width: 400px) {
+  #sheet:not(.peek) h2 { display: none; }
+  #sheet:not(.peek) #sheet-mode { margin-right: auto; }
+}
 #sheet-mode { flex: none; display: flex; min-height: 34px; padding: 3px; border-radius: 10px; border: 0; background: var(--deep); }
 #sheet-mode span { padding: 4px 10px; border-radius: 8px; color: var(--mute); font: 400 16.5px/1.3 var(--head); }
 #sheet-mode span.on { background: var(--card); color: var(--ink); }

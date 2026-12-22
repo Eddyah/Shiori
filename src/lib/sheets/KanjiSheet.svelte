@@ -15,6 +15,8 @@
   import { kataToHira } from '../../kana'
   import { canSpeak, speak } from '../speak'
   import AddKanji from './AddKanji.svelte'
+  import CopyIcon from '../CopyIcon.svelte'
+  import { copyText } from '../../copy'
   import SeePage from './SeePage.svelte'
   import type { SeenPage } from '../../pages'
   import { myKanji, myWords, wordsOfKanji } from '../../mywords'
@@ -61,6 +63,7 @@
 
 <div class="hero paper">
   {#if level}<div class="level"><Bookmark {level} /></div>{/if}
+  <button type="button" class="round copy" aria-label="Copier le kanji" onclick={() => copyText(ch)}><CopyIcon text={ch} size={20} /></button>
   <KanjiTile {ch} size={196} paths={k?.p ?? []} {animate} look="bare" />
   {#if mastered}<div class="seal"><Seal size={42} /></div>{/if}
   <p class="mean">{k?.m?.slice(0, 4).join(', ') ?? (k === null ? 'Kanji rare, absent de KANJIDIC2' : '…')}</p>
@@ -116,6 +119,8 @@
   }
   /* Slipped into the card: sticks out at the top. */
   .level { position: absolute; z-index: 1; top: -9px; right: 18px; }
+  /* On the cream paper of both themes. */
+  .copy { position: absolute; top: 12px; left: 12px; width: 42px; height: 42px; background: rgba(30, 27, 24, 0.08); color: var(--p-ink2); box-shadow: none; }
   .seal { position: absolute; top: 146px; right: 20px; }
   .mean { margin: 12px 0 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
   .facts { margin: 4px 0 0; color: var(--p-ink2); font: 400 15.5px/1.38 var(--ui); }
