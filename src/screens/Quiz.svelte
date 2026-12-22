@@ -10,6 +10,7 @@
   import Seal from '../lib/sheets/Seal.svelte'
   import ScoreRing from '../lib/ScoreRing.svelte'
   import { settings } from '../lib/settings'
+  import { moving } from '../lib/motion'
   import { canSpeak, speak } from '../lib/speak'
   import { loadMyWords, myKanji, myWords, setKanjiQuiz, setWordQuiz, soloKanji, storeError, wordsOfKanji, type MyKanji } from '../mywords'
   import { checkTyped, chooseItems, isWeak, itemKey, kunLabel, makeQuestion, mastery, record, withWords, wordType, type AnswerMode, type Item, type Question, type QType } from '../quiz'
@@ -162,6 +163,13 @@
       vv = null
     }
   })
+  // Short screen: the session scrolls. After an answer (the card turns over)
+  // and at each new question, back to the card at the top.
+  let session = $state<HTMLElement>()
+  $effect(() => {
+    void [index, last]
+    if (session?.scrollTop) session.scrollTo({ top: 0, behavior: moving() ? 'smooth' : 'auto' })
+  })
   // The typing field is ready at once.
   const focusOnMount = (el: HTMLInputElement) => {
     requestAnimationFrame(() => el.focus())
@@ -252,7 +260,7 @@
     {/if}
   </section>
 {:else if phase === 'quiz' && q}
-  <section aria-label="Quiz" style:top={vv ? `${vv.top}px` : undefined} style:height={vv ? `${vv.h}px` : undefined} style:bottom={vv ? 'auto' : undefined} class={['session', { kb: !!vv }]}>
+  <section bind:this={session} aria-label="Quiz" style:top={vv ? `${vv.top}px` : undefined} style:height={vv ? `${vv.h}px` : undefined} style:bottom={vv ? 'auto' : undefined} class={['session', { kb: !!vv }]}>
     <div class="asanoha" aria-hidden="true"></div>
     <div class="top">
       <button type="button" class="round" aria-label="Arrêter le quiz" onclick={stop}><Icon name="close" /></button>
@@ -351,7 +359,9 @@
     {/key}
 
     {#if last}
-      <button type="button" class="btn seal next" onclick={next}>{index + 1 >= questions.length ? 'Voir le résultat' : 'Suivant'}</button>
+      <div class="foot">
+        <button type="button" class="btn seal next" onclick={next}>{index + 1 >= questions.length ? 'Voir le résultat' : 'Suivant'}</button>
+      </div>
     {/if}
   </section>
 {:else if phase === 'end'}
@@ -424,6 +434,7 @@
   .session {
     position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; gap: 14px; background: var(--bg); color: var(--ink);
     padding: max(20px, env(safe-area-inset-top)) 20px calc(var(--tabbar-h) + 14px);
+    overflow: hidden auto; overscroll-behavior: contain;
   }
   .session.kb { padding-top: 12px; padding-bottom: 12px; gap: 10px; z-index: 30; }
   .top { display: flex; align-items: center; gap: 12px; }
@@ -492,7 +503,10 @@
   .expected { margin: 0; text-align: center; color: var(--ink2); font: 400 16.5px/1.38 var(--ui); }
   .expected span { font: 800 20px var(--jp); color: var(--ink); }
 
-  .next { min-height: 54px; flex: none; }
+  /* « Suivant » stays above the tab bar when the choices do not fit (short
+     screen: the session scrolls under it); the shadow hides what passes below. */
+  .foot { position: sticky; bottom: 0; z-index: 2; flex: none; display: grid; background: var(--bg); box-shadow: 0 -6px var(--bg), 0 14px var(--bg); }
+  .next { min-height: 54px; }
 
   .score { padding: 16px; border-radius: 5px; box-shadow: 0 5px 14px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: 14px; }
   .score .small { color: var(--p-ink2); }

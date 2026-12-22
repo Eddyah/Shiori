@@ -228,6 +228,12 @@ This file guides Claude when working in this repo.
   100 % means every kind known); never asked at all = « nouveau ». Under
   60 % = « à travailler ». Saved at each answer. Tests:
   `scripts/test/quiz.cjs` (QCM and typed, results stored, redo, Carnet).
+  Short screens (2026-12-22, a small phone or the browser with its bars:
+  « Suivant » was under the tab bar and the quiz was stuck): the session
+  scrolls when the choices do not fit, « Suivant » stays above the tab bar
+  (`.foot`, sticky) and the card comes back in sight after each answer. Where
+  everything fits, as on the test iPhone, nothing changes. Test:
+  `scripts/test/quizfit.cjs` (10 sizes).
 - Smooth transitions (asked by the user on 2026-12-21: switching tabs and
   closing a sheet were abrupt), `src/lib/motion.ts`, all shortened to 0
   with « reduce motion »: a tab's screen fades in while rising 10 pt over the
@@ -1084,7 +1090,7 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     Carnet: `scripts/test/mywords.cjs` (add, bookmark in the panel, kept
     after a reload, search, filters, remove). Touched word:
     `scripts/test/touched.cjs`. Quiz: `scripts/test/quiz.cjs` (both
-    themes). Transitions and swipe down: `scripts/test/motion.cjs`.
+    themes). Quiz on short screens: `scripts/test/quizfit.cjs`. Transitions and swipe down: `scripts/test/motion.cjs`.
     History, reopening, export and import: `scripts/test/history.cjs`
     (both themes). Licences screen: `scripts/test/licences.cjs` (both
     themes). Home screen: `scripts/test/home.cjs` (both themes). First-launch
