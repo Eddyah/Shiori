@@ -433,7 +433,7 @@
 
   .flip { position: relative; flex: 1 1 auto; min-height: 200px; margin-top: 10px; container-type: size; perspective: 1400px; }
   .kb .flip { min-height: 120px; }
-  .inner { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform 0.5s cubic-bezier(0.3, 0.7, 0.2, 1); }
+  .inner { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform 0.6s cubic-bezier(0.3, 0.7, 0.2, 1); }
   .flipped .inner { transform: rotateY(180deg); }
   .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
   .body {

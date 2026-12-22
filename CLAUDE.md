@@ -195,7 +195,8 @@ This file guides Claude when working in this repo.
   reading (voiced, long vowel, small つ), the common words of the kanji
   data and kanji of the same data shard (same JLPT level first). After an
   answer: the right choice turns green (`--ok`, wakatake), a wrong one
-  vermilion, then the card flips (kept from the reviews) to the whole word
+  vermilion, then the card flips (kept from the reviews; 0.6 s, 0.5 was a little
+  too fast for the user, 2026-12-22) to the whole word
   or kanji with Écouter and the mastery before → after. The session follows
   `visualViewport` so the keyboard does not hide the field. End: score, each
   item's new mastery, « Refaire mes erreurs » (same kind of question),
