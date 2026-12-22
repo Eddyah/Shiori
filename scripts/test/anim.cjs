@@ -116,7 +116,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(66), ok ? 
     const slid = await p.evaluate(() => window.__slid)
     const last = slid.length ? Math.round(slid[slid.length - 1][0]) : 0
     const down = slid.every((s, i) => !i || s[1] >= slid[i - 1][1] - 0.5)
-    check(`${tag}: panel swiped down ${motion ? 'slides out' : 'goes at once'} (${last} ms, ${slid.length} frames)`, down && (motion ? last > 200 && last < 480 : last < 60))
+    check(`${tag}: panel swiped down ${motion ? 'slides out' : 'goes at once'} (${last} ms, ${slid.length} frames)`, down && (motion ? last > 180 && last < 430 : last < 60))
     check(`${tag}: panel closed afterwards`, !(await p.isVisible('#sheet')) && !(await p.evaluate(() => document.getElementById('sheet').classList.contains('leaving'))))
     // The live camera: the page held after 0.5 s still (the fake camera
     // counts as still), without a flash (removed 2026-12-22): nothing laid

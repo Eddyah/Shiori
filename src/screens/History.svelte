@@ -17,7 +17,7 @@
   // not found « Modifier » → « Ranger »; mockup validated): a ribbon at the
   // right of each scan (src/lib/Ribbon.svelte), its book's or empty, opens the books; a
   // book's page has « Ajouter des pages » (src/lib/AddPages.svelte).
-  import { onDestroy, onMount, tick, untrack } from 'svelte'
+  import { flushSync, onDestroy, onMount, tick, untrack } from 'svelte'
   import Icon from '../lib/Icon.svelte'
   import { firstLine, historyError, loadScans, removeScans, restoreScans, scans, type ScanEntry } from '../history'
   import { loadMyWords, myWords } from '../mywords'
@@ -53,7 +53,9 @@
   let done = $state('') // « 3 pages ajoutées », « 1 page retirée du livre »
   let newTitle = $state('')
   let creating = $state(false)
-  let renaming = $state('')
+  let renaming = $state(false)
+  let bookTitle = $state('') // the title being typed; empty, the field stays
+  let titleField = $state<HTMLInputElement>()
   let confirmDelete = $state(false)
   let menu = $state(false) // « … » of a book
   const book = $derived(openBook ? $books.find((b) => b.id === openBook) : undefined)
@@ -101,12 +103,30 @@
   }
   function enterBook(id: string) {
     openBook = id
-    renaming = ''
+    renaming = false
     confirmDelete = false
     menu = false
     done = ''
     editing = false
     picked = new Set()
+  }
+  // The field takes the focus during the tap itself: iOS only opens the
+  // keyboard then.
+  function startRename(b: Book) {
+    flushSync(() => {
+      menu = false
+      confirmDelete = false
+      bookTitle = b.title
+      renaming = true
+    })
+    titleField?.focus()
+    titleField?.setSelectionRange(bookTitle.length, bookTitle.length)
+  }
+  // Left empty, the book keeps its title.
+  function endRename(ev: SubmitEvent, b: Book) {
+    ev.preventDefault()
+    renaming = false
+    void renameBook(b.id, bookTitle)
   }
   async function deleteBook(b: Book) {
     await removeBook(b.id)
@@ -334,8 +354,8 @@
               <button type="button" class="round" aria-label="Renommer ou supprimer le livre" aria-expanded={menu} onclick={() => (menu = !menu)}><Icon name="more" size={24} /></button>
               {#if menu}
                 <div class="menu" transition:fade={{ duration: 140 }}>
-                  <button type="button" onclick={() => ((menu = false), (confirmDelete = false), (renaming = book.title))}><Icon name="pencil" size={20} />Renommer</button>
-                  <button type="button" class="del" onclick={() => ((menu = false), (renaming = ''), (confirmDelete = true))}><Icon name="trash" size={20} />Supprimer le livre</button>
+                  <button type="button" onclick={() => startRename(book)}><Icon name="pencil" size={20} />Renommer</button>
+                  <button type="button" class="del" onclick={() => ((menu = false), (renaming = false), (confirmDelete = true))}><Icon name="trash" size={20} />Supprimer le livre</button>
                 </div>
               {/if}
             </div>
@@ -346,9 +366,9 @@
             <div class="bookcover"><BookCover title={book.title} look={book.look} /></div>
             <div class="bookinfo">
               {#if renaming}
-                <form class="new" onsubmit={(ev) => { ev.preventDefault(); void renameBook(book.id, renaming).then(() => (renaming = '')) }}>
-                  <input class="field" bind:value={renaming} aria-label="Nouveau titre" autocomplete="off" enterkeyhint="done" />
-                  <button type="submit" class="btn seal" disabled={!renaming.trim()}>OK</button>
+                <form class="new" onsubmit={(ev) => endRename(ev, book)}>
+                  <input class="field" bind:value={bookTitle} bind:this={titleField} aria-label="Nouveau titre" autocomplete="off" enterkeyhint="done" />
+                  <button type="submit" class="btn seal">OK</button>
                 </form>
               {:else}
                 <h3 class="booktitle">{book.title}</h3>
