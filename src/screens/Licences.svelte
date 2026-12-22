@@ -164,25 +164,25 @@
   .licences { z-index: 26; padding-bottom: max(32px, var(--safe-bottom)); }
   .top { display: flex; align-items: center; gap: 14px; margin: 4px 0 14px; }
   .top h2 { margin: 0; font: 400 34px/1.05 var(--head); }
-  .intro { margin: 0 2px 6px; color: var(--ink2); font-size: 15px; }
+  .intro { margin: 0 2px 6px; color: var(--ink2); font: 400 18px/1.35 var(--head); }
   h3.lbl { margin: 22px 2px 8px; }
   .src { padding: 14px 16px; margin-bottom: 10px; }
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-  h4 { margin: 0; font-size: 17px; }
+  h4 { margin: 0; font: 400 20px/1.3 var(--head); }
   .tag {
-    flex: none; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 8px; background: var(--deep);
+    flex: none; font-size: 13.5px; font-weight: 700; padding: 3px 8px; border-radius: 8px; background: var(--deep);
     color: var(--ink2); text-decoration: none; white-space: nowrap;
   }
   a.tag { color: var(--shu); }
-  .use { margin: 6px 0 0; font-size: 14px; color: var(--ink); }
-  .owner { margin: 4px 0 0; font-size: 13px; color: var(--ink2); }
-  .note { margin: 6px 0 0; font-size: 13px; color: var(--mute); }
-  .site { display: inline-flex; align-items: center; gap: 2px; margin-top: 8px; font-size: 13px; font-weight: 700; color: var(--shu); text-decoration: none; min-height: 28px; }
+  .use { margin: 4px 0 0; color: var(--ink); font: 400 17.5px/1.3 var(--head); }
+  .owner { margin: 4px 0 0; color: var(--ink2); font-size: 14px; }
+  .note { margin: 6px 0 0; font-size: 14px; color: var(--mute); }
+  .site { display: inline-flex; align-items: center; gap: 2px; margin-top: 8px; color: var(--shu); text-decoration: none; min-height: 28px; font: 400 18px/1.3 var(--head); }
   .group { padding: 4px 16px 12px; }
   .lib { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
   .lib:first-child { border-top: 0; }
   .lib-name { font-size: 14px; font-weight: 700; word-break: break-word; }
-  .ver { font-weight: 400; color: var(--mute); font-size: 12px; }
-  .lib-use { font-size: 12px; color: var(--mute); margin-top: 2px; }
+  .ver { font-weight: 400; color: var(--mute); font-size: 13.5px; }
+  .lib-use { font-size: 13.5px; color: var(--mute); margin-top: 2px; }
   .group .note a { color: var(--shu); }
 </style>

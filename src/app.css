@@ -4,7 +4,7 @@
 /* IM Fell English only has old-style figures (its 1 reads like an i, its 0 like
    an o): the titles and buttons take their digits from Shippori Mincho. */
 @font-face {
-  font-family: 'Shippori Figures'; font-weight: 400; font-display: swap; unicode-range: U+30-39;
+  font-family: 'Shippori Figures'; font-weight: 400; font-display: swap; unicode-range: U+25, U+30-39;
   src: url('@fontsource/shippori-mincho/files/shippori-mincho-latin-500-normal.woff2') format('woff2');
 }
 :root {
@@ -20,7 +20,7 @@
      313800): the home indicator is then already below the page, so no room
      is kept for it (class set in main.ts). */
   --safe-bottom: env(safe-area-inset-bottom);
-  --tabbar-h: calc(62px + max(8px, var(--safe-bottom)));
+  --tabbar-h: calc(64px + max(8px, var(--safe-bottom)));
   /* Richer look (mockups validated on 2026-12-22): one colour per JLPT level
      (asagi, yamabuki, wakatake, fuji, suo), as a background with its text
      colour; --l5 to --l1 below are the same colours for text. */
@@ -105,7 +105,7 @@ a { color: var(--shu); }
 .screen-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 8px 0 18px; }
 .screen-head h2 { margin: 0; font: 400 37px/1.05 var(--head); }
 @media (max-width: 400px) { .screen-head h2 { font-size: 31px; } }
-.screen-head .sub { margin-top: 4px; font-size: 13px; color: var(--mute); }
+.screen-head .sub { margin-top: 4px; color: var(--mute); font: 400 17px/1.3 var(--head); }
 .lbl { font: 400 19px/1.2 var(--head); color: var(--ink2); }
 /* « Étiquette » style (Style v2, option A, chosen by the user on 2026-12-22):
    buttons are paper labels with inward corners and a double line. The shape is
@@ -147,12 +147,13 @@ a { color: var(--shu); }
 .seg button:disabled { opacity: 0.35; }
 .search { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px; margin-bottom: 12px; color: var(--mute); }
 .search input { flex: 1; height: 100%; border: 0; background: none; color: var(--ink); font-size: 16px; outline: none; }
+input::placeholder { font: 400 1.12em var(--head); }
 .search input::placeholder { color: var(--mute); }
 .search:focus-within { --edge: var(--shu); }
 .field { border: 0; border-radius: 4px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1.2px var(--mute); font-size: 16px; outline: none; }
 .field:focus { box-shadow: inset 0 0 0 2px var(--shu); }
 .card { border-radius: 5px; background: var(--washi) 0 0 / 320px, var(--card); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
-.small { font-size: 13px; color: var(--mute); }
+.small { color: var(--mute); font: 400 16.5px/1.3 var(--head); }
 .error { color: #ff8a75; }
 :root[data-theme='light'] .error { color: #a3261a; }
 
@@ -177,3 +178,18 @@ html.still *:not(.draw path), html.still *::before, html.still *::after {
   animation-duration: 0s !important;
   animation-delay: 0s !important;
 }
+
+/* Row of JLPT level buttons, each in its colour, as on the stamps and
+   bookmarks (2026-12-22), and on/off switch: Réglages, Carnet's filters. */
+.lv { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 12px; }
+.lv button { height: 46px; color: var(--l); --edge: var(--l); font: 400 19px/1.3 var(--head); }
+.lv button[aria-pressed='true'] { color: #f4eee1; }
+.lv button[aria-pressed='true']::before { background: var(--b); -webkit-mask-box-image: var(--m-label); }
+.lv button.n4[aria-pressed='true'] { color: #1e1b18; }
+.sw { width: 52px; height: 32px; border-radius: 16px; background: var(--off); flex: none; position: relative; transition: background 0.18s; }
+.sw::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 13px; background: #fbf8f1;
+  box-shadow: 0 1px 3px #0006; transition: transform 0.18s;
+}
+[aria-checked='true'] > .sw { background: var(--seal); }
+[aria-checked='true'] > .sw::after { transform: translateX(20px); }

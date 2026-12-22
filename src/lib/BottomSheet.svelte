@@ -99,7 +99,7 @@
   .grip { position: absolute; top: 6px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: var(--line); }
   .titles { flex: 1; }
   h2 { margin: 0; font: 400 26px/1.15 var(--head); }
-  .titles p { margin: 0; font-size: 14px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .titles p { margin: 0; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 400 17px/1.3 var(--head); }
   .round { width: 40px; height: 40px; }
   .scroll { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 14px; }
   .scroll.last { padding-bottom: max(16px, var(--safe-bottom)); }

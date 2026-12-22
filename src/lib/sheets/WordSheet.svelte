@@ -125,13 +125,13 @@
     width: 100%; display: flex; align-items: flex-start; gap: 14px; padding: 0 0 10px; border: 0; background: none;
     text-align: left; color: inherit;
   }
-  .strokes { margin-top: 4px; font-size: 12px; color: var(--mute); }
-  .hint { margin: 4px 0 0; text-align: center; font-size: 12px; color: var(--mute); }
+  .strokes { margin-top: 4px; color: var(--mute); font: 400 17px/1.3 var(--head); }
+  .hint { margin: 4px 0 0; text-wrap: balance; text-align: center; color: var(--mute); font: 400 17px/1.3 var(--head); }
   .body { flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px; }
   .mean { font-size: 16px; font-weight: 700; }
-  .rd { font-size: 13px; color: var(--ink2); }
+  .rd { font-size: 14.5px; color: var(--ink2); }
   .rd b { color: var(--shu); font-family: var(--jp); margin-right: 2px; }
   .oku { color: var(--mute); }
   .foot { display: flex; justify-content: space-between; align-items: center; padding-top: 8px; border-top: 1px solid var(--line); }
-  .more { display: inline-flex; align-items: center; gap: 2px; padding: 8px 0; border: 0; background: none; color: var(--shu); font-weight: 700; font-size: 13px; }
+  .more { display: inline-flex; align-items: center; gap: 2px; padding: 8px 0; border: 0; background: none; color: var(--shu); font: 400 18px/1.3 var(--head); }
 </style>

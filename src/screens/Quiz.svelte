@@ -34,6 +34,12 @@
     { id: 'typed', label: 'À taper' },
     { id: 'mix', label: 'Mélange' },
   ]
+  // Sizes above what the Carnet has are greyed out. One chosen earlier (10,
+  // with 3 words now) stays in the settings, for when there are enough words
+  // again, and « Tous » shows as chosen meanwhile (asked by the user on
+  // 2026-12-22: a greyed 10 looked like a broken button).
+  const tooMany = (n: number, have: number) => n !== 0 && (!have || SIZES.some((s) => s > 0 && s < n && s >= have))
+  const shownSize = (n: number, have: number) => (!tooMany(n, have) ? n : have ? -1 : 0)
   const setSize = (key: 'quizWords' | 'quizKanji', n: number) => settings.update((s) => ({ ...s, [key]: n }))
 
   // Session.
@@ -207,8 +213,8 @@
                 <button
                   type="button"
                   role="radio"
-                  aria-checked={$settings[key as 'quizWords' | 'quizKanji'] === n}
-                  disabled={n !== 0 && (!Number(have) || SIZES.some((s) => s > 0 && s < n && s >= Number(have)))}
+                  aria-checked={shownSize($settings[key as 'quizWords' | 'quizKanji'], Number(have)) === n}
+                  disabled={tooMany(n, Number(have))}
                   onclick={() => setSize(key as 'quizWords' | 'quizKanji', n)}>{n < 0 ? 'Tous' : n}</button
                 >
               {/each}
@@ -226,7 +232,7 @@
             {/each}
           </div>
           <p class="hint">
-            {#if $settings.quizMode === 'choice'}Tu choisis la lecture parmi 4.{:else if $settings.quizMode === 'typed'}Tu tapes la lecture, en kana ou en romaji (kanji → かんじ).{:else}Au hasard : parmi 4 ou à taper (kana ou romaji).{/if}
+            {#if $settings.quizMode === 'choice'}Tu choisis la lecture parmi 4.{:else if $settings.quizMode === 'typed'}Tu tapes la lecture, en kana ou en romaji (<span class="nb">kanji → かんじ</span>).{:else}Au hasard : parmi 4 ou à taper (kana ou romaji).{/if}
             Le sens se choisit toujours parmi 4.
           </p>
         </div>
@@ -324,7 +330,7 @@
               oninput(e)
             }}
             readonly={!!last}
-            placeholder="かな ou romaji"
+            placeholder={last ? '' : 'かな ou romaji'}
             autocomplete="off"
             autocapitalize="off"
             spellcheck="false"
@@ -392,26 +398,28 @@
 {/snippet}
 
 <style>
-  .empty { padding: 18px; color: var(--ink2); font-size: 15px; }
+  .empty { padding: 18px; color: var(--ink2); font: 400 18px/1.38 var(--head); }
   .empty p { margin: 0 0 8px; }
-  .empty b { color: var(--ink); }
+  .empty b { color: var(--ink); font: 400 20px/1.3 var(--head); }
   .lbl { margin: 18px 4px 8px; }
   .group { display: flex; flex-direction: column; }
   .row { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
   .row + .row { border-top: 1px solid var(--line); }
-  .rl { font-weight: 700; }
-  .rl small { margin-left: 6px; font-weight: 400; color: var(--mute); font-size: 13px; }
-  .hint { margin: 0; font-size: 13px; color: var(--mute); }
+  .nb { white-space: nowrap; }
+  .rl { font: 400 20px/1.3 var(--head); }
+  .rl small { margin-left: 6px; color: var(--mute); font: 400 17px/1.3 var(--head); }
+  .hint { margin: 0; color: var(--mute); font: 400 17px/1.3 var(--head); }
   .deck { position: relative; isolation: isolate; margin: 30px 6px 8px; }
   .under { position: absolute; z-index: -1; inset: 0; border-radius: 5px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
   .under:nth-child(1) { transform: rotate(-2.6deg) translateY(-7px); filter: brightness(0.8); }
   .under:nth-child(2) { transform: rotate(1.7deg) translateY(-4px); filter: brightness(0.9); }
   .go { padding: 18px; border-radius: 5px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; gap: 4px; }
-  .go p { margin: 0; }
+  .go p { margin: 0; font: 400 18.5px/1.3 var(--head); }
+  .go p.small { font-size: 17px; }
   .go b { font: 800 34px/1.1 var(--title); }
   .go .small { color: var(--p-ink2); }
   .go .btn { margin-top: 12px; }
-  .link { display: block; margin: 18px auto 0; border: 0; background: none; color: var(--shu); font-weight: 700; font-size: 14px; }
+  .link { display: block; margin: 18px auto 0; border: 0; background: none; color: var(--shu); font: 400 19px/1.3 var(--head); }
 
   .session {
     position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; gap: 14px; background: var(--bg); color: var(--ink);
@@ -421,7 +429,7 @@
   .top { display: flex; align-items: center; gap: 12px; }
   .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--card); overflow: hidden; }
   .bar div { height: 100%; background: var(--seal); transition: width 0.3s ease; }
-  .n { font-size: 13px; font-weight: 700; color: var(--ink2); }
+  .n { color: var(--ink2); font: 400 18px/1.3 var(--head); }
 
   .flip { position: relative; flex: 1 1 auto; min-height: 200px; margin-top: 10px; container-type: size; perspective: 1400px; }
   .kb .flip { min-height: 120px; }
@@ -434,7 +442,7 @@
   }
   .back { transform: rotateY(180deg); }
   .lvl { position: absolute; z-index: 1; top: -9px; right: 18px; transform-origin: top right; }
-  .info { position: absolute; top: 16px; left: 20px; display: flex; flex-direction: column; font-size: 12px; line-height: 1.6; font-weight: 700; text-align: left; color: var(--p-ink2); }
+  .info { position: absolute; top: 16px; left: 20px; display: flex; flex-direction: column; text-align: left; color: var(--p-ink2); font: 400 17px/1.45 var(--head); }
   .big { max-width: 100%; font: 800 72px/1.05 var(--jp); word-break: break-all; }
   /* One kanji: as large as the card allows, on its squares. */
   .big.one {
@@ -446,18 +454,18 @@
   .big.one path { fill: none; stroke: var(--p-line); stroke-width: 0.6; stroke-dasharray: 3 3; }
   .big.one span { position: relative; }
   .kb .big:not(.one) { font-size: 48px; }
-  .ask { font-size: 16px; font-weight: 700; color: var(--p-ink2); }
-  .verdict { position: absolute; top: 14px; left: 18px; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; color: var(--p-shu); }
+  .ask { color: var(--p-ink2); font: 400 19px/1.3 var(--head); }
+  .verdict { position: absolute; top: 14px; left: 18px; display: inline-flex; align-items: center; gap: 6px; color: var(--p-shu); font: 400 17.5px/1.3 var(--head); }
   .verdict.ok { color: var(--b3); }
-  .moved { position: absolute; top: 38px; left: 20px; font-size: 13px; color: var(--p-ink2); }
-  .moved b { color: var(--p-ink); }
+  .moved { position: absolute; top: 38px; left: 20px; color: var(--p-ink2); font: 400 17px/1.3 var(--head); }
+  .moved b { color: var(--p-ink); font-weight: 400; }
   /* Mastery bar: fills from before to after once the card has turned. */
   .gauge { position: absolute; top: 62px; left: 20px; width: 96px; height: 5px; border-radius: 3px; background: #cfc2a8; overflow: hidden; }
   .gauge span { display: block; height: 100%; background: var(--p-ink); transition: width 0.3s ease-out 0.2s; }
   .back .body { padding-top: 76px; }
   .reading { font: 700 18px var(--jp); color: var(--p-shu); letter-spacing: 0.12em; }
   .mid { font: 800 56px/1.05 var(--jp); word-break: break-all; }
-  .sense { font-size: 18px; line-height: 1.35; }
+  .sense { font: 400 17px/1.4 var(--ui); }
   .rd { font-size: 16px; color: var(--p-ink2); }
   .rd b { color: var(--p-shu); font-family: var(--jp); }
   .back .round { flex: none; background: none; color: var(--p-ink); box-shadow: inset 0 0 0 1.5px var(--p-line); }
@@ -481,7 +489,7 @@
   .typed input.right { box-shadow: inset 0 0 0 2px var(--ok); color: var(--ok); }
   .typed input.wrong { box-shadow: inset 0 0 0 2px var(--seal); text-decoration: line-through; color: var(--mute); }
   .tbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .expected { margin: 0; text-align: center; font-size: 16px; color: var(--ink2); }
+  .expected { margin: 0; text-align: center; color: var(--ink2); font: 400 18.5px/1.3 var(--head); }
   .expected span { font: 800 20px var(--jp); color: var(--ink); }
 
   .next { min-height: 54px; flex: none; }
@@ -496,8 +504,8 @@
   .mark { width: 26px; height: 26px; border-radius: 13px; display: flex; align-items: center; justify-content: center; background: var(--seal); color: var(--on-seal); flex: none; }
   .mark.ok { background: var(--ok); color: #fff; }
   .g { font: 800 22px var(--jp); }
-  .what { flex: 1; font-size: 13px; color: var(--mute); }
-  .m { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; min-width: 104px; justify-content: flex-end; }
+  .what { flex: 1; color: var(--mute); font: 400 17px/1.3 var(--head); }
+  .m { display: flex; align-items: center; gap: 8px; min-width: 104px; justify-content: flex-end; font: 400 17.5px/1.3 var(--head); }
   .meter { width: 56px; height: 6px; border-radius: 3px; background: var(--deep); overflow: hidden; }
   .meter span { display: block; height: 100%; background: var(--ink); animation: fill 0.3s ease-out both; }
   @keyframes fill { from { width: 0; } }

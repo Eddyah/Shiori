@@ -300,7 +300,7 @@
     {#if !$books.length}
       <div class="card empty" in:viewIn={{ duration: 300 }}>
         <p><b>Aucun livre pour l’instant.</b></p>
-        <p>Crée un livre, puis touche « Ajouter des pages » dans ce livre. Tu peux aussi ranger une page juste après l’avoir scannée, avec « Ranger » en haut de l’écran.</p>
+        <p>Crée un livre, puis touche « Ajouter des pages » dans ce livre. Tu peux aussi ranger une page juste après l’avoir scannée, avec « Ranger » en haut de l’écran.</p>
       </div>
     {:else}
       <ul class="books" in:viewIn|global={{ duration: 300 }}>
@@ -358,7 +358,7 @@
           </div>
           {#if confirmDelete}
             <div class="card confirm" transition:fold>
-              <p>Supprimer « {book.title} » ? Ses scans et ses mots restent, sans livre.</p>
+              <p>Supprimer « {book.title} » ? Ses scans et ses mots restent, sans livre.</p>
               <button type="button" class="btn ghost" onclick={() => (confirmDelete = false)}>Annuler</button>
               <button type="button" class="btn seal" onclick={() => deleteBook(book)}>Supprimer</button>
             </div>
@@ -451,7 +451,7 @@
   .dim { color: var(--ink2); font-weight: 600; }
   .books { list-style: none; margin: 20px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 24px 20px; }
   .books button { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
-  .bt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; margin: 10px 2px 0; overflow: hidden; font-size: 15px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+  .bt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; margin: 10px 2px 0; overflow: hidden; overflow-wrap: anywhere; font: 400 18px/1.25 var(--head); }
   .books .m { margin: 0 2px; }
   .loose { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 3 / 4; border: 1.5px dashed var(--line); border-radius: 5px; }
   .loose .photo { position: absolute; transform: rotate(5deg) translate(12px, -4px); }
@@ -464,19 +464,19 @@
     position: absolute; right: 0; top: 50px; width: 224px; overflow: hidden; border-radius: 5px; background: var(--washi) 0 0 / 320px, var(--card);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--line);
   }
-  .menu button { width: 100%; display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 16px; border: 0; background: none; color: var(--ink); font-size: 16px; text-align: left; }
+  .menu button { width: 100%; display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 16px; border: 0; background: none; color: var(--ink); text-align: left; font: 400 19px/1.3 var(--head); }
   .menu .del { border-top: 1px solid var(--line); color: var(--shu); }
   .bookrow { display: flex; align-items: center; gap: 18px; margin: 10px 0 18px; }
   .bookcover { flex: none; width: 122px; }
   .bookinfo { flex: 1; }
-  .bookinfo .m { margin: 0; font-size: 13px; }
+  .bookinfo .m { margin: 0; }
   .bookinfo .new { margin: 0 0 8px; }
-  .back { display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 4px; border: 0; background: none; color: var(--shu); font-size: 15px; font-weight: 700; }
-  .booktitle { margin: 0 0 2px; font-size: 24px; line-height: 1.25; overflow-wrap: anywhere; }
+  .back { display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 4px; border: 0; background: none; color: var(--shu); font: 400 18.5px/1.3 var(--head); }
+  .booktitle { margin: 0 0 2px; overflow-wrap: anywhere; font: 400 27px/1.2 var(--head); }
   .confirm { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px; margin-top: 12px; }
-  .confirm p { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--ink2); }
+  .confirm p { grid-column: 1 / -1; margin: 0; color: var(--ink2); font: 400 17.5px/1.3 var(--head); }
   .head-btns { display: flex; align-items: center; gap: 8px; }
-  .note { margin: 0 2px 12px; font-size: 14px; color: var(--ok); }
+  .note { margin: 0 2px 12px; color: var(--ok); font: 400 17.5px/1.3 var(--head); }
   .day { margin: 16px 2px 8px; }
   .list { list-style: none; margin: 0; padding: 0; }
   .list li + li { border-top: 1px solid var(--line); }
@@ -499,15 +499,15 @@
   .lead .photo { display: block; width: 44px; height: 57px; padding: 3px; transform: rotate(-1.6deg); }
   .main { flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; }
   .t { font: 700 17px/1.3 var(--jp); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .m { font-size: 12px; line-height: 1.4; color: var(--mute); }
+  .m { word-break: keep-all; color: var(--mute); font: 400 16.5px/1.35 var(--head); }
   .chev { flex: none; color: var(--mute); display: flex; }
-  .empty { padding: 18px; color: var(--ink2); font-size: 15px; }
+  .empty { padding: 18px; color: var(--ink2); font: 400 18px/1.38 var(--head); }
   .empty p { margin: 0 0 8px; }
-  .empty b { color: var(--ink); }
-  .none { margin: 18px 0; text-align: center; color: var(--mute); font-size: 14px; }
+  .empty b { color: var(--ink); font: 400 20px/1.3 var(--head); }
+  .none { margin: 18px 0; text-align: center; color: var(--mute); font: 400 18px/1.3 var(--head); }
   .erase {
     position: fixed; z-index: 11; left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + 10px); display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
     padding: 10px; border-radius: 5px; background: var(--card); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   }
-  .erase p { grid-column: 1 / -1; margin: 4px 6px; font-size: 14px; line-height: 1.45; color: var(--ink2); }
+  .erase p { grid-column: 1 / -1; margin: 4px 6px; color: var(--ink2); font: 400 17px/1.35 var(--head); }
 </style>

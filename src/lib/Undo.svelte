@@ -15,7 +15,8 @@
 <style>
   .undo {
     position: fixed; z-index: 62; left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + 10px); display: flex; align-items: center; justify-content: space-between;
-    padding: 6px 6px 6px 18px; border-radius: 5px; background: var(--card); color: var(--ink); font-size: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    padding: 6px 6px 6px 18px; border-radius: 5px; background: var(--card); color: var(--ink); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    font: 400 17.5px/1.3 var(--head);
   }
-  .undo button { flex: none; height: 44px; padding: 0 16px; border: 0; background: none; color: var(--shu); font-size: 15px; font-weight: 700; }
+  .undo button { flex: none; height: 44px; padding: 0 16px; border: 0; background: none; color: var(--shu); font: 400 19px/1.3 var(--head); }
 </style>

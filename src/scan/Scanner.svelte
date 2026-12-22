@@ -62,8 +62,8 @@
   <section id="intro">
     <img class="logo" src={logo} alt="" width="96" height="96" />
     <h1>Yomishiori <span lang="ja">栞</span></h1>
-    <p>Vise un texte japonais : dès que le téléphone ne bouge plus, l'app le lit et ajoute les furigana. Touche un mot pour son sens.</p>
-    <p class="small">Tout se passe sur ce téléphone : aucune image ni aucun texte n'est envoyé. Au premier lancement, l'app télécharge les modèles (environ 30 Mo).</p>
+    <p>Vise un texte japonais : dès que le téléphone ne bouge plus, l’app le lit et ajoute les furigana. Touche un mot pour son sens.</p>
+    <p class="small">Tout se passe sur ce téléphone : aucune image ni aucun texte n’est envoyé. Au premier lancement, l’app télécharge les modèles (environ 30 Mo).</p>
     <button id="start" type="button" class="btn seal">Démarrer la caméra</button>
     <label class="link">ou choisir une photo<input id="photo-intro" type="file" accept="image/*" hidden /></label>
     <p id="intro-error" class="error" hidden></p>

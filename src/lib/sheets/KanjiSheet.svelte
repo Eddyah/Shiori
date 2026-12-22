@@ -118,7 +118,7 @@
   .level { position: absolute; z-index: 1; top: -9px; right: 18px; }
   .seal { position: absolute; top: 146px; right: 20px; }
   .mean { margin: 12px 0 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
-  .facts { margin: 4px 0 0; font-size: 13px; color: var(--p-ink2); }
+  .facts { margin: 4px 0 0; color: var(--p-ink2); font: 400 17px/1.3 var(--head); }
   .addrow { display: grid; margin-top: 12px; }
   .addrow :global(.add) { height: 50px; justify-content: center; font-size: 20px; }
   .row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
@@ -140,7 +140,7 @@
     column-gap: 10px; padding: 10px 2px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); text-align: left;
   }
   .w { grid-area: w; font: 700 19px var(--jp); }
-  .r { grid-area: r; font-size: 12px; color: var(--shu); }
+  .r { grid-area: r; font-size: 14px; color: var(--shu); }
   .s { grid-area: s; font-size: 14px; color: var(--ink2); }
   .words :global(svg) { grid-area: c; align-self: center; color: var(--mute); }
 </style>

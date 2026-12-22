@@ -121,7 +121,7 @@
       {/if}
       <span class="where">
         {#if top.kind === 'kanji' && top.from && siblings.length > 1}
-          Kanji de <span lang="ja">{top.from}</span> · {index + 1} sur {siblings.length}
+          Kanji de <span lang="ja">{top.from}</span> · {index + 1}&nbsp;sur&nbsp;{siblings.length}
         {:else if top.kind === 'kanji'}
           Kanji
         {/if}
@@ -158,7 +158,7 @@
   .sheet.settling { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1); }
   .grip { position: absolute; top: 6px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: var(--line); }
   .bar { touch-action: none; display: flex; align-items: center; gap: 8px; padding: 12px 14px 6px 18px; }
-  .where { flex: 1 1 auto; font-size: 13px; color: var(--mute); }
+  .where { flex: 1 1 auto; color: var(--mute); font: 400 17.5px/1.3 var(--head); }
   .round.sm { width: 36px; height: 36px; }
   .scroll { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px max(24px, var(--safe-bottom)); }
 </style>

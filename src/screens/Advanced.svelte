@@ -139,25 +139,18 @@
   }
   .card > :first-child { border-top: 0; }
   .txt { flex: 1; min-width: 0; }
-  .row b, .block > b { display: block; font-weight: 500; font-size: 16px; }
+  .row b, .block > b { display: block; font: 400 19px/1.3 var(--head); }
   .shu { color: var(--shu); }
-  small { display: block; font-size: 13px; line-height: 1.4; color: var(--mute); margin-top: 2px; }
-  .val { white-space: nowrap; color: var(--mute); font-size: 15px; text-align: right; max-width: 48%; overflow: hidden; text-overflow: ellipsis; }
+  small { display: block; color: var(--mute); margin-top: 2px; font: 400 16.5px/1.35 var(--head); }
+  .val { white-space: nowrap; color: var(--mute); text-align: right; max-width: 48%; overflow: hidden; text-overflow: ellipsis; font: 400 17px/1.3 var(--head); }
   .val.mod { color: var(--shu); }
   .chev { display: inline-flex; color: var(--mute); }
   .row select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
   .row:focus-within:has(select) { outline: 2px solid var(--shu); outline-offset: -2px; }
-  .sw { width: 52px; height: 32px; border-radius: 16px; background: var(--off); flex: none; position: relative; transition: background 0.18s; }
-  .sw::after {
-    content: ''; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 13px; background: #fbf8f1;
-    box-shadow: 0 1px 3px #0006; transition: transform 0.18s;
-  }
-  [aria-checked='true'] > .sw { background: var(--seal); }
-  [aria-checked='true'] > .sw::after { transform: translateX(20px); }
-  .note { font-size: 14px; color: var(--mute); margin: 8px 4px 0; }
+  .note { color: var(--mute); margin: 8px 4px 0; font: 400 17px/1.3 var(--head); }
   .note.first { margin: 0 2px; }
-  dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; margin: 0; padding: 16px; font-size: 14px; color: var(--ink2); }
-  dd { margin: 0; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; max-width: 60vw; overflow-wrap: anywhere; }
+  dl { display: grid; grid-template-columns: minmax(42%, 1fr) auto; gap: 8px 12px; margin: 0; padding: 16px; color: var(--ink2); font: 400 16.5px/1.3 var(--head); }
+  dd { margin: 0; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; max-width: 46vw; overflow-wrap: anywhere; }
   .exp { display: grid; padding: 0 16px 16px; }
   .exp .btn { width: 100%; }
   .block { padding: 12px 16px 14px; border-top: 1px solid var(--line); }

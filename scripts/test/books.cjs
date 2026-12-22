@@ -281,7 +281,9 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
 
   // Carnet: filter by book.
   await p.locator('.tabbar .tab', { hasText: 'Carnet' }).click(); await p.waitForTimeout(500)
-  await p.getByLabel('Filtrer par livre').selectOption(book.id); await p.waitForTimeout(300)
+  await p.getByRole('button', { name: /^Trier et filtrer/ }).click(); await p.waitForTimeout(600)
+  await p.locator('.bottom [role=radio]', { hasText: book.title }).click()
+  await p.locator('.bottom .foot .seal').click(); await p.waitForTimeout(500)
   check('Carnet filtered by book: 学校, 友達 and 手紙', (await p.locator('section.screen ul.list li').count()) === 3)
   await p.screenshot({ path: `/tmp/shots/books-carnet-${theme}.png` })
 

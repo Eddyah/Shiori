@@ -15,6 +15,8 @@ import type { Backend, ModelId } from '../protocol'
 // motion: transitions and small animations (asked by the user on 2026-12-21);
 // off, or when the iPhone asks for reduced motion, nothing moves (src/lib/motion.ts).
 export type Theme = 'auto' | 'light' | 'dark'
+// carnetSort: order of the Carnet (asked by the user on 2026-12-22).
+export type CarnetSort = 'date' | 'mastery' | 'level'
 export type Settings = {
   model: ModelId
   res: number
@@ -32,9 +34,10 @@ export type Settings = {
   hideMasteredWords: boolean
   hideMasteredWordsAt: number
   motion: boolean
+  carnetSort: CarnetSort
 }
 
-export const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false, known: 0, lens: 'macro', theme: 'dark', quizWords: 10, quizKanji: 5, quizMode: 'mix', hideMasteredRuby: false, hideMasteredRubyAt: 80, hideMasteredWords: false, hideMasteredWordsAt: 80, motion: true }
+export const DEFAULTS: Settings = { model: 'v6-small', res: 1280, interval: -1, backend: 'auto', boxes: false, known: 0, lens: 'macro', theme: 'dark', quizWords: 10, quizKanji: 5, quizMode: 'mix', hideMasteredRuby: false, hideMasteredRubyAt: 80, hideMasteredWords: false, hideMasteredWordsAt: 80, motion: true, carnetSort: 'date' }
 
 const KEY = 'shiori1.settings'
 // Key of the prototype's settings: read once, at the first launch of this version.

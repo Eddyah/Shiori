@@ -136,9 +136,17 @@ This file guides Claude when working in this repo.
   (touch again to remove); each kanji tile and the kanji sheet: « Ajouter » /
   « Ajouté ». Panel lines of saved words end with a vermilion bookmark.
   `src/screens/Words.svelte`: tabs Mots / Kanji, search (word, kana,
-  English), filters « À travailler » (mastery under 60 % or never asked) and
-  N5–N1; each line shows its mastery (small bar and %, « nouveau » if never
+  English), order and filters (« Trier et filtrer » below); each line shows its mastery (small bar and %, « nouveau » if never
   asked); a « Lancer un quiz » banner. Test: `scripts/test/mywords.cjs`.
+- « Trier et filtrer » (mockup « Carnet v1 », option A, chosen by the user on
+  2026-12-22, `/mnt/project-files/design/carnet/v1/`): one button next to the
+  search opens `src/lib/CarnetSheet.svelte`: order (Date, Maîtrise, Niveau;
+  kept in the settings, `carnetSort`), JLPT levels (several at once),
+  « Seulement à travailler », book. The number of filters is on the button and
+  each one shows under the search, to take off with one touch. The list is cut
+  under headings that follow the order (Aujourd'hui, Ces 7 derniers jours, Plus
+  ancien; Jamais demandés to Maîtrisés; N5 to « Sans niveau JLPT »), except
+  while searching. The filters are not kept from one launch to the next.
 - Touched word (asked by the user on 2026-12-21: nothing showed which word
   had been touched): a light vermilion box on its characters on the page
   (`touched`, `drawTouched`), kept until another tap, a new image or the
@@ -167,7 +175,9 @@ This file guides Claude when working in this repo.
   readings are answered: « QCM » (4 choices), « À taper » or « Mélange »
   (at random per question); meanings are always 4 choices (a typed English
   meaning cannot be graded). The choices are remembered (`quizWords`,
-  `quizKanji`, `quizMode` in settings). Questions, at random among those the
+  `quizKanji`, `quizMode` in settings). A number kept from before that is now
+  above what the Carnet has stays in the settings, and « Tous » shows as chosen
+  meanwhile (asked by the user on 2026-12-22: `shownSize`). Questions, at random among those the
   item has: word → reading (only if it has kanji) or meaning; kanji → on,
   kun or meaning. Typed readings: hiragana or katakana alike; romaji typed
   turns into kana as you type (`src/romaji.ts`, « kanji » → かんじ, the iOS
@@ -299,6 +309,16 @@ This file guides Claude when working in this repo.
   2026-12-22): launch screen, home screen (same font and size, the name slides from
   one to the other) and foot of Réglages; the 栞 after it stays in `--title`. The buttons over the camera image keep their own
   dark look.
+  One font for the whole French interface (asked by the user on 2026-12-22, small
+  texts and tab bar included: « ça ne colle pas avec la DA »): every French text
+  is in `--head`, on every screen, buttons over the camera image too. IM Fell
+  has small lower-case letters: 16.5 to 17.5 px for small texts, never less than
+  16 (about 14 px of `--ui`) except numbers in badges and the presentation's
+  small mock-ups; tab bar labels 17.5. `--ui` is left to the English
+  meanings, what is typed, and the small print of the Licences screen (owners,
+  notes, libraries); stamps and Japanese keep their own fonts. A new text
+  follows this rule. Test: `scripts/test/fonts.cjs` (goes through every screen
+  and lists the texts in the wrong font; screenshots in `/tmp/shots/f-*.png`).
 - Launch screen « Le marque-page » (chosen by the user on 2026-12-21 among
   three filmed mockups, `/mnt/project-files/design/ouverture/`, sumi
   background in both themes; since 2026-12-22 dark washi with visible fibres,
@@ -406,7 +426,7 @@ This file guides Claude when working in this repo.
   (`scan` and `book` on the sheets' refs) and follow it when it moves (« Filing
   scans » below). Historique: « Par jour / Par livre »; a book's page (Renommer,
   Supprimer: its scans and words stay, without a book). Carnet:
-  « Tous les livres » filter. Books go into the export (`books`) and come
+  filter by book in « Trier et filtrer ». Books go into the export (`books`) and come
   back with an import. Test: `scripts/test/books.cjs`.
 - Filing scans into a book (asked by the user on 2026-12-22: she had not found
   « Modifier » → « Ranger »; mockup validated the same day, sources in
@@ -985,7 +1005,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     `scripts/test/merge.cjs`. Launch screen and « Animations »:
     `scripts/test/launch.cjs`. Réglages: `scripts/test/settings.cjs`. Micro-animations: `scripts/test/anim.cjs`.
     Offline dictionary: `scripts/test/offline.cjs`. Look (JLPT colours,
-    paper, seal, bookmark, filled tab icon): `scripts/test/look.cjs`.
+    paper, seal, bookmark, filled tab icon): `scripts/test/look.cjs`. One font for
+    the French interface: `scripts/test/fonts.cjs` (both themes).
 11. **Layout of every scan screen** (asked by the user on 2026-12-21, after
     the bottom strip was fixed for the camera but still there on an imported
     photo): check the bottom bar, the panel and the edges of the screen on an
