@@ -100,8 +100,12 @@ This file guides Claude when working in this repo.
   choice: option B, with the two buttons aligned). Logo and name at the top
   left; the last page scanned (its book's title and ribbon, « Page 12 sur 12 »,
   else its first line; « Reprendre » reopens it, ✕ comes back here); « Tes
-  livres », the 3 latest (→ the book's page in Historique, « Tout voir » → « Par
-  livre »: `openAt` in `History.svelte`); « N à travailler », the Carnet's own
+  livres », latest first (→ the book's page in Historique, « Tout voir » → « Par
+  livre »: `openAt` in `History.svelte`): up to 3, their covers; beyond, a shelf
+  that slides sideways with all of them, the latest one as a cover, the others on
+  their edge, thicker with more pages (`src/lib/BookSpine.svelte`; mockup
+  « Accueil v3 », option B, chosen by the user on 2026-12-22; not chosen: a
+  sliding row of covers); « N à travailler », the Carnet's own
   count (`toWorkOn` in `src/quiz.ts`), → Quiz. Each part only if it has
   something to show; without any scan, a blank page « Ta première page ».
   « Photo » and « Ouvrir la caméra » (`#start`) on one line, same height and

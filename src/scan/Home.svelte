@@ -8,6 +8,7 @@
   // messages above the buttons.
   import { onDestroy, onMount } from 'svelte'
   import BookCover from '../lib/BookCover.svelte'
+  import BookSpine from '../lib/BookSpine.svelte'
   import Icon from '../lib/Icon.svelte'
   import Ribbon from '../lib/Ribbon.svelte'
   import { plural } from '../lib/backupText'
@@ -91,16 +92,25 @@
   })
   onDestroy(() => drop())
 
-  // The 3 latest books: by their last page, or when they were created.
+  // The books, latest first: by their last page, or when they were created. Up
+  // to 3, their covers. Beyond, a shelf that slides sideways (mockup « Accueil
+  // v3 », option B, chosen by the user on 2026-12-22): the latest one shows its
+  // cover, the others stand on their edge.
   const shelf = $derived(
     $books
       .map((b) => {
         const own = list.filter((e) => e.book === b.id)
         return { b, n: own.length, at: own[0]?.at ?? b.created }
       })
-      .sort((a, b) => b.at - a.at)
-      .slice(0, 3),
+      .sort((a, b) => b.at - a.at),
   )
+  // It stays where she left it, until another book comes first.
+  let rail = $state<HTMLElement>()
+  const front = $derived(shelf[0]?.b.id)
+  $effect(() => {
+    void front
+    if (rail) rail.scrollLeft = 0
+  })
 
   // « à travailler », as counted in the Carnet, with a few of its kanji.
   const work = $derived(toWorkOn($myWords, $myKanji))
@@ -144,14 +154,34 @@
           <h2>Tes livres</h2>
           <button type="button" class="all" onclick={() => onbook(null)}>Tout voir</button>
         </div>
-        <div class="shelf">
-          {#each shelf as s (s.b.id)}
-            <button type="button" aria-label={`${s.b.title}, ${plural(s.n, 'page')}`} onclick={() => onbook(s.b.id)}>
-              <BookCover title={s.b.title} look={s.b.look} />
-              <small>{plural(s.n, 'page')}</small>
-            </button>
-          {/each}
-        </div>
+        {#if shelf.length <= 3}
+          <div class="shelf">
+            {#each shelf as s (s.b.id)}
+              <button type="button" aria-label={`${s.b.title}, ${plural(s.n, 'page')}`} onclick={() => onbook(s.b.id)}>
+                <BookCover title={s.b.title} look={s.b.look} />
+                <small>{plural(s.n, 'page')}</small>
+              </button>
+            {/each}
+          </div>
+        {:else}
+          <div class="case">
+            <div class="rail" bind:this={rail}>
+              <div class="shelf board">
+                {#each shelf as s, k (s.b.id)}
+                  <button type="button" aria-label={`${s.b.title}, ${plural(s.n, 'page')}`} onclick={() => onbook(s.b.id)}>
+                    {#if k}
+                      <BookSpine title={s.b.title} look={s.b.look} pages={s.n} />
+                      <small>{s.n} p.</small>
+                    {:else}
+                      <BookCover title={s.b.title} look={s.b.look} />
+                      <small>{plural(s.n, 'page')}</small>
+                    {/if}
+                  </button>
+                {/each}
+              </div>
+            </div>
+          </div>
+        {/if}
       {/if}
 
       {#if left}
@@ -228,6 +258,22 @@
   .shelf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
   .shelf button { padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
   .shelf small { display: block; margin: 9px 1px 0; color: var(--mute); font: 400 15px/1.3 var(--ui); white-space: nowrap; }
+
+  /* The shelf runs to both edges of the screen; a cover is a little smaller
+     than when there are 3, and the books stand on the board. */
+  .case { container-type: inline-size; margin: -6px -18px 0; }
+  .rail { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .rail::-webkit-scrollbar { display: none; }
+  .board { --wide: min((100cqw - 102px) / 3, 130px); --tall: calc(var(--wide) * 4 / 3); position: relative; box-sizing: border-box; display: flex; width: max-content; min-width: 100%; gap: 4px; padding: 6px 18px 0; }
+  .board::before {
+    content: ''; position: absolute; left: 0; right: 0; top: calc(var(--tall) + 7px); height: 6px;
+    background: linear-gradient(#5a5044, #3b342c); box-shadow: 0 3px 6px rgba(0, 0, 0, 0.4);
+  }
+  :global(:root[data-theme='light']) .board::before { background: linear-gradient(#bfa67d, #a0865d); }
+  .board button { position: relative; flex: none; text-align: center; }
+  .board button:first-child { width: var(--wide); margin-right: 10px; text-align: left; }
+  .board small { margin-top: 15px; }
+  .board button:not(:first-child) small { margin-left: -4px; margin-right: -4px; }
 
   .work { display: flex; align-items: center; gap: 14px; margin-top: 20px; padding: 12px 14px; }
   .work h2 { flex: 1; font: 400 20px/1.2 var(--head); }

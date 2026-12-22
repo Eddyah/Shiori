@@ -1,11 +1,12 @@
-// Home screen (mockup « Accueil v2 », 2026-12-22). Usage, after a build
+// Home screen (mockups « Accueil v2 » and « v3 », 2026-12-22). Usage, after a build
 // (npm run build, npx vite preview --port 5200), generated pages (python3
 // scripts/test/gen-pages.py /tmp/synth) and the fake camera clip of again.cjs:
 //   node scripts/test/home.cjs http://localhost:5200/ [dark|light]
 // First day: « Ta première page », models' download shown then gone and kept
 // for offline, « Photo » and « Ouvrir la caméra » aligned with each other and
 // with the cards. Then, with scans, books and words put in the database: last
-// page (reopened, ✕ comes back), books (a book, « Tout voir »), « à
+// page (reopened, ✕ comes back), books (a book, « Tout voir », the shelf beyond
+// 3: slid by the finger, kept in place), « à
 // travailler » (same number as the Carnet) and Quiz; each part gone when it has
 // nothing to show. Camera: opened from the home screen only by a tap,
 // « Éteindre » comes back to it, a refused camera and a crash say so there.
@@ -103,7 +104,8 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(74), ok ? 
   check(`last page: ${await txt('#intro .last')}`, /^夏の雲 Page 3 sur 3 Hier à \d\d:\d\d Reprendre$/.test((await txt('#intro .last .txt'))))
   check('its sharp image (640 px)', await p.locator('#intro .pic img').evaluate((i) => i.complete && i.naturalHeight === 640))
   const names = await p.locator('#intro .shelf button').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label')))
-  check(`3 latest books (${names.join(' · ')})`, names.join('|') === '夏の雲, 3 pages|夜の海辺, 2 pages|駅前の猫, 0 page')
+  check(`4 books, latest first (${names.join(' · ')})`, names.join('|') === '夏の雲, 3 pages|夜の海辺, 2 pages|駅前の猫, 0 page|Vieux livre, 0 page')
+  check('the latest one shows its cover, the others stand on their edge', (await p.locator('#intro .shelf .cover').count()) === 1 && (await p.locator('#intro .shelf .spine').count()) === 3)
   check(`${await txt('#intro .work h2')}`, (await txt('#intro .work h2')) === '3 à travailler')
   await aligned(p, 'every day')
   await shot(p, 'full')
@@ -150,6 +152,52 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(74), ok ? 
   await p.click('#stop-camera'); await p.waitForTimeout(500)
   check('« Éteindre »: home screen, message gone', (await home(p)) && !(await p.isVisible('#intro-error')) && !(await p.isVisible('#bar')))
   await shot(p, 'off')
+
+  // The shelf: 14 books slid by the finger, kept in place on return, back to the
+  // start when another book comes first; 3 books or fewer, covers only.
+  const store = (put, gone) => p.evaluate(([put, gone]) => new Promise((res, rej) => { const rq = indexedDB.open('shiori1'); rq.onsuccess = () => { const tx = rq.result.transaction('books', 'readwrite'), s = tx.objectStore('books'); put.forEach((b) => s.put(b)); gone.forEach((id) => s.delete(id)); tx.oncomplete = () => { rq.result.close(); res() }; tx.onerror = () => rej(tx.error) } }), [put, gone])
+  const again = async () => { await p.reload(); await p.locator('#intro .last').waitFor(); await p.waitForTimeout(500) }
+  const more = ['Roman', '雨の日の手紙', '星を拾う', '古い時計', 'Yotsuba', '春の約束', '小さな灯台', 'ノルウェイの森', '銀河鉄道の夜と注文の多い料理店', 'Bibliothèque de la forêt'].map((title, i) => ({ id: `c${i}`, title, look: i % 6, created: Date.now() - (40 + i) * 864e5 }))
+  await store(more, [])
+  await again()
+  const rail = p.locator('#intro .rail')
+  const m = await rail.evaluate((e) => {
+    const R = e.getBoundingClientRect(), own = [...e.querySelectorAll('button')], B = own.map((x) => x.getBoundingClientRect())
+    const feet = own.map((x) => x.firstElementChild.getBoundingClientRect().bottom), slips = own.slice(1).map((x) => x.querySelector('.slip'))
+    return { n: own.length, whole: B.filter((r) => r.right <= R.right).length, cut: B.some((r) => r.left < R.right && r.right > R.right), edges: R.left === 0 && R.right === innerWidth, flat: Math.max(...feet) - Math.min(...feet) < 0.6, more: e.scrollWidth - e.clientWidth, in: slips.every((s) => s.firstElementChild.getBoundingClientRect().height <= s.clientHeight - 11), page: document.querySelector('#intro .page').scrollWidth <= innerWidth }
+  })
+  check(`14 books: ${m.whole} whole, one cut by the edge, ${m.more} px to slide`, m.n === 14 && m.whole >= 6 && m.cut && m.more > 200)
+  check('shelf from edge to edge, books on the board, titles inside their slip', m.edges && m.flat && m.in && m.page)
+  await shot(p, 'shelf')
+  const swipe = async () => {
+    const r = await rail.boundingBox()
+    const touch = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: r.y + 60 }] })
+    await touch('touchStart', 380)
+    for (let x = 360; x >= 40; x -= 20) { await touch('touchMove', x); await p.waitForTimeout(16) }
+    await touch('touchEnd'); await p.waitForTimeout(900)
+  }
+  await swipe()
+  const at = await rail.evaluate((e) => e.scrollLeft)
+  check(`slid by the finger (${Math.round(at)} px), no book opened`, at > 150 && (await home(p)))
+  await rail.evaluate((e) => (e.scrollLeft = 9999)); await p.waitForTimeout(150)
+  await shot(p, 'shelf-end')
+  const end = await rail.evaluate((e) => ({ x: e.scrollLeft, gap: innerWidth - [...e.querySelectorAll('button')].at(-1).getBoundingClientRect().right }))
+  check(`end of the shelf: last book whole, ${end.gap} px from the edge`, Math.abs(end.gap - 18) < 1)
+  await p.locator('#intro .shelf button').last().click(); await p.waitForTimeout(600)
+  check('last book: its page in Historique', (await p.locator('.booktitle').innerText()) === 'Bibliothèque de la forêt')
+  await tabbar(p, 'Scanner'); await p.waitForTimeout(500)
+  check('back: the shelf where it was', Math.abs((await rail.evaluate((e) => e.scrollLeft)) - end.x) < 1)
+  await p.getByRole('button', { name: 'Tout voir' }).click(); await p.waitForTimeout(500)
+  await p.getByRole('button', { name: 'Nouveau livre' }).click()
+  await p.locator('.view form input').first().fill('Tout neuf')
+  await p.getByRole('button', { name: 'Créer' }).click(); await p.waitForTimeout(500)
+  await tabbar(p, 'Scanner'); await p.waitForTimeout(500)
+  check('a new book: first on the shelf, back to its start', (await p.locator('#intro .shelf button').first().getAttribute('aria-label')) === 'Tout neuf, 0 page' && (await rail.evaluate((e) => e.scrollLeft)) === 0)
+  const fresh = await p.evaluate(() => new Promise((res) => { const rq = indexedDB.open('shiori1'); rq.onsuccess = () => { const q = rq.result.transaction('books').objectStore('books').getAll(); q.onsuccess = () => { rq.result.close(); res(q.result.find((b) => b.title === 'Tout neuf').id) } } }))
+  await store([], ['bd', fresh, ...more.map((b) => b.id)])
+  await again()
+  check('3 books: covers only, nothing slides', (await p.locator('#intro .shelf .cover').count()) === 3 && !(await p.locator('#intro .rail, #intro .spine').count()))
+  await shot(p, 'three')
 
   // Nothing left to work on, no book, no scan.
   await p.evaluate(() => new Promise((res) => { const rq = indexedDB.open('shiori1'); rq.onsuccess = () => { const tx = rq.result.transaction(['words', 'kanji', 'books'], 'readwrite'); tx.objectStore('words').delete('約束|やくそく'); tx.objectStore('words').delete('駅|えき'); tx.objectStore('words').delete('雨|あめ'); tx.objectStore('kanji').clear(); tx.objectStore('books').clear(); tx.oncomplete = () => { rq.result.close(); res() } } }))
