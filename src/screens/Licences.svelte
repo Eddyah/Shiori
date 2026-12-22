@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Licences screen (v1 milestone 5): what Shiori uses, from whom, under which
+  // Licences screen (v1 milestone 5): what Yomishiori uses, from whom, under which
   // licence. The data licences (EDRDG for JMdict and KANJIDIC2, KanjiVG, the
   // JLPT lists) ask for this credit in the app; derived data stays under the
   // same licence. The libraries are read from THIRD_PARTY_NOTICES.txt (built
@@ -47,7 +47,7 @@
       licence: 'CC BY-SA 4.0',
       licenceUrl: 'https://www.edrdg.org/edrdg/licence.html',
       site: 'https://www.edrdg.org/jmdict/j_jmdict.html',
-      note: `${jmdict ? `Version du ${jmdict}. ` : ''}Converti pour Shiori : sens en anglais seulement, avec les liens vers les phrases d’exemple, découpé en fichiers. Ces fichiers restent sous la même licence.`,
+      note: `${jmdict ? `Version du ${jmdict}. ` : ''}Converti pour Yomishiori : sens en anglais seulement, avec les liens vers les phrases d’exemple, découpé en fichiers. Ces fichiers restent sous la même licence.`,
     },
     {
       name: 'KANJIDIC2',
@@ -56,7 +56,7 @@
       licence: 'CC BY-SA 4.0',
       licenceUrl: 'https://www.edrdg.org/edrdg/licence.html',
       site: 'https://www.edrdg.org/wiki/index.php/KANJIDIC_Project',
-      note: `${kanjidic ? `Version du ${kanjidic}. ` : ''}Converti pour Shiori avec KanjiVG et les mots courants de JMdict : sens en anglais seulement, sans les codes SKIP. Ces fichiers restent sous les mêmes licences.`,
+      note: `${kanjidic ? `Version du ${kanjidic}. ` : ''}Converti pour Yomishiori avec KanjiVG et les mots courants de JMdict : sens en anglais seulement, sans les codes SKIP. Ces fichiers restent sous les mêmes licences.`,
     },
     {
       name: 'Tatoeba',
@@ -119,7 +119,7 @@
     <h2 id="licences-title">Licences</h2>
   </div>
 
-  <p class="intro">Shiori fonctionne grâce à des dictionnaires, des données et des logiciels libres. Merci à leurs auteurs.</p>
+  <p class="intro">Yomishiori fonctionne grâce à des dictionnaires, des données et des logiciels libres. Merci à leurs auteurs.</p>
 
   <h3 class="lbl">Dictionnaires, données et modèles</h3>
   {#each data as d (d.name)}
@@ -154,8 +154,8 @@
 
   <h3 class="lbl">Textes complets</h3>
   <div class="card group">
-    <p class="note">Tous les textes des licences, et ce qui a été modifié pour Shiori, sont dans <a href={NOTICES}>THIRD_PARTY_NOTICES.txt</a>. Licences Creative Commons : <a href={CC_BY_SA_4}>BY-SA 4.0</a>, <a href={CC_BY_SA_3}>BY-SA 3.0</a>, <a href={CC_BY}>BY</a>.</p>
-    <p class="note">Shiori © 2026 Eddyah, tous droits réservés. Les données et logiciels ci-dessus gardent leurs propres licences.</p>
+    <p class="note">Tous les textes des licences, et ce qui a été modifié pour Yomishiori, sont dans <a href={NOTICES}>THIRD_PARTY_NOTICES.txt</a>. Licences Creative Commons : <a href={CC_BY_SA_4}>BY-SA 4.0</a>, <a href={CC_BY_SA_3}>BY-SA 3.0</a>, <a href={CC_BY}>BY</a>.</p>
+    <p class="note">Yomishiori © 2026 Eddyah, tous droits réservés. Les données et logiciels ci-dessus gardent leurs propres licences.</p>
   </div>
 </section>
 

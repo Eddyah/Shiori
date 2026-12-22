@@ -23,11 +23,11 @@ This file guides Claude when working in this repo.
 ### Version 1 (started 2026-12-20)
 
 - v1 was built on branch `v1` and published at
-  https://eddyah.github.io/Shiori/v1/ for tests on the iPhone. The user
+  https://eddyah.github.io/Yomishiori/v1/ for tests on the iPhone. The user
   validated it on 2026-12-21: `v1` was merged into `main` (live at the
-  root, https://eddyah.github.io/Shiori/) and the prototype (`main` at
+  root, https://eddyah.github.io/Yomishiori/) and the prototype (`main` at
   2187e77) copied to branch `prototype`, built at
-  https://eddyah.github.io/Shiori/prototype/. The Pages workflow builds
+  https://eddyah.github.io/Yomishiori/prototype/. The Pages workflow builds
   `main` at the root, `v1` at /v1/ while that branch exists, and
   `prototype` at /prototype/ (a failed prototype build only leaves it out,
   with a warning). A push to `main` or `v1` rebuilds them all. The
@@ -330,7 +330,8 @@ This file guides Claude when working in this repo.
   photo mode, pill « Historique », its image and the saved reading laid out
   again, no new read; ✕ goes back to the list (the camera starts again
   only when the Scanner tab is shown).
-- Export and import (`src/backup.ts`): one JSON file `shiori-YYYY-MM-DD.json`
+- Export and import (`src/backup.ts`): one JSON file
+  `yomishiori-YYYY-MM-DD.json` (`shiori-…` before 2026-12-22, still imported)
   (`app: "shiori"`, `format: 1`, settings, words and kanji with their quiz
   results, scans with their thumbnail and, if chosen, their image as data
   URLs), built piece by piece (one string per scan). Handed over with the
@@ -440,10 +441,25 @@ This file guides Claude when working in this repo.
 
 ## The project
 
-The app is called **Shiori** (栞, "bookmark"), and so is the repo
-(`Eddyah/Shiori`, called Toumei until 2026-12-20). It is an app for reading Japanese: you scan a text with the phone
-camera and the app adds furigana above the kanji, a bit like Google Lens.
-Built from scratch.
+The app is called **Yomishiori** (読み栞, "reading bookmark"). It is an app
+for reading Japanese: you scan a text with the phone camera and the app adds
+furigana above the kanji, a bit like Google Lens. Built from scratch.
+
+The name was chosen by the user on 2026-12-22; before that the app was called
+Shiori, a name several App Store apps already use. The displayed name changed
+(screens, home-screen name, name of the exported file, docs), and the user
+renamed the repo the same day: `Eddyah/Yomishiori` (Toumei until 2026-12-20,
+then Shiori). Kept as they were, on purpose:
+
+- the logo and the 栞 shown after the name;
+- every internal name: storage keys (`shiori1.…`), the IndexedDB database
+  `shiori1`, the caches (`shiori-app`, `shiori-data-…`), `app: "shiori"` in
+  the exported file, `package.json`. **Never rename these**: the user would
+  lose her Carnet, books and history, or could not import earlier exports.
+
+An app already on an iPhone home screen keeps the name and the address it was
+added with. After a repo rename it has to be added again from the new address,
+and the new one starts empty: export before renaming, import after.
 
 ### Wanted features
 
@@ -480,11 +496,12 @@ Built from scratch.
 
 ### Measurement prototype: results (test iPhone, 2026-12-18)
 
-Live: https://eddyah.github.io/Shiori/ (capital S, `/shiori/` returns 404).
-The repo was renamed from Toumei to Shiori on 2026-12-20: GitHub Pages does
-not redirect the old address (`/Toumei/`), so the app had to be added to the
-home screen again. The `toumei-proto` localStorage key keeps its old name
-(changing it would reset the user's settings).
+Live: https://eddyah.github.io/Yomishiori/ (capital Y, `/yomishiori/` returns
+404). The repo was renamed from Toumei to Shiori on 2026-12-20, then to
+Yomishiori on 2026-12-22: GitHub Pages does not redirect the old addresses
+(`/Toumei/`, `/Shiori/`), so the app had to be added to the home screen
+again. The `toumei-proto` localStorage key keeps its old name (changing it
+would reset the user's settings).
 
 - OCR PP-OCRv6 small: about 600 ms per read in WebAssembly (single core),
   **270 ms with WebGPU** (300 ms in total with furigana). PP-OCRv6 tiny is
@@ -988,7 +1005,7 @@ Report (not legal advice): https://claude.ai/artifact/9afvQ6yEbvYuwtCM3jMify
 
 ### Licences
 
-- Shiori's own code is **all rights reserved**: `LICENSE` says
+- Yomishiori's own code is **all rights reserved**: `LICENSE` says
   "Copyright (c) 2026 Eddyah. All rights reserved." (the user's pseudonym,
   never her real name), `package.json` has `"license": "UNLICENSED"`. Third-
   party data, models and libraries keep their own licences.
@@ -1009,9 +1026,9 @@ Report (not legal advice): https://claude.ai/artifact/9afvQ6yEbvYuwtCM3jMify
   sources » (`src/screens/Licences.svelte`). One card per data source or
   model (JMdict, Tatoeba, KANJIDIC2, KanjiVG, JLPT lists, IPADIC, PaddleOCR
   models):
-  what Shiori uses it for, its owner, its licence (linked), the version in
+  what Yomishiori uses it for, its owner, its licence (linked), the version in
   use (dates from `jmdict/meta.json` and `kanji/meta.json`) and what was
-  changed for Shiori (CC BY-SA asks for it), plus a link to the source.
+  changed for Yomishiori (CC BY-SA asks for it), plus a link to the source.
   Libraries and fonts are read at run time from the served
   `THIRD_PARTY_NOTICES.txt` (the « npm packages included in the app »
   section), so the list follows the dependencies; `LIBS_FR` only adds a
@@ -1034,5 +1051,5 @@ Report (not legal advice): https://claude.ai/artifact/9afvQ6yEbvYuwtCM3jMify
   hand with `node scripts/build-jlpt-words.mjs` and committed; copied to
   `public/` at build.
 - The cloud sessions cannot reach ftp.edrdg.org nor GitHub release
-  downloads: copy `kanji/` and `jmdict/` from the deployed /Shiori/v1/ site
+  downloads: copy `kanji/` and `jmdict/` from the deployed /Yomishiori/ site
   for local tests.

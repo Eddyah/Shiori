@@ -1,12 +1,12 @@
-# Shiori (栞)
+# Yomishiori (栞)
 
 Read Japanese with your phone camera: the app adds furigana above the kanji.
 Web app for iPhone, everything runs on the phone.
 
 Version 1 (scan with furigana and word meanings, word and kanji sheets,
 carnet and quiz, history with export and import), live at
-https://eddyah.github.io/Shiori/. The first measurement prototype stays at
-https://eddyah.github.io/Shiori/prototype/ (branch `prototype`).
+https://eddyah.github.io/Yomishiori/. The first measurement prototype stays at
+https://eddyah.github.io/Yomishiori/prototype/ (branch `prototype`).
 
 ## Run locally
 

@@ -1,4 +1,4 @@
-// Shiori's service worker: lets the app open without a network.
+// Yomishiori's service worker: lets the app open without a network.
 // - Page, version.json and model list: network first (for updates),
 //   cached copy as a fallback.
 // - The rest (code, models, dictionary, ONNX Runtime): cache first. These

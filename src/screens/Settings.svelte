@@ -228,7 +228,7 @@
     </button>
     <div class="row id">
       <img src={logo} alt="" width="44" height="44" />
-      <span><b>Shiori</b><small>Version {version}<br />© 2026 Eddyah, tous droits réservés</small></span>
+      <span><b>Yomishiori</b><small>Version {version}<br />© 2026 Eddyah, tous droits réservés</small></span>
     </div>
   </div>
 </section>

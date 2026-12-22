@@ -1,6 +1,6 @@
-Shiori: third-party notices
+Yomishiori: third-party notices
 
-Shiori itself is Copyright (c) 2026 Eddyah. All rights reserved (see
+Yomishiori itself is Copyright (c) 2026 Eddyah. All rights reserved (see
 LICENSE). The software, models and data below keep their own licences.
 
 This file is generated at build time by scripts/third-party-notices.ts.

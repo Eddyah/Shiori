@@ -174,7 +174,7 @@
       </g>
     </svg>
   </div>
-  <div class="name" bind:this={name}>Shiori <span lang="ja">栞</span></div>
+  <div class="name" bind:this={name}>Yomishiori <span lang="ja">栞</span></div>
 </div>
 
 <style>

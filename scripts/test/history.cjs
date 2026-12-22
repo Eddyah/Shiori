@@ -151,7 +151,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   fs.writeFileSync('/tmp/not-shiori.json', '{"hello":1}')
   await p.setInputFiles('.io input[type=file]', '/tmp/not-shiori.json')
   await p.waitForTimeout(500)
-  check('wrong file refused with a message', /pas un export de Shiori/.test(await p.locator('.screen .error').innerText().catch(() => '')))
+  check('wrong file refused with a message', /pas un export de Yomishiori/.test(await p.locator('.screen .error').innerText().catch(() => '')))
   // Frozen image of the camera: kept too. (The fake camera never stays
   // still long enough for the auto freeze here.)
   // (A new scan, or the page already there moved to the top.)

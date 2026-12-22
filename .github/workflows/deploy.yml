@@ -1,11 +1,11 @@
 name: Deploy to GitHub Pages
 
 # The site holds the apps built from these branches:
-# - main (the live app) at the root: https://eddyah.github.io/Shiori/
+# - main (the live app) at the root: https://eddyah.github.io/Yomishiori/
 # - v1 (the version being built, now merged into main) at /v1/, while the
-#   branch exists: https://eddyah.github.io/Shiori/v1/
+#   branch exists: https://eddyah.github.io/Yomishiori/v1/
 # - prototype (the measurement prototype, frozen) at /prototype/:
-#   https://eddyah.github.io/Shiori/prototype/
+#   https://eddyah.github.io/Yomishiori/prototype/
 # A push to main or v1 rebuilds them all, so none disappears.
 on:
   push:

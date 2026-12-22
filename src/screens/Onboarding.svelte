@@ -11,7 +11,7 @@
   const STEPS = [
     {
       title: 'Scanner',
-      text: 'Vise un texte japonais et ne bouge plus : au bout d’une demi-seconde, Shiori lit la page et ajoute les furigana. Tu peux aussi prendre ou choisir une photo.',
+      text: 'Vise un texte japonais et ne bouge plus : au bout d’une demi-seconde, Yomishiori lit la page et ajoute les furigana. Tu peux aussi prendre ou choisir une photo.',
     },
     {
       title: 'Toucher',
@@ -19,7 +19,7 @@
     },
     {
       title: 'Garder',
-      text: 'Ajoute des mots et des kanji au carnet, puis entraîne-toi avec le quiz : Shiori suit ta maîtrise de chacun. Tout reste sur ce téléphone.',
+      text: 'Ajoute des mots et des kanji au carnet, puis entraîne-toi avec le quiz : Yomishiori suit ta maîtrise de chacun. Tout reste sur ce téléphone.',
     },
   ]
 
@@ -106,7 +106,7 @@
   </div>
 {/snippet}
 
-<div class="onboarding" role="dialog" aria-modal="true" aria-label="Présentation de Shiori" transition:fade|global={{ duration: 250 }}>
+<div class="onboarding" role="dialog" aria-modal="true" aria-label="Présentation de Yomishiori" transition:fade|global={{ duration: 250 }}>
   <div class="top">
     <span class="count" aria-hidden="true">{step + 1} / {STEPS.length}</span>
     {#if !last}

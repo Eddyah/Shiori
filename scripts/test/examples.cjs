@@ -4,7 +4,7 @@
 //   node scripts/test/examples.cjs http://localhost:5200/ [light]
 // Needs public/jmdict/ex/ at build time: the CI makes it from
 // JMdict_e_examp; for a local build, copy it from the live site
-// (https://eddyah.github.io/Shiori/jmdict/ex/0.json … 127.json).
+// (https://eddyah.github.io/Yomishiori/jmdict/ex/0.json … 127.json).
 // On the sparse page (今日は学校へ行く / 駅前で友達に会った): the word sheet of
 // 学校 has no grey context box any more; at its bottom « Exemples »: first
 // the column it was found in, « Vu dans tes pages », then the shard's

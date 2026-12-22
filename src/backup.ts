@@ -54,7 +54,7 @@ export async function exportBlob(images: boolean): Promise<Blob> {
   return new Blob(parts, { type: 'application/json' })
 }
 
-export const exportName = () => `shiori-${new Date().toISOString().slice(0, 10)}.json`
+export const exportName = () => `yomishiori-${new Date().toISOString().slice(0, 10)}.json`
 
 /** Hands the file to the user: the iPhone's share sheet (« Enregistrer dans
  *  Fichiers »), else a download. */
@@ -97,10 +97,10 @@ export async function importFile(file: File): Promise<ImportReport> {
   try {
     data = JSON.parse(await file.text())
   } catch {
-    throw new Error('ce fichier n’est pas un export de Shiori')
+    throw new Error('ce fichier n’est pas un export de Yomishiori')
   }
-  if (data?.app !== APP || typeof data.format !== 'number') throw new Error('ce fichier n’est pas un export de Shiori')
-  if (data.format > FORMAT) throw new Error('export d’une version plus récente de Shiori : mets l’app à jour')
+  if (data?.app !== APP || typeof data.format !== 'number') throw new Error('ce fichier n’est pas un export de Yomishiori')
+  if (data.format > FORMAT) throw new Error('export d’une version plus récente de Yomishiori : mets l’app à jour')
   const nBooks = await importBooks(Array.isArray(data.books) ? data.books : [])
   const added = await importItems(Array.isArray(data.words) ? data.words : [], Array.isArray(data.kanji) ? data.kanji : [])
   await loadScans()

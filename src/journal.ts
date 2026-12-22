@@ -47,7 +47,7 @@ export function startJournal(): Crash | null {
       at: running.at,
       step: running.step,
       report: [
-        'Shiori, rapport de plantage',
+        'Yomishiori, rapport de plantage',
         `Version : ${running.version}`,
         `Fermée le : ${new Date(running.at).toLocaleString('fr-FR')}`,
         `Appareil : ${navigator.userAgent}`,

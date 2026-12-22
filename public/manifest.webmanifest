@@ -1,6 +1,6 @@
 {
-  "name": "Shiori",
-  "short_name": "Shiori",
+  "name": "Yomishiori",
+  "short_name": "Yomishiori",
   "description": "Lire le japonais : furigana et sens des mots sur un texte scanné avec la caméra.",
   "start_url": "./",
   "scope": "./",
