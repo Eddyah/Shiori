@@ -6,9 +6,12 @@
   // screen (`#intro`) and the screen fades away. 1.6 s, 0.35 s still, then
   // about 0.7 s. Played at a cold launch only (not after a version reload,
   // which keeps the session), never with « Animations » off or reduced
-  // motion; a tap skips it.
+  // motion; a tap skips it. Behind it, dark washi (chosen by the user on
+  // 2026-12-22 among three filmed backgrounds, .../ouverture/washi/, 1): it
+  // fades in from the plain sumi that iOS shows before the page.
   import { onMount } from 'svelte'
   import { moving } from './motion'
+  import washi from '../assets/patterns/washi-launch.svg'
 
   // home: the home screen is what comes after (Scanner tab, no presentation).
   let { onend, home }: { onend: () => void; home: () => boolean } = $props()
@@ -27,6 +30,7 @@
 
   let root: HTMLDivElement
   let box: HTMLDivElement
+  let paper: HTMLDivElement
   let name: HTMLDivElement
   let book: SVGGElement
   let strip: SVGGElement
@@ -48,6 +52,7 @@
     let start = 0
     let target: { x: number; y: number; size: number; nx: number; ny: number } | null = null
     let stopped = false
+    let skipped = false
     const finish = () => {
       if (stopped) return
       stopped = true
@@ -73,7 +78,7 @@
     }
 
     const frame = (now: number) => {
-      if (!start) start = now
+      if (!start) start = skipped ? now - (END + HOLD) * 1000 : now
       const t = (now - start) / 1000
       const W = innerWidth
       const H = innerHeight
@@ -97,6 +102,7 @@
       const sw = t < 1.0 ? L(0, 16, P(t, 0.45, 1.0)) : 16 * Math.exp(-5 * tt) * Math.cos(tt * 13) * (tt > 0.6 ? 1 - P(tt, 0.6, 0.9) : 1)
       box.style.transform = `translate(${x}px, ${y}px) scale(${size / 160})`
       box.style.opacity = String(P(t, 0, 0.15))
+      paper.style.opacity = String(P(t, 0, 0.3))
       book.setAttribute('transform', `translate(80 0) scale(${L(0.06, 1, o)} 1) translate(-80 0)`)
       strip.setAttribute('transform', `translate(0 ${ty}) rotate(${rot * 0.35} 80 28)`)
       strip.setAttribute('opacity', String(P(t, 0.42, 0.52)))
@@ -116,7 +122,9 @@
     }
 
     // A tap: straight to the move (or the fade), never back.
+    // Before the first frame (files still loading), it is kept for then.
     const skip = () => {
+      skipped = true
       if (start && performance.now() - start < (END + HOLD) * 1000) start = performance.now() - (END + HOLD) * 1000
     }
     root.addEventListener('pointerdown', skip)
@@ -129,8 +137,12 @@
       .then(async (svg) => {
         parts = split(svg)
         if (!parts) return finish()
-        // The name in the title font, as on the home screen.
-        await Promise.race([document.fonts.load('800 42px "Shippori Mincho"'), new Promise((r) => setTimeout(r, 400))])
+        // The name in the title font, as on the home screen, and the paper,
+        // so that neither shows up halfway.
+        const img = new Image()
+        img.src = washi
+        const ready = Promise.allSettled([document.fonts.load('800 42px "Shippori Mincho"'), img.decode()])
+        await Promise.race([ready, new Promise((r) => setTimeout(r, 400))])
         clearTimeout(timeout)
         if (stopped) return
         requestAnimationFrame(() => (raf = requestAnimationFrame(frame)))
@@ -145,6 +157,7 @@
 </script>
 
 <div class="launch" bind:this={root} aria-hidden="true">
+  <div class="washi" bind:this={paper} style:--w={`url("${washi}")`}></div>
   <div class="box" bind:this={box}>
     <svg viewBox="0 0 160 160" width="160" height="160">
       {#if parts}{@html parts.defs}{/if}
@@ -167,6 +180,7 @@
 <style>
   /* Over everything, the tab bar and the presentation included. */
   .launch { position: fixed; inset: 0; z-index: 200; background: #1c1c1c; overflow: hidden; touch-action: none; }
+  .washi { position: absolute; inset: 0; opacity: 0; background: var(--w) 0 0 / 480px, radial-gradient(ellipse 90% 62% at 50% 45%, #2b2824, #1c1c1c); will-change: opacity; }
   .box { position: absolute; left: 0; top: 0; width: 160px; height: 160px; transform-origin: 0 0; opacity: 0; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.4)); will-change: transform; }
   .box svg { display: block; overflow: visible; }
   .name { position: absolute; left: 0; top: 0; white-space: nowrap; color: #ede6d6; font: 800 42px/1.05 var(--title); opacity: 0; will-change: transform; }

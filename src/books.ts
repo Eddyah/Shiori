@@ -10,7 +10,18 @@ import { run } from './db'
 import { scans, putScan } from './history'
 import { clearBook } from './mywords'
 
-export type Book = { id: string; title: string; created: number }
+/** `look`: its cover (colour and motif, src/lib/BookCover.svelte), given once
+ *  and kept, so that a book is always recognised by its colour. */
+export type Book = { id: string; title: string; created: number; look?: number }
+export const LOOKS = 6
+
+/** The least used cover, the first one when several are. */
+function freeLook(list: Book[]) {
+  const used = Array<number>(LOOKS).fill(0)
+  for (const b of list) if (b.look !== undefined) used[b.look % LOOKS]++
+  return used.indexOf(Math.min(...used))
+}
+const isLook = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < LOOKS
 
 export const books = writable<Book[]>([]) // newest first
 export const booksError = writable('')
@@ -27,7 +38,14 @@ let loaded: Promise<void> | null = null
 export function loadBooks(): Promise<void> {
   loaded ??= run<Book[]>('books', 'readonly', (s) => s.getAll())
     .then((all) => {
-      books.set(all.sort((a, b) => b.created - a.created))
+      all.sort((a, b) => b.created - a.created)
+      // Books made before covers existed (2026-12-22): oldest first.
+      for (const b of [...all].reverse()) {
+        if (isLook(b.look)) continue
+        b.look = freeLook(all)
+        void run('books', 'readwrite', (s) => s.put(b)).catch(fail)
+      }
+      books.set(all)
       // The book in progress was deleted (or another phone's backup).
       const cur = get(currentBook)
       if (cur && !all.some((b) => b.id === cur)) currentBook.set(null)
@@ -43,7 +61,7 @@ export const bookTitle = (id: string | null | undefined) => (id ? (get(books).fi
 
 export async function addBook(title: string): Promise<Book> {
   await loadBooks()
-  const b: Book = { id: `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, title: title.trim() || 'Sans titre', created: Date.now() }
+  const b: Book = { id: `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, title: title.trim() || 'Sans titre', created: Date.now(), look: freeLook(get(books)) }
   books.update((l) => [b, ...l])
   await run('books', 'readwrite', (s) => s.put(b)).catch(fail)
   return b
@@ -93,7 +111,7 @@ export async function importBooks(list: Book[]): Promise<number> {
   const have = new Set(get(books).map((b) => b.id))
   const add = list.filter((b) => b && typeof b.id === 'string' && typeof b.title === 'string' && !have.has(b.id))
   for (const b of add) {
-    const rec: Book = { id: b.id, title: b.title, created: typeof b.created === 'number' ? b.created : Date.now() }
+    const rec: Book = { id: b.id, title: b.title, created: typeof b.created === 'number' ? b.created : Date.now(), look: isLook(b.look) ? b.look : freeLook(get(books)) }
     await run('books', 'readwrite', (s) => s.put(rec))
     books.update((l) => [...l, rec].sort((x, y) => y.created - x.created))
   }

@@ -6,8 +6,8 @@
   import WordSheet from './WordSheet.svelte'
   import KanjiSheet from './KanjiSheet.svelte'
   import { kanjiOf } from '../../kanji'
-  import { cubicIn, cubicOut } from 'svelte/easing'
-  import { fade, ms } from '../motion'
+  import { cubicIn, cubicOut, quadOut } from 'svelte/easing'
+  import { fade, ms, release, RELEASE } from '../motion'
 
   const top = $derived<SheetEntry | undefined>($sheets[$sheets.length - 1])
   // Which way the content slides when the top sheet changes: forward (a
@@ -36,13 +36,14 @@
   }
   // Swipe the sheet down to close it (asked by the user on 2026-12-21): from
   // its top bar, or from its content once scrolled to the top. Let go past
-  // 70 pt, or flicked down, and it closes as fast as the bottom panel does
-  // (asked by the user on 2026-12-21: it felt slow); otherwise it springs back.
+  // 70 pt, or flicked down, and it closes from there at the finger's pace, as
+  // the bottom panel does (2026-12-22); otherwise it springs back.
   let sheetEl = $state<HTMLElement>()
   let drag = $state(0)
   let settling = $state(false)
-  // Closed by a swipe: it leaves at once, from where the finger let go.
+  // Closed by a swipe: it leaves from where the finger let go, at its speed.
   let swiped = false
+  let letGo = 0 // px per ms
   $effect(() => {
     const el = sheetEl
     if (!el) return
@@ -81,6 +82,7 @@
         const flick = e.timeStamp - lastT < 80 && speed > 0.5
         if (drag > 70 || flick) {
           swiped = true
+          letGo = e.timeStamp - lastT < 80 ? speed : 0
           closeSheets()
         }
         else {
@@ -101,30 +103,32 @@
       el.removeEventListener('touchcancel', end)
     }
   })
-  // Opening slides the sheet up; closing slides it down from where the
+  // Opening slides the sheet up, slowly enough to be followed (0.3 s was too
+  // fast for the user, 2026-12-22); closing slides it down from where the
   // finger left it.
+  const OPEN = 480
   function sheetIn(node: Element) {
     const h = (node as HTMLElement).offsetHeight
-    return { duration: ms(300), easing: cubicOut, css: (_t: number, u: number) => `transform:translateY(${u * h}px)` }
+    return { duration: ms(OPEN), easing: quadOut, css: (_t: number, u: number) => `transform:translateY(${u * h}px)` }
   }
   function sheetOut(node: Element) {
     const h = (node as HTMLElement).offsetHeight
     const from = drag
-    if (swiped) return { duration: ms(110), easing: cubicOut, css: (_t: number, u: number) => `transform:translateY(${from + u * (h - from)}px)` }
+    if (swiped) return { duration: ms(RELEASE), easing: release(letGo, h - from, RELEASE), css: (_t: number, u: number) => `transform:translateY(${from + u * (h - from)}px)` }
     return { duration: ms(240), easing: cubicIn, css: (_t: number, u: number) => `transform:translateY(${from + u * (h - from)}px)` }
   }
   function fadeOut(node: Element) {
-    return fade(node, { duration: swiped ? 110 : 200 })
+    return fade(node, { duration: swiped ? RELEASE : 200 })
   }
   function slideIn(_: Element) {
-    const x = 28 * dir
-    return { duration: ms(220), easing: cubicOut, css: (t: number, u: number) => `opacity:${t};transform:translateX(${u * x}px)` }
+    const x = 44 * dir
+    return { duration: ms(380), easing: quadOut, css: (t: number, u: number) => `opacity:${t};transform:translateX(${u * x}px)` }
   }
   // Once closed, the next sheet starts undragged.
   $effect(() => {
     if (!top) {
       drag = 0
-      setTimeout(() => (swiped = false), 150)
+      setTimeout(() => (swiped = false), RELEASE + 40)
     }
   })
 
@@ -136,7 +140,7 @@
 <svelte:window onkeydown={onkey} />
 
 {#if top}
-  <div class="overlay" role="presentation" onclick={closeSheets} in:fade out:fadeOut style:opacity={drag ? Math.max(0.2, 1 - drag / 500) : undefined}></div>
+  <div class="overlay" role="presentation" onclick={closeSheets} in:fade={{ duration: OPEN }} out:fadeOut style:opacity={drag ? Math.max(0.2, 1 - drag / 500) : undefined}></div>
   <div
     class={['sheet', { settling }]}
     role="dialog"
@@ -180,6 +184,8 @@
 {/if}
 
 <style>
+  /* Layers of their own: the paper is painted once, not at each frame. */
+  .overlay, .sheet { will-change: transform, opacity; }
   .overlay { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.45); }
   .sheet {
     position: fixed; z-index: 61; left: 0; right: 0; bottom: 0; top: max(72px, calc(env(safe-area-inset-top) + 40px));

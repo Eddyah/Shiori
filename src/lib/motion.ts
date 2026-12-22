@@ -21,6 +21,17 @@ reduced.addEventListener('change', update)
 export const moving = () => !still
 export const ms = (d: number) => (still ? 0 : d)
 
+/** Easing of a sheet or panel let go by the finger: it leaves at the finger's
+ *  speed (px per ms), then goes on without a jolt. A fixed ease-out started
+ *  far faster than the finger (« trop rapide », « pas saccadé », 2026-12-22). */
+export function release(speed: number, distance: number, duration: number) {
+  const a = Math.min(2.6, Math.max(0.3, (speed * duration) / Math.max(1, distance)))
+  const b = 1.1 // still moving when it leaves the screen
+  return (t: number) => a * (t ** 3 - 2 * t * t + t) + 3 * t * t - 2 * t ** 3 + b * (t ** 3 - t * t)
+}
+/** How long it takes (0.11 s at first for the sheets, too fast for the user). */
+export const RELEASE = 320
+
 /** A tab's screen comes in: fades in while rising a few points. */
 export function viewIn(_: Element, { y = 10, duration = 220 } = {}): TransitionConfig {
   return { duration: ms(duration), easing: cubicOut, css: (t, u) => `opacity:${t};transform:translateY(${u * y}px)` }

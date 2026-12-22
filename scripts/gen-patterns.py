@@ -5,7 +5,8 @@ Traditional motifs, one seamless tile each: asanoha (screen headers, quiz
 banner) and one per JLPT level for the bookmark of the kanji sheet: yagasuri
 (N5), seigaiha (N4), shippo (N3), hishi (N2), kikko (N1). They are used as CSS
 masks, so their colour comes from the style sheet. washi-*.svg are tiles of
-paper fibres drawn on the backgrounds, for a cream and for a sumi paper.
+paper fibres drawn on the backgrounds, for a cream and for a sumi paper;
+washi-launch.svg, for the launch screen, has longer, straighter ones.
 
 Drawn from geometry and a fixed random seed: same output at each run.
 Usage: python3 scripts/gen-patterns.py
@@ -96,6 +97,20 @@ def yagasuri():
     write('yagasuri', 20, 24, f'<path d="{d}"/>')
 
 
+def wrapped(pts, size):
+    # A curve, repeated where it goes over an edge of the tile.
+    xs, ys, d = [p[0] for p in pts], [p[1] for p in pts], ''
+    for ox in (-size, 0, size):
+        for oy in (-size, 0, size):
+            if max(xs) + ox < -1 or min(xs) + ox > size + 1 or max(ys) + oy < -1 or min(ys) + oy > size + 1:
+                continue
+            q = [(p[0] + ox, p[1] + oy) for p in pts]
+            d += f'M{n(q[0][0])} {n(q[0][1])}'
+            for i in range(1, len(q) - 1):
+                d += f'Q{n(q[i][0])} {n(q[i][1])} {n((q[i][0] + q[i + 1][0]) / 2)} {n((q[i][1] + q[i + 1][1]) / 2)}'
+    return d
+
+
 def washi(name, colour, strongest, seed, count=150):
     # Curved fibres that go on from one tile to the next, in 3 strengths.
     random.seed(seed)
@@ -108,17 +123,31 @@ def washi(name, colour, strongest, seed, count=150):
             x, y = x + 7 * math.cos(a), y + 7 * math.sin(a)
             a += bend + random.uniform(-0.18, 0.18)
         k = random.randrange(3)
-        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-        for ox in (-size, 0, size):
-            for oy in (-size, 0, size):
-                if max(xs) + ox < -1 or min(xs) + ox > size + 1 or max(ys) + oy < -1 or min(ys) + oy > size + 1:
-                    continue
-                q = [(p[0] + ox, p[1] + oy) for p in pts]
-                s = f'M{n(q[0][0])} {n(q[0][1])}'
-                for i in range(1, len(q) - 1):
-                    s += f'Q{n(q[i][0])} {n(q[i][1])} {n((q[i][0] + q[i + 1][0]) / 2)} {n((q[i][1] + q[i + 1][1]) / 2)}'
-                by[k] += s
+        by[k] += wrapped(pts, size)
     body = ''.join(f'<path stroke-opacity="{strongest * f:.3f}" stroke-width="{w}" d="{d}"/>' for d, f, w in zip(by, (0.4, 0.7, 1), (0.9, 0.6, 0.5)))
+    write(name, size, size, f'<g fill="none" stroke="{colour}" stroke-linecap="round">{body}</g>')
+
+
+def kozo(name, colour, strongest, seed):
+    # Launch screen: fine mulberry fibres that mostly lie one way, a few long
+    # ones over them and flecks of bark (chosen on 2026-12-22 from videos).
+    random.seed(seed)
+    size, body = 480, ''
+    for count, lo, hi, bend, w, f in ((190, 3, 6, 0.1, 0.45, 0.45), (70, 6, 13, 0.06, 0.6, 0.8), (16, 14, 26, 0.035, 0.8, 1)):
+        d = ''
+        for _ in range(count):
+            x, y = random.random() * size, random.random() * size
+            a = random.gauss(0.5, 0.75) + random.choice((0, math.pi))
+            b, pts = random.uniform(-bend, bend), []
+            for _ in range(random.randint(lo, hi)):
+                pts.append((x, y))
+                x, y = x + 8 * math.cos(a), y + 8 * math.sin(a)
+                a += b + random.uniform(-0.05, 0.05)
+            d += wrapped(pts, size)
+        body += f'<path stroke-opacity="{strongest * f:.3f}" stroke-width="{w}" d="{d}"/>'
+    spots = [(random.uniform(5, size - 5), random.uniform(5, size - 5)) for _ in range(46)]
+    d = ''.join(f'M{n(x)} {n(y)}l{n(random.uniform(-4, 4))} {n(random.uniform(-4, 4))}' for x, y in spots)
+    body += f'<path stroke-opacity="{strongest * 1.1:.3f}" stroke-width="1.3" d="{d}"/>'
     write(name, size, size, f'<g fill="none" stroke="{colour}" stroke-linecap="round">{body}</g>')
 
 
@@ -131,3 +160,4 @@ kikko()
 yagasuri()
 washi('washi-cream', '#785c34', 0.26, 7)
 washi('washi-sumi', '#ede6d6', 0.1, 3)
+kozo('washi-launch', '#ede6d6', 0.22, 5)

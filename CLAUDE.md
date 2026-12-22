@@ -192,13 +192,17 @@ This file guides Claude when working in this repo.
   previous one (which stays still under it; towards the scanner it fades
   out over the camera, and the scanner is hidden only once the next screen
   is in); Réglages slides from the right; the tab bar slides down for a
-  frozen image or a photo and back; sheets slide up, and down when closed;
-  moving to another sheet of the stack slides its content sideways. Swipe a
+  frozen image or a photo and back; sheets slide up in 0.48 s, and down when closed;
+  moving to another sheet of the stack (word → kanji) slides its content
+  sideways in 0.38 s (0.3 and 0.22 s at first, too fast for the user,
+  2026-12-22). Swipe a
   sheet down to close it (asked 2026-12-21): from its top bar, or from its
   content once scrolled to the top; past 70 pt (like the bottom panel) or
-  flicked, it closes from where the finger left it in 0.11 s (the user found
-  the first version, a fifth of its height and 0.24 s, slow), else springs
-  back. Test: `scripts/test/motion.cjs`.
+  flicked, it closes from where the finger left it, at the finger's speed
+  (`release` in `motion.ts`), in 0.32 s; else it springs back. The scan panel
+  closed by the user slides out the same way (class `leaving`; it used to
+  vanish at once). 0.11 s was too fast for her, but she does not want it
+  jerky either (2026-12-22). Test: `scripts/test/motion.cjs`.
 - « Animations » setting (asked by the user on 2026-12-21, Réglages →
   Apparence, on by default, `motion`): off, or when the iPhone asks for
   reduced motion, `src/lib/motion.ts` gives 0 to every transition and puts
@@ -250,6 +254,17 @@ This file guides Claude when working in this repo.
   - Réglages kept sober on purpose (see her « too much » above);
   - tab bar: the current tab's icon is filled for Carnet, Quiz and Historique
     (asked 2026-12-22), not Scanner's, which is only corners.
+  - Historique (mockup validated 2026-12-22): asanoha behind the title; each
+    scan is mounted on cream paper, laid a little askew, with a small ribbon in
+    its book's colour (« Par jour » only); « Par livre » shows the books as
+    Japanese-bound covers in two columns (`src/lib/BookCover.svelte`: 6
+    colours `--c0` to `--c5`, one motif each, title on a paper slip, vermilion
+    bookmark on the « livre en cours »), and « Sans livre » as a dashed tile
+    with two of its scans; a book's page has its cover next to the same buttons
+    as before. A book keeps its cover: `look` (0 to 5) in the database, the
+    least used one when it is created, given at load to older books. Local
+    screenshots: the fallback font of the cloud machine (WenQuanYi) stacks
+    vertical kanji on top of each other; the iPhone's Hiragino does not.
   Motifs and fibres are SVG tiles written by `scripts/gen-patterns.py` into
   `src/assets/patterns/` (no bitmap: images are banned from the repo), used as
   CSS masks. The scan screen, the panel and the page are unchanged. Not
@@ -258,7 +273,10 @@ This file guides Claude when working in this repo.
   (both themes).
 - Launch screen « Le marque-page » (chosen by the user on 2026-12-21 among
   three filmed mockups, `/mnt/project-files/design/ouverture/`, sumi
-  background in both themes): `src/lib/Launch.svelte`, over everything. The
+  background in both themes; since 2026-12-22 dark washi with visible fibres,
+  `washi-launch.svg`, chosen among three videos in `ouverture/washi/`, fading
+  in over 0.3 s from the plain sumi iOS shows first): `src/lib/Launch.svelte`,
+  over everything. The
   logo (`public/logo.svg` split into book, bookmark strip and tassel) opens,
   the bookmark drops in and its tassel swings, the name fades in (1.6 s);
   0.35 s still; then logo and name slide to the home screen's (`#intro`,

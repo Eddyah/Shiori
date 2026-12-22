@@ -92,6 +92,32 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(66), ok ? 
     await p.locator('.sheet button', { hasText: 'Dans le carnet' }).waitFor({ timeout: 3000 })
     await p.locator('.sheet button[aria-label="Fermer"]').click()
     await p.waitForTimeout(500)
+    // Swiped down, the panel slides out (it used to vanish at once, 2026-12-22).
+    await p.evaluate(() => { window.__slide = (q) => {
+      const at = [], t0 = performance.now()
+      const tick = () => {
+        const e = document.querySelector(q), r = e?.getBoundingClientRect()
+        if (!r?.height || performance.now() - t0 > 2500) return (window.__slid = at)
+        at.push([performance.now() - t0, r.top])
+        requestAnimationFrame(tick)
+      }
+      window.__slid = null
+      tick()
+    } })
+    const cdp = await ctx.newCDPSession(p)
+    const bar = await p.locator('#sheet .grip').boundingBox()
+    const x = bar.x + bar.width / 2, y = bar.y + 4
+    const touch = (type, dy) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: y + dy }] })
+    await touch('touchStart', 0)
+    for (let i = 1; i <= 10; i++) { await touch('touchMove', i * 9); await p.waitForTimeout(20) }
+    await touch('touchEnd')
+    await p.evaluate(() => window.__slide('#sheet'))
+    await p.waitForFunction(() => window.__slid)
+    const slid = await p.evaluate(() => window.__slid)
+    const last = slid.length ? Math.round(slid[slid.length - 1][0]) : 0
+    const down = slid.every((s, i) => !i || s[1] >= slid[i - 1][1] - 0.5)
+    check(`${tag}: panel swiped down ${motion ? 'slides out' : 'goes at once'} (${last} ms, ${slid.length} frames)`, down && (motion ? last > 200 && last < 480 : last < 60))
+    check(`${tag}: panel closed afterwards`, !(await p.isVisible('#sheet')) && !(await p.evaluate(() => document.getElementById('sheet').classList.contains('leaving'))))
     // The live camera: the page held after 0.5 s still (the fake camera
     // counts as still), without a flash (removed 2026-12-22): nothing laid
     // over the stage while it freezes.

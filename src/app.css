@@ -41,6 +41,8 @@
   --l5: #6fb3c4; --l4: #dcae45; --l3: #74b594; --l2: #aea1dc; --l1: #dc8aa5;
   --paper: #e9e0cd;
   --washi: url('./assets/patterns/washi-sumi.svg');
+  /* Covers of the books (src/lib/BookCover.svelte), both themes. */
+  --c0: #2f4a73; --c1: #8a3440; --c2: #5f6b3c; --c3: #7a5236; --c4: #5b4a7d; --c5: #2c6468;
 }
 :root.cut-viewport { --safe-bottom: 0px; }
 :root[data-theme='light'] {

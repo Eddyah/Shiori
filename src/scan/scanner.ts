@@ -16,7 +16,7 @@ import { loadMyWords, myKanji, myWords, wordId } from '../mywords'
 import { masteredFrom, masteredMask, rubyMastered, signature, type Mastered } from './mastered'
 import { IMAGE_SIDE, THUMB_SIDE, japaneseCount, jpeg, loadScans, newScanId, putScan, samePage, scans, type ScanEntry } from '../history'
 import { currentBook, setScansBook } from '../books'
-import { moving } from '../lib/motion'
+import { moving, release, RELEASE } from '../lib/motion'
 
 // First of all: report of the previous crash, if there was one.
 const crash = startJournal()
@@ -1623,6 +1623,7 @@ function refreshSheet() {
   // 2026-12-21).
   if (sheet.hidden && moving())
     sheet.animate([{ transform: 'translateY(48px)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' })
+  stopLeaving()
   sheet.hidden = false
   sheet.classList.toggle('peek', peeking())
   sheetTitle.textContent = sheetMode !== 'auto' ? 'Texte de la bulle' : sheetLabel(list)
@@ -1907,13 +1908,39 @@ sheet.addEventListener('click', (e) => {
   draw()
 })
 
-function closeSheet(byUser = true) {
+// Closed by the user, the panel slides out from where it is, at the speed of
+// the finger that let it go (it used to vanish at once, too abrupt for her,
+// 2026-12-22). It counts as closed (`hidden`) from the start: class `leaving`
+// only keeps it on screen, out of reach, until the slide ends.
+let leaving: Animation | null = null
+function stopLeaving() {
+  sheet.classList.remove('leaving')
+  if (leaving) sheet.classList.toggle('peek', !!sheetMode && peeking())
+  leaving?.cancel()
+  leaving = null
+}
+function slideOut(speed: number) {
+  stopLeaving()
+  if (sheet.hidden || !moving()) return
+  const from = Math.max(0, dragDy)
+  const way = Math.max(1, stageEl.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top)
+  const ease = release(speed, way, RELEASE)
+  const frames = Array.from({ length: 21 }, (_, i) => ({ transform: `translateY(${from + ease(i / 20) * way}px)`, opacity: Math.min(1, 2 - i / 10) }))
+  sheet.classList.add('leaving')
+  const a = (leaving = sheet.animate(frames, { duration: RELEASE, fill: 'forwards' }))
+  a.onfinish = () => leaving === a && stopLeaving()
+}
+
+function closeSheet(byUser = true, speed = 0) {
+  if (byUser) slideOut(speed)
+  else stopLeaving()
+  dragDy = 0
   if (byUser && sheetMode === 'auto') for (const b of tightBubbles) dismissed.add(b.text)
   sheetSeq++
   sheetMode = null
   sheetKey = ''
   sheetExpanded = false
-  sheet.classList.remove('peek')
+  if (!leaving) sheet.classList.remove('peek')
   sheet.hidden = true
   sheet.style.transform = ''
   selectedPoint = null
@@ -1945,14 +1972,20 @@ function updateShift() {
 // or from the text when it is already scrolled to the top.
 let dragY: number | null = null
 let dragDy = 0
+let dragV = 0 // px per ms
+let dragT = 0
 sheet.addEventListener('touchstart', (e) => {
   const onText = sheetText.contains(e.target as Node)
   dragY = !onText || sheetText.scrollTop <= 0 ? e.touches[0].clientY : null
   dragDy = 0
+  dragV = 0
 }, { passive: true })
 sheet.addEventListener('touchmove', (e) => {
   if (dragY === null) return
-  dragDy = e.touches[0].clientY - dragY
+  const dy = e.touches[0].clientY - dragY
+  if (dragT && e.timeStamp > dragT) dragV = (dy - dragDy) / (e.timeStamp - dragT)
+  dragT = e.timeStamp
+  dragDy = dy
   // It follows the finger at once, downwards only.
   sheet.style.transition = 'none'
   if (dragDy <= 0) {
@@ -1962,12 +1995,12 @@ sheet.addEventListener('touchmove', (e) => {
   e.preventDefault()
   sheet.style.transform = `translateY(${dragDy}px)`
 }, { passive: false })
-sheet.addEventListener('touchend', () => {
+sheet.addEventListener('touchend', (e) => {
   if (dragY === null) return
   dragY = null
   if (dragDy > 70) {
     sheet.style.transition = ''
-    return closeSheet()
+    return closeSheet(true, e.timeStamp - dragT < 80 ? dragV : 0)
   }
   // Let go: back in place, without a bounce.
   sheet.style.transition = moving() ? 'transform 0.2s ease-out' : ''

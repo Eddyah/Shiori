@@ -5,7 +5,9 @@
   // reopens it on the Scanner (no new read). « Modifier » to erase some, or
   // put them into a book. « Par jour / Par livre » (books asked by the user
   // on 2026-12-21, src/books.ts): each book with its scans, words added, and
-  // « Livre en cours », Renommer, Supprimer.
+  // « Livre en cours », Renommer, Supprimer. Look validated on 2026-12-22:
+  // scans mounted on cream paper with a small ribbon in their book's colour,
+  // books as Japanese-bound covers (src/lib/BookCover.svelte).
   import { onDestroy } from 'svelte'
   import Icon from '../lib/Icon.svelte'
   import { firstLine, historyError, loadScans, removeScans, scans, type ScanEntry } from '../history'
@@ -13,6 +15,7 @@
   import { exportSize } from '../backup'
   import { mb, plural, runExport, runImport } from '../lib/backupText'
   import { kataToHira } from '../kana'
+  import BookCover from '../lib/BookCover.svelte'
   import BookPicker from '../lib/BookPicker.svelte'
   import { addBook, books, currentBook, loadBooks, removeBook, renameBook, setScansBook, type Book } from '../books'
 
@@ -61,6 +64,11 @@
       return { b, list, words, last: list[0]?.at ?? b.created }
     }),
   )
+  // « 12 pages · 8 mots ajoutés »
+  const bookMeta = (s: { list: ScanEntry[]; words: number }) =>
+    [plural(s.list.length, 'page'), ...(s.words ? [`${s.words} mot${s.words > 1 ? 's' : ''} ajouté${s.words > 1 ? 's' : ''}`] : [])].join(' · ')
+  const lookOf = (e: ScanEntry) => (e.book ? $books.find((b) => b.id === e.book)?.look : undefined)
+  const own = $derived(shelf.find((x) => x.b.id === openBook)) // the open book's row
   const loose = $derived(found.filter((e) => inBook(e, '')))
   async function createBook(ev: SubmitEvent) {
     ev.preventDefault()
@@ -184,7 +192,15 @@
   }
 </script>
 
+{#snippet photo(e: ScanEntry, ribbon = true)}
+  <span class="photo paper">
+    <img class="thumb" src={thumbUrl(e)} alt="" />
+    {#if ribbon && lookOf(e) !== undefined}<span class="ribbon" style:background="var(--c{lookOf(e)})" aria-hidden="true"></span>{/if}
+  </span>
+{/snippet}
+
 <section class={['screen', { editing }]} aria-labelledby="history-title">
+  <div class="asanoha" aria-hidden="true"></div>
   <div class="screen-head">
     <div>
       <h2 id="history-title">Historique</h2>
@@ -250,26 +266,22 @@
         <p>Crée un livre, puis choisis-le en haut de l’écran du Scanner (« Aucun livre ») : tes prochains scans y seront rangés. Avec « Modifier », tu peux aussi y ranger des scans déjà faits.</p>
       </div>
     {:else}
-      <ul class="card list books">
+      <ul class="books">
         {#each shelf as s (s.b.id)}
           <li>
             <button type="button" onclick={() => enterBook(s.b.id)}>
-              {#if s.list[0]}<img class="thumb" src={thumbUrl(s.list[0])} alt="" />{:else}<span class="thumb cover" aria-hidden="true"><Icon name="book" size={22} /></span>{/if}
-              <span class="main">
-                <span class="bt">{s.b.title}</span>
-                <span class="m">{[plural(s.list.length, 'page'), ...(s.words ? [`${s.words} mot${s.words > 1 ? 's' : ''} ajouté${s.words > 1 ? 's' : ''}`] : []), dayLabel(s.last)].join(' · ')}</span>
-                {#if $currentBook === s.b.id}<span class="cur">Livre en cours</span>{/if}
-              </span>
-              <span class="chev" aria-hidden="true"><Icon name="chevron" size={18} /></span>
+              <BookCover title={s.b.title} look={s.b.look} current={$currentBook === s.b.id} />
+              <span class="bt">{s.b.title}</span>
+              <span class="m">{bookMeta(s)}</span>
             </button>
           </li>
         {/each}
         {#if loose.length}
           <li>
             <button type="button" onclick={() => enterBook('')}>
-              <span class="thumb cover none" aria-hidden="true"></span>
-              <span class="main"><span class="bt dim">Sans livre</span><span class="m">{plural(loose.length, 'scan')}</span></span>
-              <span class="chev" aria-hidden="true"><Icon name="chevron" size={18} /></span>
+              <span class="loose" aria-hidden="true">{#each loose.slice(0, 2).reverse() as e (e.id)}{@render photo(e, false)}{/each}</span>
+              <span class="bt">Sans livre</span>
+              <span class="m">{plural(loose.length, 'scan')}</span>
             </button>
           </li>
         {/if}
@@ -280,22 +292,28 @@
       <div class="bookhead">
         <button type="button" class="back" onclick={() => (openBook = null)}><Icon name="back" size={18} />Livres</button>
         {#if book}
-          {#if renaming}
-            <form class="new" onsubmit={(ev) => { ev.preventDefault(); void renameBook(book.id, renaming).then(() => (renaming = '')) }}>
-              <input bind:value={renaming} aria-label="Nouveau titre" autocomplete="off" enterkeyhint="done" />
-              <button type="submit" class="btn seal" disabled={!renaming.trim()}>OK</button>
-            </form>
-          {:else}
-            <h3 class="booktitle">{book.title}</h3>
-          {/if}
-          <div class="bookbtns">
-            {#if $currentBook === book.id}
-              <button type="button" class="chip on" onclick={() => currentBook.set(null)}><Icon name="check" size={14} />Livre en cours</button>
-            {:else}
-              <button type="button" class="chip" onclick={() => currentBook.set(book.id)}>En faire le livre en cours</button>
-            {/if}
-            <button type="button" class="chip" onclick={() => (renaming = book.title)}>Renommer</button>
-            <button type="button" class="chip" onclick={() => (confirmDelete = !confirmDelete)}>Supprimer</button>
+          <div class="bookrow">
+            <div class="bookcover"><BookCover title={book.title} look={book.look} current={$currentBook === book.id} /></div>
+            <div class="bookinfo">
+              {#if renaming}
+                <form class="new" onsubmit={(ev) => { ev.preventDefault(); void renameBook(book.id, renaming).then(() => (renaming = '')) }}>
+                  <input bind:value={renaming} aria-label="Nouveau titre" autocomplete="off" enterkeyhint="done" />
+                  <button type="submit" class="btn seal" disabled={!renaming.trim()}>OK</button>
+                </form>
+              {:else}
+                <h3 class="booktitle">{book.title}</h3>
+              {/if}
+              {#if own}<p class="m">{bookMeta(own)}</p>{/if}
+              <div class="bookbtns">
+                {#if $currentBook === book.id}
+                  <button type="button" class="chip on" onclick={() => currentBook.set(null)}><Icon name="check" size={14} />Livre en cours</button>
+                {:else}
+                  <button type="button" class="chip" onclick={() => currentBook.set(book.id)}>En faire le livre en cours</button>
+                {/if}
+                <button type="button" class="chip" onclick={() => (renaming = book.title)}>Renommer</button>
+                <button type="button" class="chip" onclick={() => (confirmDelete = !confirmDelete)}>Supprimer</button>
+              </div>
+            </div>
           </div>
           {#if confirmDelete}
             <div class="card confirm">
@@ -327,7 +345,7 @@
                 {#if editing}
                   <span class="check" aria-hidden="true">{#if picked.has(e.id)}<Icon name="check" size={16} />{/if}</span>
                 {/if}
-                <img class="thumb" src={thumbUrl(e)} alt="" />
+                {@render photo(e, view === 'days')}
                 <span class="main">
                   <span class="t" lang="ja">{firstLine(e.text)}</span>
                   <span class="m">{meta(e)}</span>
@@ -367,14 +385,22 @@
   .new { display: flex; gap: 8px; margin-bottom: 12px; }
   .new input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--card); color: var(--ink); font-size: 16px; outline: none; }
   .new .btn { height: 44px; padding: 0 14px; }
-  .bt { font-size: 17px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dim { color: var(--ink2); font-weight: 600; }
-  .cur { align-self: flex-start; margin-top: 2px; padding: 2px 8px; border-radius: 10px; background: var(--seal); color: var(--on-seal); font-size: 11px; font-weight: 700; }
-  .cover { display: flex; align-items: center; justify-content: center; background: var(--deep); color: var(--shu); }
-  .cover.none { background: var(--deep); }
+  .books { list-style: none; margin: 20px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 24px 20px; }
+  .books button { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
+  .bt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; margin: 10px 2px 0; overflow: hidden; font-size: 15px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+  .books .m { margin: 0 2px; }
+  .loose { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 3 / 4; border: 1.5px dashed var(--line); border-radius: 5px; }
+  .loose .photo { position: absolute; transform: rotate(5deg) translate(12px, -4px); }
+  .loose .photo + .photo { transform: rotate(-7deg) translate(-12px, 6px); }
+  .loose .photo:only-child { transform: rotate(-3deg); }
   .bookhead { margin-bottom: 6px; }
+  .bookrow { display: flex; gap: 18px; margin: 12px 0 6px; }
+  .bookcover { flex: none; width: 116px; }
+  .bookinfo { flex: 1; }
+  .bookinfo .m { margin: 0 0 12px; font-size: 13px; }
   .back { display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 4px; border: 0; background: none; color: var(--shu); font-size: 15px; font-weight: 700; }
-  .booktitle { margin: 6px 2px 10px; font-size: 22px; }
+  .booktitle { margin: 0 0 2px; font-size: 23px; line-height: 1.25; overflow-wrap: anywhere; }
   .bookbtns { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: var(--card); color: var(--ink); font-size: 13px; font-weight: 700; }
   .chip.on { background: var(--seal); color: var(--on-seal); }
@@ -411,7 +437,12 @@
     flex: none; width: 24px; height: 24px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line); display: flex; align-items: center; justify-content: center;
   }
   .picked .check { background: var(--seal); color: var(--on-seal); box-shadow: none; }
-  .thumb { flex: none; width: 52px; height: 68px; border-radius: 6px; object-fit: cover; background: #e6e0d3; }
+  /* A scan: a photo mounted on cream paper, laid a little askew. */
+  .photo { position: relative; flex: none; width: 56px; height: 72px; padding: 4px; border-radius: 3px; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35); }
+  .list li:nth-child(odd) .photo { transform: rotate(-1.6deg); }
+  .list li:nth-child(even) .photo { transform: rotate(1.2deg); }
+  .thumb { display: block; width: 100%; height: 100%; border-radius: 1px; object-fit: cover; background: #e6e0d3; }
+  .ribbon { position: absolute; top: -4px; right: 7px; width: 12px; height: 30px; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%); }
   .main { flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; }
   .t { font: 700 17px/1.3 var(--jp); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .m { font-size: 12px; line-height: 1.4; color: var(--mute); }

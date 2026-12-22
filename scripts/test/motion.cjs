@@ -53,9 +53,21 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(56), ok ? 
   const open = async () => {
     await p.locator('.list li button').first().click()
     await p.waitForSelector('.sheet[role=dialog]')
-    await p.waitForTimeout(450)
+    await p.waitForTimeout(600)
   }
-  await open()
+  // Opening: slow enough to be followed (asked 2026-12-22), the sheet first,
+  // then the kanji sheet that slides in over the word sheet.
+  const ends = (sel) => p.evaluate((q) => Math.max(0, ...[...document.querySelectorAll(q)].flatMap((e) => e.getAnimations().map((a) => a.effect.getComputedTiming().endTime))), sel)
+  await p.locator('.list li button').first().click()
+  await p.waitForSelector('.sheet[role=dialog]')
+  const up = await ends('.sheet')
+  check(`sheet opens in ${up} ms`, up >= 400 && up <= 600)
+  await p.waitForTimeout(600)
+  await p.locator('.sheet').getByText('電', { exact: true }).first().click()
+  await p.waitForSelector('.sheet[aria-label="Fiche du kanji"]')
+  const side = await ends('.sheet .scroll > div')
+  check(`word → kanji sheet in ${side} ms`, side >= 300 && side <= 500)
+  await p.waitForTimeout(500)
   await p.locator('.sheet button[aria-label="Fermer"]').click()
   await p.waitForTimeout(100)
   check('✕: sheet slides out (still there after 100 ms)', (await p.locator('.sheet').count()) === 1)
@@ -80,11 +92,27 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(56), ok ? 
   await p.waitForTimeout(400)
   const tf = await p.evaluate(() => document.querySelector('.sheet')?.style.transform || 'none')
   check(`short slow drag: springs back (${tf})`, (await p.locator('.sheet').count()) === 1 && tf === 'none')
-  // Slow drag of 90 pt, then let go: closes as fast as the bottom panel
-  // (past 70 pt, gone in about 0.11 s; asked 2026-12-21).
+  // Slow drag of 90 pt, then let go: it leaves at the finger's speed and is
+  // gone in about 0.32 s (0.11 s was too fast for the user, 2026-12-22), always
+  // downwards and without a jump.
+  await p.evaluate(() => { window.__slide = (q) => {
+    const at = [], t0 = performance.now()
+    const tick = () => {
+      const e = document.querySelector(q), r = e?.getBoundingClientRect()
+      if (!r?.height || performance.now() - t0 > 2500) return (window.__slid = at)
+      at.push([performance.now() - t0, r.top])
+      requestAnimationFrame(tick)
+    }
+    window.__slid = null
+    tick()
+  } })
   await drag(90, 10, 40)
-  await p.waitForTimeout(220)
-  check('slow drag past 70 pt: sheet gone within 0.22 s', (await p.locator('.sheet').count()) === 0)
+  await p.evaluate(() => window.__slide('.sheet'))
+  await p.waitForFunction(() => window.__slid)
+  const slid = await p.evaluate(() => window.__slid)
+  const gone = Math.round(slid[slid.length - 1][0])
+  check(`slow drag past 70 pt: sheet slides out in ${gone} ms`, gone > 200 && gone < 480 && (await p.locator('.sheet').count()) === 0)
+  check(`always downwards, slowly at first (${slid.length} frames)`, slid.every((x, i) => !i || x[1] >= slid[i - 1][1] - 0.5) && slid.filter((x) => x[0] < 60).every((x) => x[1] - slid[0][1] < 140))
   await open()
   await drag(260)
   await p.waitForTimeout(500)

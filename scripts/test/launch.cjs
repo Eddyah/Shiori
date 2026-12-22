@@ -44,6 +44,8 @@ async function open(b, { theme = 'dark', motion = true, reduce = false, onboarde
   for (const theme of ['dark', 'light']) {
     const { ctx, p } = await open(b, { theme })
     check(`${theme}: launch screen shown`, (await p.locator('.launch').count()) === 1)
+    const paper = await p.waitForFunction(() => { const w = document.querySelector('.launch .washi'); return w?.style.opacity === '1' && getComputedStyle(w).backgroundImage }, null, { timeout: 3000 }).then((h) => h.jsonValue(), () => '')
+    check(`${theme}: dark washi behind it, faded in`, /washi-launch/.test(paper))
     for (const at of [450, 1000, 1500, 2150]) {
       await p.waitForTimeout(at - (at === 450 ? 0 : [450, 1000, 1500, 2150][[450, 1000, 1500, 2150].indexOf(at) - 1]))
       await p.screenshot({ path: `/tmp/shots/launch-${theme}-${at}.png` })
@@ -88,10 +90,11 @@ async function open(b, { theme = 'dark', motion = true, reduce = false, onboarde
   {
     const { ctx, p } = await open(b)
     await p.waitForTimeout(500)
+    await p.evaluate(() => addEventListener('pointerdown', () => { const t = performance.now(); const f = () => document.querySelector('.launch') ? requestAnimationFrame(f) : (window.__skip = performance.now() - t); f() }, { capture: true, once: true }))
     await p.mouse.click(215, 700)
     await p.locator('.launch').waitFor({ state: 'detached', timeout: 2000 }).catch(() => {})
-    const L = await p.evaluate(() => window.__launch)
-    check(`a tap skips to the end (gone at ${Math.round(L.end)} ms)`, L.end > 0 && L.end < 1500)
+    const skip = Math.round(await p.evaluate(() => window.__skip || 0))
+    check(`a tap skips to the end (gone ${skip} ms after it)`, skip > 0 && skip < 1000)
     // The setting in Réglages.
     check('animations on by default: no class still', !(await p.evaluate(() => document.documentElement.classList.contains('still'))))
     await p.locator('.tabbar button', { hasText: 'Carnet' }).click()

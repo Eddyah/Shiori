@@ -81,6 +81,8 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
   await p.getByRole('tab', { name: /Par livre/ }).click(); await p.waitForTimeout(400)
   const shelf = await p.locator('.books li').allInnerTexts()
   check(`Par livre: Tsubasa (2 pages, 1 mot ajouté), Sans livre (1) ${JSON.stringify(shelf.map((t) => t.replace(/\s+/g, ' ')))}`, shelf.length === 2 && /Tsubasa/.test(shelf[0]) && /2 pages/.test(shelf[0]) && /1 mot ajouté/.test(shelf[0]) && /Sans livre/.test(shelf[1]) && /1 scan/.test(shelf[1]))
+  check('its cover: colour kept in the database, title on the slip, no bookmark (not in progress)',
+    (await all('books'))[0].look === 0 && /Tsubasa/.test(await p.locator('.books .cover .slip').textContent()) && (await p.locator('.books .cover .now').count()) === 0)
   await p.screenshot({ path: `/tmp/shots/books-shelf-${theme}.png` })
   await p.locator('.books li').first().click(); await p.waitForTimeout(400)
   check('its page: 2 scans', (await p.locator('section.screen ul.list:not(.books) li').count()) === 2)
@@ -92,9 +94,12 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
   check('renamed', /Tsubasa 1/.test(await p.locator('.booktitle').innerText()))
   await p.screenshot({ path: `/tmp/shots/books-page-${theme}.png` })
 
+  check('bookmark on the cover of the book in progress', (await p.locator('.bookcover [aria-label="Livre en cours"]').count()) === 1)
+
   // « Modifier » → « Ranger » the loose scan.
   await p.getByRole('button', { name: 'Livres' }).click(); await p.waitForTimeout(300)
   await p.getByRole('tab', { name: 'Par jour' }).click(); await p.waitForTimeout(300)
+  check('Par jour: a ribbon in the book\'s colour on its 2 scans, none on the loose one', (await p.locator('.photo').count()) === 3 && (await p.locator('.photo .ribbon').count()) === 2)
   await p.getByRole('button', { name: 'Modifier' }).click(); await p.waitForTimeout(200)
   const loose = (await all('scans')).find((e) => !e.book)
   const rows = p.locator('section.screen ul.list li button')
