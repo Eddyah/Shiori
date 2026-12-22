@@ -151,6 +151,15 @@ export async function removeKanji(ch: string) {
   await run('kanji', 'readwrite', (s) => s.delete(ch)).catch(fail)
 }
 
+/** Puts back words and kanji just taken out (src/removed.ts), as they were. */
+export async function restoreItems(ws: MyWord[], ks: MyKanji[]) {
+  ws = ws.filter((w) => !get(myWords).has(w.id))
+  ks = ks.filter((k) => !get(myKanji).has(k.ch))
+  if (ws.length) myWords.update((m) => new Map([...m, ...ws.map((w) => [w.id, w] as const)]))
+  if (ks.length) myKanji.update((m) => new Map([...m, ...ks.map((k) => [k.ch, k] as const)]))
+  await Promise.all([...ws.map((w) => run('words', 'readwrite', (s) => s.put(w))), ...ks.map((k) => run('kanji', 'readwrite', (s) => s.put(k)))]).catch(fail)
+}
+
 /** Puts words and kanji into a book, or out of any book (null). */
 export async function setItemsBook(ws: MyWord[], ks: MyKanji[], book: string | null) {
   const put = <T extends { book?: string }>(x: T): T => {

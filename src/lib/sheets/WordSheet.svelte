@@ -12,13 +12,19 @@
   import { canSpeak, speak } from '../speak'
   import AddKanji from './AddKanji.svelte'
   import Examples from './Examples.svelte'
-  import { myWords, removeWord, saveWord, wordId } from '../../mywords'
+  import SeePage from './SeePage.svelte'
+  import { myWords, saveWord, wordId } from '../../mywords'
+  import { putBackWord, takeOutWord } from '../../removed'
+  import type { ScanEntry } from '../../history'
 
-  let { w, onkanji }: { w: WordRef; onkanji: (ch: string) => void } = $props()
+  let { w, onkanji, onpage }: { w: WordRef; onkanji: (ch: string) => void; onpage?: (e: ScanEntry) => void } = $props()
 
-  const saved = $derived($myWords.has(wordId(w.word, w.reading)))
+  const id = $derived(wordId(w.word, w.reading))
+  const mine = $derived($myWords.get(id))
+  const saved = $derived(!!mine)
   async function toggle() {
-    if (saved) return void removeWord(wordId(w.word, w.reading))
+    if (saved) return void takeOutWord(id)
+    if (await putBackWord(id)) return
     const lv = level ?? (await wordLevel(w.word, w.reading).catch(() => null))
     await saveWord({ word: w.word, reading: w.reading, senses: w.senses, level: lv, context: w.context, book: w.book, scan: w.scan })
   }
@@ -72,6 +78,7 @@
     <button type="button" class="btn seal" aria-pressed="false" onclick={toggle}><Icon name="bookmark" size={17} filled /> Ajouter au carnet</button>
   {/if}
 </div>
+{#if mine && onpage}<SeePage item={mine} {onpage} />{/if}
 
 {#if chars.length}
   <div class="sep"><span class="lbl">{chars.length === 1 ? 'Son kanji' : `Ses ${chars.length} kanji`}</span><span class="line"></span></div>

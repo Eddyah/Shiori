@@ -7,10 +7,11 @@
   import Icon from '../lib/Icon.svelte'
   import { scanner, type ScanMode } from './bridge'
   import BookPicker from '../lib/BookPicker.svelte'
-  import { books, loadBooks, setScansBook } from '../books'
+  import { bookPages, books, loadBooks, setScansBook } from '../books'
   import { scans } from '../history'
 
-  let { active, onmode }: { active: boolean; onmode: (m: ScanMode) => void } = $props()
+  // from: the screen a reopened scan goes back to.
+  let { active, onmode, from }: { active: boolean; onmode: (m: ScanMode) => void; from: 'Historique' | 'Carnet' } = $props()
   let ready = $state(false)
   let mode = $state<ScanMode>('intro')
   let fromHistory = $state(false)
@@ -25,6 +26,9 @@
   let filing = $state(false)
   const shown = $derived(mode === 'photo' || mode === 'frozen' ? $scans.find((e) => e.id === shownId) : undefined)
   const shownBook = $derived(shown?.book ? $books.find((b) => b.id === shown.book) : undefined)
+  // A scan reopened from a book: « Page 3 / 12 », swiped sideways to the others
+  // (scanner.ts, « Turning the pages »).
+  const pages = $derived(fromHistory ? bookPages(shown, $scans, $books) : [])
 
   onMount(() => {
     void import('./scanner')
@@ -53,6 +57,7 @@
   <video id="video" playsinline muted autoplay></video>
   <canvas id="still" hidden></canvas>
   <canvas id="overlay"></canvas>
+  <canvas id="turn" hidden></canvas>
 
   <section id="intro">
     <img class="logo" src={logo} alt="" width="96" height="96" />
@@ -69,10 +74,14 @@
   </section>
 
   <div id="topbar">
-    <button id="close" type="button" class="round" aria-label={fromHistory ? 'Fermer et revenir à l’historique' : 'Fermer et revenir à la caméra'}><Icon name="close" /></button>
+    <button id="close" type="button" class="round" aria-label={fromHistory ? `Fermer et revenir ${from === 'Carnet' ? 'au carnet' : 'à l’historique'}` : 'Fermer et revenir à la caméra'}><Icon name="close" /></button>
     <span class="pill">
-      <Icon name="pause" size={14} />
-      {fromHistory ? 'Historique' : mode === 'photo' ? 'Photo' : 'Image figée'}
+      {#if pages.length > 1 && shown}
+        Page {pages.indexOf(shown) + 1} / {pages.length}
+      {:else}
+        <Icon name="pause" size={14} />
+        {fromHistory ? from : mode === 'photo' ? 'Photo' : 'Image figée'}
+      {/if}
     </span>
   </div>
 

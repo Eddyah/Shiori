@@ -1,7 +1,10 @@
 <script lang="ts">
   import Scanner from './scan/Scanner.svelte'
-  import { scanner, type ScanMode } from './scan/bridge'
-  import type { ScanEntry } from './history'
+  import { scanner, type PageMark, type ScanMode } from './scan/bridge'
+  import { scans, type ScanEntry } from './history'
+  import { putBackAll, removed } from './removed'
+  import { closeSheets, sheets, type SheetEntry } from './lib/sheets'
+  import Undo from './lib/Undo.svelte'
   import TabBar from './lib/TabBar.svelte'
   import type { Tab } from './lib/nav'
   import { settings } from './lib/settings'
@@ -39,6 +42,9 @@
     document.documentElement.style.background = settingsOpen ? 'var(--bg)' : tab === 'scan' ? '#000' : 'var(--deep)'
   })
 
+  // Words and kanji just taken out of the Carnet (src/removed.ts).
+  const gone = $derived([...$removed.words.map((w) => w.word), ...$removed.kanji.map((k) => k.ch)])
+
   const openSettings = () => (settingsOpen = true)
 
   // First launch: the three-screen presentation, once (see Onboarding.svelte).
@@ -62,22 +68,41 @@
       return true
     } catch { return false }
   }
-  // A scan of the history opens on the Scanner; its ✕ comes back here.
-  void scanner.then((api) => api.onLeave(() => (tab = 'history')))
-  function openScan(e: ScanEntry) {
+  // A scan reopened from Historique, or from the sheet of a word of the Carnet
+  // (« Voir la page »), opens on the Scanner; its ✕ goes back there, to the same
+  // place of the list (`resumed`), with the same sheets.
+  let from = $state<{ tab: Tab; stack: SheetEntry[] }>({ tab: 'history', stack: [] })
+  let resumed = $state<Tab | null>(null)
+  $effect(() => {
+    if (tab !== resumed) resumed = null
+  })
+  void scanner.then((api) =>
+    api.onLeave(() => {
+      resumed = tab = from.tab
+      // The page may have been filed into another book meanwhile.
+      const bookOf = <T extends { scan?: string; book?: string }>(x: T): T => {
+        const e = $scans.find((e) => e.id === x.scan)
+        return e ? { ...x, book: e.book } : x
+      }
+      if (from.stack.length) sheets.set(from.stack.map((s) => (s.kind === 'word' ? { ...s, w: bookOf(s.w) } : bookOf(s))))
+    }),
+  )
+  function openScan(e: ScanEntry, look?: PageMark) {
+    from = { tab, stack: $sheets }
+    closeSheets()
     void scanner.then((api) => {
-      api.openScan(e)
+      api.openScan(e, look)
       tab = 'scan'
     })
   }
 </script>
 
-<Scanner active={tab === 'scan' && !settingsOpen} onmode={(m) => (scanMode = m)} />
+<Scanner active={tab === 'scan' && !settingsOpen} onmode={(m) => (scanMode = m)} from={from.tab === 'words' ? 'Carnet' : 'Historique'} />
 
 <!-- Each tab's screen fades in over the previous one (see lib/motion.ts). -->
 {#if tab === 'words'}
   <div class="view" in:viewIn out:viewOut={{ fade: onScan }}>
-    <Words onsettings={openSettings} onquiz={() => (tab = 'quiz')} />
+    <Words onsettings={openSettings} onquiz={() => (tab = 'quiz')} resume={resumed === 'words'} />
   </div>
 {:else if tab === 'quiz'}
   <div class="view" in:viewIn out:viewOut={{ fade: onScan }}>
@@ -85,7 +110,7 @@
   </div>
 {:else if tab === 'history'}
   <div class="view" in:viewIn out:viewOut={{ fade: onScan }}>
-    <History onsettings={openSettings} onopen={openScan} />
+    <History onsettings={openSettings} onopen={(e) => openScan(e)} resume={resumed === 'history'} />
   </div>
 {/if}
 
@@ -97,7 +122,13 @@
   <TabBar bind:tab />
 {/if}
 
-<Sheets />
+<Sheets onpage={onScan ? undefined : openScan} />
+
+{#if gone.length}
+  <Undo onundo={putBackAll}>
+    {#if gone.length > 1}{gone.length} retirés du carnet{:else}<span lang="ja">{gone[0]}</span> retiré du carnet{/if}
+  </Undo>
+{/if}
 
 {#if onboarding}
   <Onboarding onclose={endOnboarding} />

@@ -104,6 +104,40 @@ scans.subscribe((list) => (ids = new Set(list.map((e) => e.id))))
  *  before 2026-12-22, or the scan was erased) by its sentence. */
 export const comesFrom = (e: ScanEntry, x: MyWord | MyKanji) => (x.scan && ids.has(x.scan) ? x.scan === e.id : isFrom(e, x.context))
 
+/** The scan a word or kanji of the Carnet was found in, if it is still in the
+ *  history. A kanji saved before 2026-12-22 goes with its word. */
+export function pageOf(x: MyWord | MyKanji, list: ScanEntry[], words: Iterable<MyWord>): ScanEntry | undefined {
+  const from = 'ch' in x && x.context === undefined && !x.scan && x.from ? [...words].find((w) => w.word === x.from) : x
+  return from && list.find((e) => comesFrom(e, from))
+}
+
+/** Pages of the book of that scan, in the order they were first scanned: the
+ *  time is in their id, `at` changes when a page is scanned again. Empty if it
+ *  is in no book. */
+export function bookPages(e: ScanEntry | undefined, list: ScanEntry[], shelf: Book[]): ScanEntry[] {
+  if (!e?.book || !shelf.some((b) => b.id === e.book)) return []
+  const first = (x: ScanEntry) => {
+    const t = parseInt(x.id.split('-')[0], 36)
+    return t > 1.7e12 && t <= x.at ? t : x.at
+  }
+  return list.filter((x) => x.book === e.book).sort((a, b) => first(a) - first(b))
+}
+
+/** Is that book read from right to left? Vertical text (manga, novels): the
+ *  next page is then on the left, as in the printed book. */
+export function rightToLeft(pages: ScanEntry[]): boolean {
+  let v = 0
+  for (const p of pages) {
+    for (const it of p.items) {
+      const n = [...it.text].length
+      if (n < 3) continue
+      if (it.box.height > 1.5 * it.box.width) v += n
+      else if (it.box.width > 1.5 * it.box.height) v -= n
+    }
+  }
+  return v > 0
+}
+
 /** The words with this test, and the kanji saved with them. A kanji saved
  *  before 2026-12-22 has no sentence of its own: it goes with its word. */
 function savedItems(test: (x: MyWord | MyKanji) => boolean): [MyWord[], MyKanji[]] {

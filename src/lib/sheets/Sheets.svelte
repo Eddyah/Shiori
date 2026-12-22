@@ -2,13 +2,24 @@
   // The sheet on top of the stack, over the current screen. Back goes to the
   // previous sheet, ✕ or a tap outside closes them all.
   import Icon from '../Icon.svelte'
-  import { closeSheets, popSheet, pushSheet, sheets, type SheetEntry } from '../sheets'
+  import { closeSheets, popSheet, pushSheet, sheets, type SheetEntry, type WordRef } from '../sheets'
   import WordSheet from './WordSheet.svelte'
   import KanjiSheet from './KanjiSheet.svelte'
   import { kanjiOf } from '../../kanji'
+  import { myKanji, myWords, wordId } from '../../mywords'
   import { cubicIn, cubicOut, quadOut } from 'svelte/easing'
   import { fade, ms, release, RELEASE } from '../motion'
   import { swipeDown } from '../swipeDown'
+  import type { ScanEntry } from '../../history'
+  import type { PageMark } from '../../scan/bridge'
+
+  // « Voir la page », on every screen but the scanner (a page is already there).
+  let { onpage }: { onpage?: (e: ScanEntry, look: PageMark) => void } = $props()
+
+  function markPage(e: ScanEntry, w: WordRef) {
+    const id = wordId(w.word, w.reading)
+    onpage?.(e, { word: w.word, context: $myWords.get(id)?.context, id })
+  }
 
   const top = $derived<SheetEntry | undefined>($sheets[$sheets.length - 1])
   // Which way the content slides when the top sheet changes: forward (a
@@ -125,9 +136,9 @@
       {#key top}
         <div in:slideIn>
           {#if top.kind === 'word'}
-            <WordSheet w={top.w} onkanji={(ch) => pushSheet({ kind: 'kanji', ch, from: top.w.word, context: top.w.context, book: top.w.book, scan: top.w.scan })} />
+            <WordSheet w={top.w} onkanji={(ch) => pushSheet({ kind: 'kanji', ch, from: top.w.word, context: top.w.context, book: top.w.book, scan: top.w.scan })} onpage={onpage && ((e) => markPage(e, top.w))} />
           {:else}
-            <KanjiSheet ch={top.ch} from={top.from} context={top.context} book={top.book} scan={top.scan} onword={(w) => pushSheet({ kind: 'word', w: { ...w, book: top.book, scan: top.scan } })} />
+            <KanjiSheet ch={top.ch} from={top.from} context={top.context} book={top.book} scan={top.scan} onword={(w) => pushSheet({ kind: 'word', w: { ...w, book: top.book, scan: top.scan } })} onpage={onpage && ((e) => onpage(e, { word: top.ch, context: $myKanji.get(top.ch)?.context }))} />
           {/if}
         </div>
       {/key}
