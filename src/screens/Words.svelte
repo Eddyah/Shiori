@@ -18,6 +18,7 @@
   // banner, kanji on cream paper, levels in their colours, seal at 100 %.
   import { onDestroy, onMount, untrack } from 'svelte'
   import Icon from '../lib/Icon.svelte'
+  import SearchField from '../lib/SearchField.svelte'
   import Stamp from '../lib/sheets/Stamp.svelte'
   import Seal from '../lib/sheets/Seal.svelte'
   import CarnetSheet from '../lib/CarnetSheet.svelte'
@@ -186,10 +187,7 @@
   </div>
 
   <div class="srow">
-  <label class="search edge">
-    <Icon name="search" size={18} />
-    <input type="search" bind:value={query} placeholder={tab === 'words' ? 'Mot, lecture, sens' : 'Kanji, lecture, sens'} autocomplete="off" autocapitalize="off" spellcheck="false" />
-  </label>
+  <SearchField bind:value={query} placeholder={tab === 'words' ? 'Mot, lecture, sens' : 'Kanji, lecture, sens'} />
 
   {#if any}
     <button type="button" class="label sort" aria-haspopup="dialog" aria-label={nFilters ? `Trier et filtrer, ${nFilters} filtre${nFilters > 1 ? 's' : ''}` : 'Trier et filtrer'} onclick={() => (sorting = true)}>
@@ -359,8 +357,7 @@
 <style>
   .has-banner { padding-bottom: calc(var(--tabbar-h) + 100px); }
   .srow { display: flex; gap: 10px; margin-bottom: 14px; }
-  .srow .search { flex: 1; min-width: 0; margin: 0; }
-  .srow .search input { min-width: 0; }
+  .srow :global(.search) { flex: 1; min-width: 0; margin: 0; }
   .sort { flex: none; width: 50px; height: 46px; padding: 0; display: grid; place-items: center; }
   .sort .n {
     position: absolute; z-index: 1; top: -7px; right: -6px; min-width: 21px; height: 21px; padding: 0 5px; border-radius: 11px;

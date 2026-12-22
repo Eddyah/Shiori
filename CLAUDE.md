@@ -572,6 +572,12 @@ This file guides Claude when working in this repo.
   as the OCR listed them, so only lines beside each other are joined; before,
   a word over two columns was missed and unrelated lines matched). Test:
   `scripts/test/find.cjs` (both themes).
+- Cross in the search fields (asked by the user on 2026-12-22): Historique and
+  the Carnet share `src/lib/SearchField.svelte`; the cross shows only when there
+  is text, erases it and leaves the keyboard as it was (open or closed). Text a
+  Japanese keyboard has not validated yet: the field is left and taken again
+  within the tap, so that the keyboard forgets it. Test: `scripts/test/clear.cjs`
+  (both themes).
 - First-launch presentation (milestone 5, 2026-12-21; content agreed with
   the user): `src/screens/Onboarding.svelte`, three screens over everything,
   « Scanner » (aim, keep still, furigana appear; photo too), « Toucher »
@@ -1099,8 +1105,10 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     sheet: `scripts/test/examples.cjs` (both themes). Carnet and
     dictionary search: `scripts/test/search.cjs`. Books:
     `scripts/test/books.cjs`. « Voir la page », pages of a book swiped, « Annuler »
-    in the Carnet: `scripts/test/pages.cjs`; « Vu dans 3 pages »: `scripts/test/seen.cjs` (both themes).    Correcting a misread character: `scripts/test/correct.cjs` (both themes, and `live`). Search in Historique
-    opening on the text: `scripts/test/find.cjs` (both themes). Word and kanji merged in the Carnet:
+    in the Carnet: `scripts/test/pages.cjs`; « Vu dans 3 pages »: `scripts/test/seen.cjs` (both themes).
+    Correcting a misread character: `scripts/test/correct.cjs` (both themes, and `live`). Search in Historique
+    opening on the text: `scripts/test/find.cjs` (both themes). Cross of the search
+    fields: `scripts/test/clear.cjs` (both themes). Word and kanji merged in the Carnet:
     `scripts/test/merge.cjs`. Launch screen and « Animations »:
     `scripts/test/launch.cjs`. Réglages: `scripts/test/settings.cjs`. Micro-animations: `scripts/test/anim.cjs`.
     Offline dictionary: `scripts/test/offline.cjs`. Look (JLPT colours,
