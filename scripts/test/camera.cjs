@@ -7,7 +7,9 @@
 //   node scripts/test/camera.cjs http://localhost:5200/
 // Counts the getUserMedia calls: Figer then Reprendre, another
 // tab and back, a scan reopened from the history then ✕ and the Scanner tab:
-// no new call, the same track comes back and frames play. Taking a photo stops
+// no new call, the same track comes back and frames play. Parked, the stream
+// stays on the video element, paused: never set again on it (detached and
+// attached again, iOS drew the camera in a 300 pt box, 2026-12-22). Taking a photo stops
 // the camera for real (the iOS camera needs it): closing the photo shows
 // « Ouvrir la caméra » (no call until it is tapped), then one new call.
 const { chromium } = require('playwright')
@@ -27,6 +29,9 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
     const gum = md.getUserMedia.bind(md)
     window.__gum = 0
     window.__tracks = []
+    window.__srcSets = 0
+    const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'srcObject')
+    Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', { get: d.get, set(v) { if (v) window.__srcSets++; d.set.call(this, v) }, configurable: true })
     md.getUserMedia = async (c) => {
       window.__gum++
       const s = await gum(c)
@@ -46,14 +51,16 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   const parkedLive = () => p.evaluate(() => {
     const v = document.getElementById('video')
     const t = window.__tracks[window.__tracks.length - 1]
-    return !v.srcObject && t.readyState === 'live'
+    return v.srcObject?.getVideoTracks()[0] === t && v.paused && v.style.opacity === '0' && t.readyState === 'live'
   })
+  const srcSets = () => p.evaluate(() => window.__srcSets)
   const tab = (name) => p.locator('.tabbar .tab', { hasText: name }).click()
 
   await p.click('#start')
   check('camera opens', await playing())
   const first = await gum()
   check(`one or two requests to open (${first})`, first >= 1 && first <= 2)
+  const sets = await srcSets()
 
   await p.click('#freeze')
   await p.waitForTimeout(1500)
@@ -69,6 +76,9 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   await tab('Scanner')
   check('back to Scanner: camera plays again', await playing())
   check('back to Scanner: no new request', (await gum()) === first && (await sameTrack()))
+  check(`parked and taken back twice: stream never set again (${sets} → ${await srcSets()})`, (await srcSets()) === sets)
+  const box = await p.evaluate(() => { const r = document.getElementById('video').getBoundingClientRect(); return [r.width, r.height, innerWidth, innerHeight] })
+  check(`video fills the screen (${box.join(' ')})`, box[0] === box[2] && box[1] === box[3])
 
   // Photo: the camera really stops (iOS camera), so one new request after.
   // (Headless, the picker is cancelled at once and the camera reopens: look

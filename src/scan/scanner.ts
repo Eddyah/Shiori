@@ -2506,8 +2506,11 @@ function stopCamera() {
 // Parked camera (2026-12-21). In a home-screen app, iOS forgets the camera
 // permission as soon as capture stops, and asks again at the next start
 // (seen on the user's iPhone after each frozen image, photo or tab change).
-// So leaving the live view keeps the stream open, detached from the video
-// (nothing is read or drawn), and going back takes it again. It really
+// So leaving the live view keeps the stream open and going back takes it
+// again. The stream stays on the video element, paused and hidden (nothing
+// is read or drawn): detached (srcObject = null) and attached again, iOS
+// drew the camera in a 300 pt box in the middle of the screen and struggled
+// to focus (seen on her iPhone on 2026-12-22, after « Reprendre »). It really
 // stops after PARK_MS (10 min), before the iOS camera opens
 // for a photo (else black screen), and when the lens setting changes.
 const PARK_MS = 10 * 60_000
@@ -2517,9 +2520,9 @@ let liveLabel = ''
 function parkCamera() {
   const stream = video.srcObject as MediaStream | null
   const track = stream?.getVideoTracks()[0]
-  // Nothing on the video (camera already parked, or still opening: that
-  // start is abandoned): a parked camera stays parked.
-  if (!stream) {
+  // Camera already parked, or still opening (that start is abandoned): a
+  // parked camera stays parked.
+  if (!stream || parked) {
     dropHold()
     cameraGen++
     liveTrack = null
@@ -2530,8 +2533,8 @@ function parkCamera() {
   dropHold()
   cameraGen++
   liveTrack = null
-  video.srcObject = null
-  stopParked()
+  video.pause()
+  video.style.opacity = '0'
   const timer = setTimeout(() => {
     log('caméra arrêtée après 10 min de veille')
     stopParked()
@@ -2544,6 +2547,7 @@ function stopParked() {
   if (!parked) return
   clearTimeout(parked.timer)
   parked.stream.getTracks().forEach((t) => t.stop())
+  if (video.srcObject === parked.stream) video.srcObject = null
   parked = null
 }
 function unpark() {
@@ -2553,14 +2557,16 @@ function unpark() {
   parked = null
   if (!p.stream.getVideoTracks().some((t) => t.readyState === 'live')) {
     p.stream.getTracks().forEach((t) => t.stop())
+    if (video.srcObject === p.stream) video.srcObject = null
     return null
   }
   return { stream: p.stream, label: p.label }
 }
 
+// Running (a parked stream is on the video too, paused: not running).
 const cameraLive = () => {
   const stream = video.srcObject as MediaStream | null
-  return !!stream && stream.getVideoTracks().some((t) => t.readyState === 'live')
+  return !parked && !!stream && stream.getVideoTracks().some((t) => t.readyState === 'live')
 }
 
 function startCamera(): Promise<void> {
@@ -2619,7 +2625,9 @@ async function openCamera() {
   })
   // Video hidden until the right zoom: no framing jump when opening.
   video.style.opacity = '0'
-  video.srcObject = stream
+  // A parked stream is still on the video: assigning it again would reload
+  // the element (the iOS bug above).
+  if (video.srcObject !== stream) video.srcObject = stream
   await video.play()
   // Zoom and focus are set once frames arrive: on
   // iPhone, a zoom set before the camera ran was reported (×2) but
@@ -2709,7 +2717,11 @@ async function tuneCamera(track: MediaStreamTrack | undefined, label: string) {
       advanced.push({ zoom: Math.min(zoomRange.max, Math.max(zoomRange.min, wanted)) })
     }
     if (caps.focusMode?.includes('continuous')) advanced.push({ focusMode: 'continuous' })
-    if (advanced.length) await track.applyConstraints({ advanced } as MediaTrackConstraints)
+    // Nothing that the camera has already (a parked camera taken back): a new
+    // setting makes the iPhone reconfigure it and focus again.
+    const now = track.getSettings() as Record<string, unknown>
+    const changes = advanced.filter((c) => Object.entries(c).some(([k, v]) => k === 'zoom' ? Math.abs(Number(now.zoom) - Number(v)) > 0.01 : now[k] !== v))
+    if (changes.length) await track.applyConstraints({ advanced: changes } as MediaTrackConstraints)
     const z = (track.getSettings() as MediaTrackSettings & { zoom?: number }).zoom
     return z ? ` · zoom ×${Math.round(z * 100) / 100}${zoomRange ? ` (${zoomRange.min} à ${zoomRange.max})` : ''}` : ''
   } catch {

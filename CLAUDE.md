@@ -67,9 +67,14 @@ This file guides Claude when working in this repo.
   the next `getUserMedia` (WebKit bugs 215884, 327237; she got the prompt
   after each frozen image, photo or tab change). So a frozen image, the
   sleep after 90 s, another tab and a scan reopened from the history park
-  the stream (`parkCamera`: kept open, detached from the video, nothing read
-  or drawn) and going back to the camera takes it again (`unpark` in
-  `openCamera`), without a new request. It really stops after 10 minutes
+  the stream (`parkCamera`: kept open, nothing read or drawn) and going back
+  to the camera takes it again (`unpark` in `openCamera`), without a new
+  request. The parked stream stays on the video element, paused and hidden
+  (opacity 0), and is never assigned to it again: at first it was detached
+  (`srcObject = null`) and attached back, and on her iPhone the camera then
+  showed in a 300 pt box in the middle of the screen and struggled to focus
+  (2026-12-22; 300 × 150 is a video's default size). `tuneCamera` only
+  applies a zoom or focus mode the track does not have already. It really stops after 10 minutes
   parked (`PARK_MS`), before the iOS photo picker opens (the iOS camera
   needs ours stopped, else black screen), and when the lens setting
   changes. Still unavoidable: a prompt after a photo, and at each launch.
