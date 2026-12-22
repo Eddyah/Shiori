@@ -105,7 +105,12 @@ This file guides Claude when working in this repo.
   that slides sideways with all of them, the latest one as a cover, the others on
   their edge, thicker with more pages (`src/lib/BookSpine.svelte`; mockup
   « Accueil v3 », option B, chosen by the user on 2026-12-22; not chosen: a
-  sliding row of covers); « N à travailler », the Carnet's own
+  sliding row of covers). A book touched there opens (`src/lib/BookFlight.svelte`,
+  her idea; mockups « Accueil v4 », option A, and « v5 », 1.6 s, `OPEN_BOOK` in
+  `motion.ts`: 0.8 s was too fast, 3.2 s a little too slow): it leaves the shelf,
+  turns to face her, comes to the middle, opens on its last page, and its page of
+  Historique fades in over it. A tap skips it; no animation, no flight. Not
+  chosen: the pages sliding into the list; « N à travailler », the Carnet's own
   count (`toWorkOn` in `src/quiz.ts`), → Quiz. Each part only if it has
   something to show; without any scan, a blank page « Ta première page ».
   « Photo » and « Ouvrir la caméra » (`#start`) on one line, same height and

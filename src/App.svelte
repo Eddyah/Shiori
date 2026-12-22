@@ -16,7 +16,9 @@
   import Onboarding from './screens/Onboarding.svelte'
   import Launch from './lib/Launch.svelte'
   import Sheets from './lib/sheets/Sheets.svelte'
-  import { viewIn, viewOut } from './lib/motion'
+  import BookFlight from './lib/BookFlight.svelte'
+  import { books } from './books'
+  import { moving, viewIn, viewOut } from './lib/motion'
 
   let tab = $state<Tab>('scan')
   let settingsOpen = $state(false)
@@ -92,10 +94,23 @@
       if (from.stack.length) sheets.set(from.stack.map((s) => (s.kind === 'word' ? { ...s, w: bookOf(s.w) } : s.kind === 'kanji' ? bookOf(s) : s)))
     }),
   )
-  // From the home screen: a book's page in Historique, or all of them.
-  function openBooks(id: string | null) {
+  // From the home screen: a book's page in Historique, or all of them. A book
+  // touched there (`el`) opens first (lib/BookFlight.svelte).
+  let flying = $state.raw<{ id: string; el: HTMLElement; title: string; look?: number; pages: number; page?: ScanEntry } | null>(null)
+  let arrival = $state(220) // how long Historique takes to come in
+  function openBooks(id: string | null, el?: HTMLElement) {
+    const b = id && el && moving() ? $books.find((b) => b.id === id) : undefined
+    if (b && el) {
+      const own = $scans.filter((e) => e.book === id)
+      flying = { id: b.id, el, title: b.title, look: b.look, pages: own.length, page: own[0] }
+      return
+    }
     openAt(id)
     resumed = tab = 'history'
+  }
+  function arriveBook(duration: number) {
+    arrival = duration
+    if (flying) openBooks(flying.id)
   }
   function openScan(e: ScanEntry, look?: PageMark | PageFind) {
     from = { tab, stack: $sheets }
@@ -126,7 +141,7 @@
     <Quiz onwords={() => (tab = 'words')} />
   </div>
 {:else if tab === 'history'}
-  <div class="view" in:viewIn out:viewOut={{ fade: onScan }}>
+  <div class="view" in:viewIn={{ duration: arrival }} out:viewOut={{ fade: onScan }} onintroend={() => ((flying = null), (arrival = 220))}>
     <History onsettings={openSettings} onopen={(e, find) => openScan(e, find ? { find } : undefined)} resume={resumed === 'history'} />
   </div>
 {/if}
@@ -137,6 +152,10 @@
 
 {#if !immersive && !settingsOpen}
   <TabBar bind:tab />
+{/if}
+
+{#if flying}
+  <BookFlight {...flying} onarrive={arriveBook} />
 {/if}
 
 <Sheets onpage={onScan ? undefined : openScan} />

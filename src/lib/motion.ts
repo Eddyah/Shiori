@@ -40,6 +40,11 @@ export const SHEET_OUT = 210
 /** … and its content sideways, word → kanji. */
 export const SHEET_NEXT = 280
 
+/** A book touched on the home screen comes to the middle, opens, then its page
+ *  comes in (BookFlight.svelte). 0.8 s was too fast for the user, 3.2 s a
+ *  little too slow (2026-12-22). */
+export const OPEN_BOOK = 1600
+
 /** A tab's screen comes in: fades in while rising a few points. */
 export function viewIn(_: Element, { y = 10, duration = 220 } = {}): TransitionConfig {
   return { duration: ms(duration), easing: cubicOut, css: (t, u) => `opacity:${t};transform:translateY(${u * y}px)` }

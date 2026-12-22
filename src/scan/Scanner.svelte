@@ -21,7 +21,7 @@
     onmode: (m: ScanMode) => void
     from: 'Historique' | 'Carnet' | 'Accueil'
     onpage: (e: ScanEntry) => void
-    onbook: (id: string | null) => void
+    onbook: (id: string | null, el?: HTMLElement) => void
     onquiz: () => void
   } = $props()
   let ready = $state(false)

@@ -20,12 +20,12 @@
   import { toWorkOn } from '../quiz'
   import type { ModelLoad } from './bridge'
 
-  // onbook: a book's page, or all the books (null).
+  // onbook: a book's page (from the cover or edge touched), or all the books (null).
   let { shown, loading, onpage, onbook, onquiz }: {
     shown: boolean
     loading: ModelLoad | null
     onpage: (e: ScanEntry) => void
-    onbook: (id: string | null) => void
+    onbook: (id: string | null, el?: HTMLElement) => void
     onquiz: () => void
   } = $props()
   const logo = `${import.meta.env.BASE_URL}logo.svg`
@@ -157,7 +157,7 @@
         {#if shelf.length <= 3}
           <div class="shelf">
             {#each shelf as s (s.b.id)}
-              <button type="button" aria-label={`${s.b.title}, ${plural(s.n, 'page')}`} onclick={() => onbook(s.b.id)}>
+              <button type="button" aria-label={`${s.b.title}, ${plural(s.n, 'page')}`} onclick={(ev) => onbook(s.b.id, ev.currentTarget.firstElementChild as HTMLElement)}>
                 <BookCover title={s.b.title} look={s.b.look} />
                 <small>{plural(s.n, 'page')}</small>
               </button>
@@ -168,7 +168,7 @@
             <div class="rail" bind:this={rail}>
               <div class="shelf board">
                 {#each shelf as s, k (s.b.id)}
-                  <button type="button" aria-label={`${s.b.title}, ${plural(s.n, 'page')}`} onclick={() => onbook(s.b.id)}>
+                  <button type="button" aria-label={`${s.b.title}, ${plural(s.n, 'page')}`} onclick={(ev) => onbook(s.b.id, ev.currentTarget.firstElementChild as HTMLElement)}>
                     {#if k}
                       <BookSpine title={s.b.title} look={s.b.look} pages={s.n} />
                       <small>{s.n} p.</small>

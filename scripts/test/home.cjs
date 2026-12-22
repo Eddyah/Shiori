@@ -5,7 +5,7 @@
 // First day: « Ta première page », models' download shown then gone and kept
 // for offline, « Photo » and « Ouvrir la caméra » aligned with each other and
 // with the cards. Then, with scans, books and words put in the database: last
-// page (reopened, ✕ comes back), books (a book, « Tout voir », the shelf beyond
+// page (reopened, ✕ comes back), books (a book opens, « Tout voir », the shelf beyond
 // 3: slid by the finger, kept in place), « à
 // travailler » (same number as the Carnet) and Quiz; each part gone when it has
 // nothing to show. Camera: opened from the home screen only by a tap,
@@ -117,8 +117,39 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(74), ok ? 
   await p.click('#close')
   await p.waitForTimeout(600)
   check('✕: back on the home screen', (await home(p)) && (await p.locator('.tab[aria-current]').innerText()).trim() === 'Scanner' && !(await p.isVisible('#bar')))
-  await p.locator('#intro .shelf button').nth(1).click()
-  await p.waitForTimeout(600)
+  // A book opens (BookFlight): it hides the one on the shelf, its page comes in
+  // when it is open, nothing is left of it at the end. Edge and cover.
+  const flight = p.locator('.flight')
+  const landed = () => flight.waitFor({ state: 'detached', timeout: 6000 })
+  for (const [n, title] of [[0, '夏の雲'], [1, '夜の海辺']]) {
+    const b = p.locator('#intro .shelf button').nth(n)
+    const [was, first] = await b.evaluate((e) => new Promise((ok) => {
+      const r = e.firstElementChild.getBoundingClientRect()
+      e.click()
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        for (const a of document.querySelector('.flight').getAnimations({ subtree: true })) { a.pause(); a.currentTime = 0 }
+        const q = document.querySelector(`.flight ${e.firstElementChild.classList.contains('spine') ? '.edge-face' : '.lid .face'}`).getBoundingClientRect()
+        const box = (x) => [x.left, x.top, x.width, x.height].map(Math.round)
+        ok([box(r), box(q), document.querySelector('.flight').getAnimations({ subtree: true }).forEach((a) => a.play())])
+      }))
+    }))
+    check(`${title}: leaves from its place on the shelf (${was} / ${first})`, was.every((v, i) => Math.abs(v - first[i]) <= 1))
+    check(`${title}: not twice on the screen`, await b.evaluate((e) => getComputedStyle(e.firstElementChild).visibility === 'hidden'))
+    await p.waitForTimeout(650); await shot(p, `open-${n}`)
+    const t = Date.now()
+    await landed()
+    check(`${title}: open on its page in Historique, book gone (${Date.now() - t} ms later)`, (await p.locator('.booktitle').innerText()) === title && (await p.locator('.view').count()) === 1)
+    await tabbar(p, 'Scanner'); await p.waitForTimeout(500)
+    check(`${title}: back on the shelf`, await b.evaluate((e) => getComputedStyle(e.firstElementChild).visibility === 'visible'))
+  }
+  await p.locator('#intro .shelf button').nth(1).click(); await p.waitForTimeout(200)
+  await p.mouse.click(215, 500); await p.waitForTimeout(150)
+  check('a tap skips to the page', !(await flight.count()) && (await p.locator('.booktitle').innerText()) === '夜の海辺')
+  await tabbar(p, 'Scanner'); await p.waitForTimeout(500)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await p.locator('#intro .shelf button').nth(1).click(); await p.waitForTimeout(120)
+  check('reduced motion: the page at once', !(await flight.count()) && (await p.locator('.booktitle').innerText()) === '夜の海辺')
+  await p.emulateMedia({ reducedMotion: null })
   check('a book: its page in Historique', (await p.locator('.booktitle').innerText()) === '夜の海辺')
   await tabbar(p, 'Scanner'); await p.waitForTimeout(500)
   await p.getByRole('button', { name: 'Tout voir' }).click(); await p.waitForTimeout(600)
@@ -183,7 +214,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(74), ok ? 
   await shot(p, 'shelf-end')
   const end = await rail.evaluate((e) => ({ x: e.scrollLeft, gap: innerWidth - [...e.querySelectorAll('button')].at(-1).getBoundingClientRect().right }))
   check(`end of the shelf: last book whole, ${end.gap} px from the edge`, Math.abs(end.gap - 18) < 1)
-  await p.locator('#intro .shelf button').last().click(); await p.waitForTimeout(600)
+  await p.locator('#intro .shelf button').last().click(); await p.waitForTimeout(100); await landed()
   check('last book: its page in Historique', (await p.locator('.booktitle').innerText()) === 'Bibliothèque de la forêt')
   await tabbar(p, 'Scanner'); await p.waitForTimeout(500)
   check('back: the shelf where it was', Math.abs((await rail.evaluate((e) => e.scrollLeft)) - end.x) < 1)
