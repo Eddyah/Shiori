@@ -122,7 +122,16 @@ This file guides Claude when working in this repo.
   Svelte stores `myWords` / `myKanji`; persistent storage is requested at the
   first save. Arrays coming from Svelte state are proxies: copy them before
   `put` (IndexedDB refuses them). `quiz` keeps the last quiz results (see
-  Quiz below); an old FSRS `card` field is dropped at load. Word sheet: « Ajouter au carnet » / « Dans le carnet »
+  Quiz below); an old FSRS `card` field is dropped at load. A word written with one kanji
+  whose kanji is also saved (今 and 今, asked by the user on 2026-12-22) is
+  one entry: listed only in the Kanji tab with « mot : いま » on its row
+  (`soloKanji`), counted once in « à travailler », still found by a search
+  in Mots; the quiz asks only the kanji, whose mastery takes the word's
+  earlier answers where it has none of that kind (`withWords`), and each
+  answer on it is also recorded on the word when the kinds match (meaning,
+  or the on/kun reading equal to the word's reading: `wordType`). A
+  one-kanji word whose kanji is not saved stays in Mots. Test:
+  `scripts/test/merge.cjs`. Word sheet: « Ajouter au carnet » / « Dans le carnet »
   (touch again to remove); each kanji tile and the kanji sheet: « Ajouter » /
   « Ajouté ». Panel lines of saved words end with a vermilion bookmark.
   `src/screens/Words.svelte`: tabs Mots / Kanji, search (word, kana,
@@ -829,7 +838,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     what is mastered: `scripts/test/mastered.cjs`. Examples on the word
     sheet: `scripts/test/examples.cjs` (both themes). Carnet and
     dictionary search: `scripts/test/search.cjs`. Books:
-    `scripts/test/books.cjs`. Launch screen and « Animations »:
+    `scripts/test/books.cjs`. Word and kanji merged in the Carnet:
+    `scripts/test/merge.cjs`. Launch screen and « Animations »:
     `scripts/test/launch.cjs`. Réglages: `scripts/test/settings.cjs`. Micro-animations: `scripts/test/anim.cjs`.
     Offline dictionary: `scripts/test/offline.cjs`.
 11. **Layout of every scan screen** (asked by the user on 2026-12-21, after

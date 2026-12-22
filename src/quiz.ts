@@ -52,6 +52,37 @@ export function mastery(it: Item): number | null {
   return per.reduce((a, b) => a + b, 0) / per.length
 }
 
+// A one-kanji word filed with its kanji (soloKanji in src/mywords.ts): the
+// kanji's question that matches a question of the word. Its meaning is the
+// word's meaning; its on or kun reading is the word's reading when the word
+// reads that way (今: kun いま = the word いま).
+export function wordType(k: MyKanji, w: MyWord, type: QType): 'reading' | 'meaning' | null {
+  if (type === 'meaning') return 'meaning'
+  const r = normalize(w.reading)
+  if (type === 'on' && k.on.some((o) => normalize(o) === r)) return 'reading'
+  if (type === 'kun' && k.kun.some((o) => normalize(kunPlain(o)) === r || normalize(kunStem(o)) === r)) return 'reading'
+  return null
+}
+
+/** The kanji with the word's earlier answers where the kanji has none of
+ *  that kind yet, so that scores won before the two were merged count. */
+export function withWords(k: MyKanji, words: MyWord[]): MyKanji {
+  if (!words.length) return k
+  const quiz: QuizResults = { ...(k.quiz ?? {}) }
+  for (const t of ['on', 'kun', 'meaning'] as const) {
+    if (quiz[t]?.length) continue
+    for (const w of words) {
+      const wt = wordType(k, w, t)
+      const r = wt ? w.quiz?.[wt] : undefined
+      if (r?.length) {
+        quiz[t] = [...r]
+        break
+      }
+    }
+  }
+  return { ...k, quiz }
+}
+
 /** Below this, an item is « à travailler » (so are those never asked). */
 export const WEAK = 0.6
 export const isWeak = (m: number | null) => m === null || m < WEAK

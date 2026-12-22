@@ -33,6 +33,14 @@ export type MyKanji = {
 
 export const wordId = (word: string, reading: string) => `${word}|${reading}`
 
+// A word written with a single kanji that is also in the Carnet as a kanji
+// (今 and 今, asked by the user on 2026-12-22): one entry only, in the Kanji
+// tab, with « mot : いま » on its row; it leaves the Mots tab (a search there
+// still finds it), counts once in « à travailler » and is asked once in the
+// quiz, as the kanji (its answers are copied to the word, src/screens/Quiz.svelte).
+export const soloKanji = (w: MyWord, kanji: Map<string, MyKanji>) => [...w.word].length === 1 && kanji.has(w.word)
+export const wordsOfKanji = (ch: string, words: Iterable<MyWord>) => [...words].filter((w) => w.word === ch)
+
 export const myWords = writable<Map<string, MyWord>>(new Map())
 export const myKanji = writable<Map<string, MyKanji>>(new Map())
 export const storeError = writable('')

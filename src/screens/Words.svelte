@@ -11,7 +11,7 @@
   import Stamp from '../lib/sheets/Stamp.svelte'
   import KanjiTile from '../lib/sheets/KanjiTile.svelte'
   import { openWordSheet, sheets } from '../lib/sheets'
-  import { loadMyWords, myKanji, myWords, storeError, wordId, type MyKanji, type MyWord } from '../mywords'
+  import { loadMyWords, myKanji, myWords, soloKanji, storeError, wordId, wordsOfKanji, type MyKanji, type MyWord } from '../mywords'
   import { kataToHira } from '../kana'
   import { toKana } from '../romaji'
   import { lookupEntry, searchEnglish, searchJapanese, type Card } from '../dict'
@@ -19,7 +19,7 @@
   import { books, loadBooks } from '../books'
 
   const KANJI = /[\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{3134f}]/u
-  import { isWeak, mastery } from '../quiz'
+  import { isWeak, mastery, withWords } from '../quiz'
 
   let { onsettings, onquiz }: { onsettings: () => void; onquiz: () => void } = $props()
 
@@ -32,10 +32,12 @@
   void loadMyWords()
   void loadBooks()
 
-  const words = $derived([...$myWords.values()].sort((a, b) => b.added - a.added))
+  const allWords = $derived([...$myWords.values()].sort((a, b) => b.added - a.added))
+  // A one-kanji word whose kanji is in the Carnet is listed with that kanji.
+  const words = $derived(allWords.filter((w) => !soloKanji(w, $myKanji)))
   const kanji = $derived([...$myKanji.values()].sort((a, b) => b.added - a.added))
   const mw = (w: MyWord) => mastery({ kind: 'word', w })
-  const mk = (k: MyKanji) => mastery({ kind: 'kanji', k })
+  const mk = (k: MyKanji) => mastery({ kind: 'kanji', k: withWords(k, wordsOfKanji(k.ch, $myWords.values())) })
   const weakWords = $derived(words.filter((w) => isWeak(mw(w))).length)
   const weakKanji = $derived(kanji.filter((k) => isWeak(mk(k))).length)
   const weakAll = $derived(weakWords + weakKanji)
@@ -47,13 +49,13 @@
   const keep = (level: number | null, m: number | null, book?: string) =>
     (!bookFilter || book === bookFilter) && (filter === 'all' ? true : filter === 'weak' ? isWeak(m) : level === filter)
   const shownWords = $derived(
-    words.filter((w) => keep(w.level, mw(w), w.book) && (!q || norm(w.word).includes(q) || norm(w.reading).includes(q) || inReading(w.reading) || w.senses.some((s) => s.toLowerCase().includes(q)))),
+    (q ? allWords : words).filter((w) => keep(w.level, mw(w), w.book) && (!q || norm(w.word).includes(q) || norm(w.reading).includes(q) || inReading(w.reading) || w.senses.some((s) => s.toLowerCase().includes(q)))),
   )
   const shownKanji = $derived(
     kanji.filter(
       (k) =>
         keep(k.level, mk(k), k.book) &&
-        (!q || k.ch === query.trim() || [...k.on, ...k.kun].some((r) => { const n = norm(r).replace(/[.-]/g, ''); return n.includes(q) || (!!kana && n.includes(kana)) }) || k.meanings.some((m) => m.toLowerCase().includes(q))),
+        (!q || k.ch === query.trim() || wordsOfKanji(k.ch, $myWords.values()).some((w) => norm(w.reading).includes(q) || inReading(w.reading)) || [...k.on, ...k.kun].some((r) => { const n = norm(r).replace(/[.-]/g, ''); return n.includes(q) || (!!kana && n.includes(kana)) }) || k.meanings.some((m) => m.toLowerCase().includes(q))),
     ),
   )
   const weak = $derived(tab === 'words' ? weakWords : weakKanji)
@@ -230,6 +232,9 @@
                 <span class="main">
                   <span class="r" lang="ja">{[...k.on.slice(0, 2), ...k.kun.slice(0, 2).map((r) => r.replace(/[.-]/g, ''))].join('、')}</span>
                   <span class="s" lang="en">{k.meanings.slice(0, 3).join(', ')}</span>
+                  {#each wordsOfKanji(k.ch, $myWords.values()) as w (w.id)}
+                    <span class="as-word">mot : <span lang="ja">{w.reading}</span></span>
+                  {/each}
                 </span>
                 {@render side(k.level, mk(k))}
               </button>
@@ -319,6 +324,8 @@
   .w { font: 800 23px/1.2 var(--jp); }
   .r { font: 700 13px var(--jp); color: var(--shu); }
   .s { font-size: 13px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .as-word { font-size: 12px; color: var(--mute); }
+  .as-word span { color: var(--shu); }
   .side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
   .st { font-size: 11px; font-weight: 700; color: var(--mute); }
   .st { display: inline-flex; align-items: center; gap: 6px; }

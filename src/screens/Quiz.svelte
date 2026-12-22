@@ -8,15 +8,18 @@
   import Icon from '../lib/Icon.svelte'
   import { settings } from '../lib/settings'
   import { canSpeak, speak } from '../lib/speak'
-  import { loadMyWords, myKanji, myWords, setKanjiQuiz, setWordQuiz, storeError } from '../mywords'
-  import { checkTyped, chooseItems, isWeak, itemKey, kunLabel, makeQuestion, mastery, record, type AnswerMode, type Item, type Question, type QType } from '../quiz'
+  import { loadMyWords, myKanji, myWords, setKanjiQuiz, setWordQuiz, soloKanji, storeError, wordsOfKanji, type MyKanji } from '../mywords'
+  import { checkTyped, chooseItems, isWeak, itemKey, kunLabel, makeQuestion, mastery, record, withWords, wordType, type AnswerMode, type Item, type Question, type QType } from '../quiz'
   import { toKana } from '../romaji'
 
   let { onwords }: { onwords: () => void } = $props()
   void loadMyWords()
 
-  const words = $derived<Item[]>([...$myWords.values()].map((w) => ({ kind: 'word', w })))
-  const kanji = $derived<Item[]>([...$myKanji.values()].map((k) => ({ kind: 'kanji', k })))
+  // A one-kanji word whose kanji is in the Carnet is asked as that kanji
+  // (src/mywords.ts soloKanji), with the word's earlier answers.
+  const merged = (k: MyKanji) => withWords(k, wordsOfKanji(k.ch, $myWords.values()))
+  const words = $derived<Item[]>([...$myWords.values()].filter((w) => !soloKanji(w, $myKanji)).map((w) => ({ kind: 'word', w })))
+  const kanji = $derived<Item[]>([...$myKanji.values()].map((k) => ({ kind: 'kanji', k: merged(k) })))
   const total = $derived(words.length + kanji.length)
   const SIZES = [0, 5, 10, 20, -1]
   const count = (n: number, have: number) => (n < 0 ? have : Math.min(n, have))
@@ -51,7 +54,7 @@
       return w ? { kind: 'word', w } : it
     }
     const k = $myKanji.get(it.k.ch)
-    return k ? { kind: 'kanji', k } : it
+    return k ? { kind: 'kanji', k: merged(k) } : it
   }
 
   async function start(items: Item[], force?: Map<string, QType>) {
@@ -92,7 +95,14 @@
     const before = mastery(it)
     const quiz = record(it.kind === 'word' ? it.w.quiz : it.k.quiz, q.type, ok)
     if (it.kind === 'word') await setWordQuiz(it.w.id, quiz)
-    else await setKanjiQuiz(it.k.ch, quiz)
+    else {
+      await setKanjiQuiz(it.k.ch, quiz)
+      // Its one-kanji word keeps the same score (hidden furigana, panel list).
+      for (const w of wordsOfKanji(it.k.ch, $myWords.values())) {
+        const wt = wordType(it.k, w, q.type)
+        if (wt) await setWordQuiz(w.id, record(w.quiz, wt, ok))
+      }
+    }
     results[index] = { q, ok, before, after: mastery(fresh(q.item)) }
     // Let the colour of the choice show, then turn the card over.
     setTimeout(() => (flipped = true), ok ? 250 : 450)

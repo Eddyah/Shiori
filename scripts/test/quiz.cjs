@@ -5,7 +5,8 @@
 // (must be dropped), then: a QCM quiz answered half right, half wrong (colours,
 // flip, mastery stored), the result screen and « Refaire mes erreurs », a
 // typed quiz (romaji → kana, kun stem accepted), the mastery in Mes mots and
-// its « À travailler » filter. Screenshots in /tmp/shots/q-*.png.
+// its « À travailler » filter. 猫 is both a word and a kanji: one entry, in
+// the Kanji tab (merge details in merge.cjs). Screenshots in /tmp/shots/q-*.png.
 const { chromium } = require('playwright')
 const URL = process.argv[2], theme = process.argv[3] || 'dark'
 let bad = 0
@@ -54,7 +55,7 @@ const kun = (r) => r.replace(/-/g, '').replace(/\.(.+)$/, '($1)')
   await p.waitForTimeout(500)
   await p.screenshot({ path: `/tmp/shots/q-home-${theme}.png` })
   check('home: 10 questions', /10\s*questions/.test(await p.locator('.go').innerText()))
-  check('home: « 20 » disabled with 6 words', await p.locator('.seg').first().getByRole('radio', { name: '20' }).isDisabled())
+  check('home: « 20 » disabled with 5 words', await p.locator('.seg').first().getByRole('radio', { name: '20' }).isDisabled())
   check('old FSRS card dropped', await p.evaluate(() => new Promise((res) => {
     const rq = indexedDB.open('shiori1', 3)
     rq.onsuccess = () => { const g = rq.result.transaction('words').objectStore('words').get('駅前|えきまえ'); g.onsuccess = () => res(!('card' in g.result)) }
@@ -114,7 +115,7 @@ const kun = (r) => r.replace(/-/g, '').replace(/\.(.+)$/, '($1)')
     rq.onsuccess = () => {
       const tx = rq.result.transaction(['words', 'kanji'])
       const a = tx.objectStore('words').getAll(), c = tx.objectStore('kanji').getAll()
-      tx.oncomplete = () => res([...a.result, ...c.result].filter((x) => x.quiz).map((x) => Object.values(x.quiz).flat().length).reduce((s, v) => s + v, 0))
+      tx.oncomplete = () => res([...a.result.filter((w) => w.word !== '猫'), ...c.result].filter((x) => x.quiz).map((x) => Object.values(x.quiz).flat().length).reduce((s, v) => s + v, 0))
     }
   }))
   check(`10 results stored in IndexedDB (${stored})`, stored === 10)
@@ -153,11 +154,11 @@ const kun = (r) => r.replace(/-/g, '').replace(/\.(.+)$/, '($1)')
   await p.locator('.tabbar .tab', { hasText: 'Carnet' }).click()
   await p.waitForTimeout(600)
   const rows = await p.locator('.list li').allInnerTexts()
-  check('Mes mots shows % or « nouveau » on each line', rows.length === 6 && rows.every((r) => /%|nouveau/.test(r)))
+  check('Mes mots shows % or « nouveau » on each line', rows.length === 5 && rows.every((r) => /%|nouveau/.test(r)))
   await p.screenshot({ path: `/tmp/shots/q-words-${theme}.png` })
   await p.locator('.chips button', { hasText: 'À travailler' }).click(); await p.waitForTimeout(200)
   const weak = await p.locator('.list li').count()
-  check(`« À travailler » keeps fewer lines (${weak})`, weak > 0 && weak <= 6)
+  check(`« À travailler » keeps fewer lines (${weak})`, weak > 0 && weak <= 5)
   check('banner « Lancer un quiz »', await p.getByRole('button', { name: 'Lancer un quiz' }).isVisible())
   console.log(bad ? `${bad} FAIL` : 'ALL OK')
   await b.close()
