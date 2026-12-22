@@ -42,7 +42,8 @@ This file guides Claude when working in this repo.
 - A home-screen app on iOS has its own storage, apart from Safari's (and,
   as far as we know, from the site's other home-screen apps): the Carnet
   and the history of the /v1/ app may not appear in the root app. To move them:
-  Historique → Exporter in the /v1/ app, Importer in the other one.
+  Réglages → Mes données → Exporter in the /v1/ app (there, also on Historique),
+  Importer in the other one.
 - The prototype and v1 share the site's origin: v1 keeps its own storage
   keys (`shiori1.…`, settings in `shiori1.settings`, read once from the
   prototype's `toumei-proto`) and its own offline cache (`shiori-app`); the
@@ -220,7 +221,7 @@ This file guides Claude when working in this repo.
   « Retirer les mots maîtrisés de la liste » switches, each with its − / +
   stepper by 10, 50 to 100 %), Caméra (« Avec macro » / « Sans macro »),
   Apparence (theme iPhone / Clair / Sombre, « Animations »), Mes données
-  (Exporter, Importer: the same as Historique, `src/lib/backupText.ts`),
+  (Exporter, Importer: only here since 2026-12-22, `src/lib/backupText.ts`),
   Plus (Réglages avancés, Revoir la présentation, Licences et sources, logo,
   version, copyright; the data credits are on the Licences screen).
   `src/screens/Advanced.svelte`, pushed from the right: model, resolution,
@@ -258,15 +259,22 @@ This file guides Claude when working in this repo.
   - tab bar: the current tab's icon is filled for Carnet, Quiz and Historique
     (asked 2026-12-22), not Scanner's, which is only corners.
   - Historique (mockup validated 2026-12-22): asanoha behind the title; each
-    scan is mounted on cream paper, laid a little askew (its small ribbon
-    became the bookmark button of « Filing scans » below); « Par livre » shows the books as
+    scan is mounted on cream paper, laid a little askew; « Par livre » shows the books as
     Japanese-bound covers in two columns (`src/lib/BookCover.svelte`: 6
     colours `--c0` to `--c5`, one motif each, title on a paper slip), and « Sans livre » as a dashed tile
-    with two of its scans; a book's page has its cover next to the same buttons
-    as before. A book keeps its cover: `look` (0 to 5) in the database, the
+    with two of its scans; a book's page has its cover, « Ajouter des pages » as its main button, and
+    Renommer / Supprimer le livre in a « … » menu. A book keeps its cover: `look` (0 to 5) in the database, the
     least used one when it is created, given at load to older books. Local
     screenshots: the fallback font of the cloud machine (WenQuanYi) stacks
     vertical kanji on top of each other; the iPhone's Hiragino does not.
+  - Ribbons of Historique (`src/lib/Ribbon.svelte`; mockups « Historique v1 » to
+    « v3 », sources in `/mnt/project-files/design/historique/vN/`): the user found
+    the bookmarks « trop simples / rustiques », then the plain red one on a cover
+    too, and asked for rounder ends and a drawn number. One shape everywhere: two
+    soft tails, sewn on the right, a plum blossom. On a scan: its book's colour
+    and motif, the first sign of its title, « + » without a book. On every cover
+    of « Par livre »: cream paper, the number of pages in the book's colour
+    (option D of v3, her mix of A's shape and B's blossom).
   Motifs and fibres are SVG tiles written by `scripts/gen-patterns.py` into
   `src/assets/patterns/` (no bitmap: images are banned from the repo), used as
   CSS masks. The scan screen, the panel and the page are unchanged. Not
@@ -325,7 +333,7 @@ This file guides Claude when working in this repo.
   page find each other. Note: the generated test pages all reuse the same
   few sentences, so most of them count as one page. 200 scans
   at most, the oldest erased. `src/screens/History.svelte`: search in the
-  text, Exporter / Importer, scans by day (thumbnail, first line with
+  text, scans by day (thumbnail, first line with
   Japanese, « Manga · 3 bulles · 1 ajouté · 08:06 », « ajouté » = saved
   words whose sentence is in that scan), « Sélectionner »
   (« Modifier » until 2026-12-22) to file or erase some, or erase all (« Tout effacer » asks
@@ -384,8 +392,8 @@ This file guides Claude when working in this repo.
   back with an import. Test: `scripts/test/books.cjs`.
 - Filing scans into a book (asked by the user on 2026-12-22: she had not found
   « Modifier » → « Ranger »; mockup validated the same day, sources in
-  `/mnt/project-files/design/ranger/`), four ways: in « Par jour » (and « Sans livre ») a bookmark at the
-  right of each scan, empty without a book, else in its book's colour, opens
+  `/mnt/project-files/design/ranger/`), four ways: in « Par jour » (and « Sans livre ») a ribbon at the
+  right of each scan, « + » without a book, else in its book's colour, opens
   the books; « Sélectionner » → tick → « Ranger N pages dans un livre », the
   main button, above Effacer / Tout effacer (on a book's page « Retirer N pages
   du livre » and « Ranger dans un autre livre » instead: a page is never erased

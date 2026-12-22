@@ -129,11 +129,21 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
   check(`Par livre: Tsubasa (2 pages, 3 mots ajoutés), Sans livre (1) ${JSON.stringify(shelf.map((t) => t.replace(/\s+/g, ' ')))}`, shelf.length === 2 && /Tsubasa/.test(shelf[0]) && /2 pages/.test(shelf[0]) && /3 mots ajoutés/.test(shelf[0]) && /Sans livre/.test(shelf[1]) && /1 scan/.test(shelf[1]))
   check('its cover: colour kept in the database, title on the slip',
     (await all('books'))[0].look === 0 && /Tsubasa/.test(await p.locator('.books .cover .slip').textContent()))
+  check('its ribbon: 2, the number of pages', (await p.locator('.books .cover .sign').allInnerTexts()).join() === '2')
   await p.screenshot({ path: `/tmp/shots/books-shelf-${theme}.png` })
   await p.locator('.books li').first().click(); await p.waitForTimeout(400)
   check('its page: 2 scans', (await p.locator('section.screen ul.list:not(.books) li').count()) === 2)
   check('no more « livre en cours »', (await p.getByText(/livre en cours/i).count()) === 0)
-  await p.getByRole('button', { name: 'Renommer' }).click()
+  // Renommer and Supprimer are behind « … », which closes on a tap elsewhere.
+  const more = p.getByRole('button', { name: 'Renommer ou supprimer le livre' })
+  check('Renommer and Supprimer only in the menu', (await p.locator('.menu').count()) === 0 && (await p.getByText(/^(Renommer|Supprimer)/).count()) === 0)
+  await more.click(); await p.waitForTimeout(300)
+  await p.screenshot({ path: `/tmp/shots/books-menu-${theme}.png` })
+  check('« … »: Renommer, Supprimer le livre', (await p.locator('.menu button').allInnerTexts()).map((t) => t.trim()).join() === 'Renommer,Supprimer le livre')
+  await p.locator('#history-title').click(); await p.waitForTimeout(300)
+  check('a tap elsewhere closes it', (await p.locator('.menu').count()) === 0)
+  await more.click()
+  await p.getByRole('button', { name: 'Renommer', exact: true }).click()
   await p.getByLabel('Nouveau titre').fill('Tsubasa 1')
   await p.getByRole('button', { name: 'OK', exact: true }).click(); await p.waitForTimeout(300)
   check('renamed', /Tsubasa 1/.test(await p.locator('.booktitle').innerText()))
@@ -142,7 +152,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
   // The loose scan, filed in every way (mockup validated on 2026-12-22).
   await p.getByRole('button', { name: 'Livres' }).click(); await p.waitForTimeout(300)
   await p.getByRole('tab', { name: 'Par jour' }).click(); await p.waitForTimeout(300)
-  check('Par jour: a bookmark on each scan, filled on the 2 of the book, empty on the loose one', (await p.locator('.list .mark').count()) === 3 && (await p.locator('.list .mark.has').count()) === 2)
+  check('Par jour: a ribbon on each scan, « T » on the 2 of Tsubasa, « + » on the loose one', (await p.locator('.list .mark').count()) === 3 && (await p.locator('.list .mark.has').count()) === 2 && (await p.locator('.list .sign').allInnerTexts()).sort().join() === '+,T,T')
   await p.screenshot({ path: `/tmp/shots/books-days-${theme}.png` })
   const bookOfLoose = async () => (await all('scans')).find((e) => e.id === loose.id).book ?? null
   // The bookmark: the sheet covers the tab bar, reads and closes entirely.
@@ -275,23 +285,38 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
   check('Carnet filtered by book: 学校, 友達 and 手紙', (await p.locator('section.screen ul.list li').count()) === 3)
   await p.screenshot({ path: `/tmp/shots/books-carnet-${theme}.png` })
 
+  // Export and import are in Réglages → Mes données (off Historique since 2026-12-22).
+  const openSettings = async () => { await p.locator('section.screen button[aria-label="Réglages"]').last().click(); await p.locator('.settings').waitFor(); await p.waitForTimeout(500) }
+  const closeSettings = async () => { await p.locator('.settings button[aria-label="Retour"]').click(); await p.locator('.settings').waitFor({ state: 'detached' }) }
+  async function importFile(file, wait = /./) {
+    await openSettings()
+    await p.setInputFiles('.settings input[type=file]', file)
+    const said = p.locator('.settings .note[role=status], .settings .note.error').filter({ hasText: wait })
+    await said.waitFor({ timeout: 30000 })
+    const text = await said.innerText()
+    await closeSettings()
+    return text
+  }
   // Export, delete, import.
   await p.locator('.tabbar .tab', { hasText: 'Historique' }).click(); await p.waitForTimeout(500)
-  await p.getByRole('button', { name: 'Exporter' }).click()
+  await openSettings()
+  await p.getByRole('button', { name: /Exporter/ }).click()
   const [dl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: /Sans les images/ }).click()])
   const file = `/tmp/books-export-${theme}.json`
   await dl.saveAs(file)
+  await closeSettings()
   const j = JSON.parse(fs.readFileSync(file, 'utf8'))
   check('export: the book, scans and word with their book', j.books?.length === 1 && j.scans.every((e) => e.book === book.id) && j.words.length === 3 && j.words.every((w) => w.book === book.id))
   await p.getByRole('tab', { name: /Par livre/ }).click(); await p.waitForTimeout(300)
   await p.locator('.books li').first().click(); await p.waitForTimeout(300)
-  await p.getByRole('button', { name: 'Supprimer', exact: true }).first().click(); await p.waitForTimeout(200)
+  await more.click()
+  await p.getByRole('button', { name: 'Supprimer le livre', exact: true }).click(); await p.waitForTimeout(500)
+  await p.screenshot({ path: `/tmp/shots/books-delete-${theme}.png` })
   await p.locator('.confirm').getByRole('button', { name: 'Supprimer' }).click(); await p.waitForTimeout(600)
   sc = await all('scans')
   check('book deleted: scans and word stay, without a book', (await all('books')).length === 0 && sc.length === 3 && sc.every((e) => !e.book) && both(await letter(), null) && both(await school(), null))
-  await p.setInputFiles('.io input[type=file]', file)
-  await p.waitForFunction(() => /Importé/.test(document.querySelector('.note')?.textContent || ''), null, { timeout: 30000 })
-  check(`import: the book is back (${await p.locator('.note').innerText()})`, (await all('books')).length === 1 && /1 livre/.test(await p.locator('.note').innerText()))
+  const said = await importFile(file, /Importé/)
+  check(`import: the book is back (${said})`, (await all('books')).length === 1 && /1 livre/.test(said))
   fs.rmSync(file)
   await b.close()
   console.log(bad ? `FAIL: ${bad} problem(s)` : 'ALL OK')

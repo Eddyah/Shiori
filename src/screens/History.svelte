@@ -1,27 +1,28 @@
 <script lang="ts">
   // Historique (mockup « Écrans de l'app », validated 2026-12-20): search in
-  // the scans, Exporter / Importer, scans by day with a thumbnail, their
+  // the scans, scans by day with a thumbnail, their
   // first line and « Livre · 9 mots · 1 ajouté · 07:42 ». Touching a scan
   // reopens it on the Scanner (no new read). « Sélectionner » to put some into
   // a book, or erase them (on a book's page, only take them out of it). « Par jour / Par livre » (books asked by the user
   // on 2026-12-21, src/books.ts): each book with its scans, words added, and
-  // Renommer, Supprimer. Look validated on 2026-12-22:
+  // « … » → Renommer, Supprimer. Exporter / Importer left this screen for
+  // Réglages → Mes données only (asked by the user on 2026-12-22). Look validated on 2026-12-22:
   // scans mounted on cream paper, books as Japanese-bound covers
   // (src/lib/BookCover.svelte). Filing scans made visible the same day (she had
-  // not found « Modifier » → « Ranger »; mockup validated): a bookmark at the
-  // right of each scan, in its book's colour or empty, opens the books; a
+  // not found « Modifier » → « Ranger »; mockup validated): a ribbon at the
+  // right of each scan (src/lib/Ribbon.svelte), its book's or empty, opens the books; a
   // book's page has « Ajouter des pages » (src/lib/AddPages.svelte).
   import { onDestroy, tick } from 'svelte'
   import Icon from '../lib/Icon.svelte'
   import { firstLine, historyError, loadScans, removeScans, restoreScans, scans, type ScanEntry } from '../history'
   import { loadMyWords, myWords } from '../mywords'
-  import { exportSize } from '../backup'
-  import { mb, plural, runExport, runImport } from '../lib/backupText'
+  import { plural } from '../lib/backupText'
   import { kataToHira } from '../kana'
-  import { fold, lift, viewIn, widen } from '../lib/motion'
+  import { fade, fold, lift, viewIn, widen } from '../lib/motion'
   import AddPages from '../lib/AddPages.svelte'
   import BookCover from '../lib/BookCover.svelte'
   import BookPicker from '../lib/BookPicker.svelte'
+  import Ribbon from '../lib/Ribbon.svelte'
   import { addBook, books, comesFrom, loadBooks, removeBook, renameBook, setScansBook, type Book } from '../books'
 
   let { onsettings, onopen }: { onsettings: () => void; onopen: (e: ScanEntry) => void } = $props()
@@ -39,15 +40,12 @@
   let creating = $state(false)
   let renaming = $state('')
   let confirmDelete = $state(false)
+  let menu = $state(false) // « … » of a book
   const book = $derived(openBook ? $books.find((b) => b.id === openBook) : undefined)
 
   let query = $state('')
   let editing = $state(false)
   let picked = $state<Set<string>>(new Set())
-  let exporting = $state(false)
-  let busy = $state('')
-  let message = $state('')
-  let error = $state('')
 
   // Thumbnails as object URLs, made once per scan and freed with the screen.
   const urls = new Map<string, string>()
@@ -90,6 +88,7 @@
     openBook = id
     renaming = ''
     confirmDelete = false
+    menu = false
     done = ''
     editing = false
     picked = new Set()
@@ -219,39 +218,6 @@
     erased = []
     await softly(() => restoreScans(list))
   }
-
-  async function doExport(images: boolean) {
-    busy = 'export'
-    error = ''
-    message = ''
-    try {
-      const m = await runExport(images)
-      if (m) {
-        message = m
-        exporting = false
-      }
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e)
-    } finally {
-      busy = ''
-    }
-  }
-  async function doImport(ev: Event) {
-    const input = ev.currentTarget as HTMLInputElement
-    const file = input.files?.[0]
-    input.value = ''
-    if (!file) return
-    busy = 'import'
-    error = ''
-    message = ''
-    try {
-      message = await runImport(file)
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e)
-    } finally {
-      busy = ''
-    }
-  }
 </script>
 
 {#snippet photo(e: ScanEntry)}
@@ -260,8 +226,8 @@
   </span>
 {/snippet}
 {#snippet mark(e: ScanEntry, b: Book | undefined)}
-  <button type="button" transition:widen class={['mark', { has: b }]} style:color={b ? `var(--c${b.look ?? 0})` : undefined} aria-label={b ? `Livre : ${b.title}. Changer de livre` : 'Ranger dans un livre'} onclick={() => pickBook([e.id])}>
-    <Icon name="bookmark" size={28} filled={!!b} />
+  <button type="button" transition:widen class={['mark', { has: b }]} aria-label={b ? `Livre : ${b.title}. Changer de livre` : 'Ranger dans un livre'} onclick={() => pickBook([e.id])}>
+    <Ribbon title={b?.title} look={b?.look} />
   </button>
 {/snippet}
 {#snippet row(e: ScanEntry)}
@@ -271,6 +237,8 @@
     <span class="m">{meta(e)}</span>
   </span>
 {/snippet}
+
+<svelte:window onclick={(e) => { if (menu && !(e.target as Element).closest('.more')) menu = false }} onkeydown={(e) => { if (e.key === 'Escape') menu = false }} />
 
 <section class={['screen', { editing }]} aria-labelledby="history-title">
   <div class="asanoha" aria-hidden="true"></div>
@@ -294,25 +262,6 @@
     </label>
   {/if}
 
-  <div class="io">
-    <button type="button" class={{ on: exporting }} disabled={!!busy} onclick={() => (exporting = !exporting)}><Icon name="upload" size={18} />Exporter</button>
-    <label class={['imp', { dis: !!busy }]}>
-      <Icon name="download" size={18} />{busy === 'import' ? 'Import…' : 'Importer'}
-      <input type="file" accept=".json,application/json" hidden disabled={!!busy} onchange={doImport} />
-    </label>
-  </div>
-  {#if exporting}
-    <div class="card export">
-      <p>Un fichier avec tes mots, tes kanji, ta maîtrise, tes réglages, l’historique et tes livres. Rien n’est envoyé : tu le ranges où tu veux (Fichiers, AirDrop…).</p>
-      <button type="button" class="btn seal" disabled={!!busy} onclick={() => doExport(true)}>
-        {busy === 'export' ? 'Préparation…' : `Avec les images (${mb(exportSize(true))})`}
-      </button>
-      <button type="button" class="btn ghost" disabled={!!busy} onclick={() => doExport(false)}>Sans les images ({mb(exportSize(false))})</button>
-      <p class="small">Sans les images, seules les miniatures sont gardées : les scans rouverts seront flous.</p>
-    </div>
-  {/if}
-  {#if message}<p class="note">{message}</p>{/if}
-  {#if error}<p class="small error">{error}</p>{/if}
   {#if $historyError}<p class="small error">{$historyError}</p>{/if}
 
   {#if $scans.length || $books.length}
@@ -343,7 +292,7 @@
         {#each shelf as s (s.b.id)}
           <li>
             <button type="button" onclick={() => enterBook(s.b.id)}>
-              <BookCover title={s.b.title} look={s.b.look} />
+              <BookCover title={s.b.title} look={s.b.look} pages={s.list.length} />
               <span class="bt">{s.b.title}</span>
               <span class="m">{bookMeta(s)}</span>
             </button>
@@ -363,7 +312,20 @@
   {:else}
     {#if view === 'books'}
       <div class="bookhead" in:viewIn|global={{ duration: 300 }}>
-        <button type="button" class="back" onclick={() => (openBook = null)}><Icon name="back" size={18} />Livres</button>
+        <div class="bookbar">
+          <button type="button" class="back" onclick={() => (openBook = null)}><Icon name="back" size={18} />Livres</button>
+          {#if book}
+            <div class="more">
+              <button type="button" class="round" aria-label="Renommer ou supprimer le livre" aria-expanded={menu} onclick={() => (menu = !menu)}><Icon name="more" size={24} /></button>
+              {#if menu}
+                <div class="menu" transition:fade={{ duration: 140 }}>
+                  <button type="button" onclick={() => ((menu = false), (confirmDelete = false), (renaming = book.title))}><Icon name="pencil" size={20} />Renommer</button>
+                  <button type="button" class="del" onclick={() => ((menu = false), (renaming = ''), (confirmDelete = true))}><Icon name="trash" size={20} />Supprimer le livre</button>
+                </div>
+              {/if}
+            </div>
+          {/if}
+        </div>
         {#if book}
           <div class="bookrow">
             <div class="bookcover"><BookCover title={book.title} look={book.look} /></div>
@@ -377,10 +339,6 @@
                 <h3 class="booktitle">{book.title}</h3>
               {/if}
               {#if own}<p class="m">{bookMeta(own)}</p>{/if}
-              <div class="bookbtns">
-                <button type="button" class="chip" onclick={() => (renaming = book.title)}>Renommer</button>
-                <button type="button" class="chip" onclick={() => (confirmDelete = !confirmDelete)}>Supprimer</button>
-              </div>
             </div>
           </div>
           {#if confirmDelete}
@@ -391,7 +349,7 @@
             </div>
           {/if}
           {#if $scans.length && !editing}
-            <button type="button" class="addbook addpages" transition:fold onclick={() => ((adding = true), (done = ''))}><Icon name="plus" size={18} />Ajouter des pages</button>
+            <button type="button" class="btn seal addpages" transition:fold onclick={() => ((adding = true), (done = ''))}><Icon name="plus" size={18} />Ajouter des pages</button>
           {/if}
           {#if done}<p class="note" role="status" transition:fold>{done}</p>{/if}
         {:else}
@@ -474,7 +432,7 @@
     width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; margin-bottom: 12px; border: 0; border-radius: 12px;
     background: var(--card); color: var(--shu); font-size: 14px; font-weight: 700;
   }
-  .addpages { margin: 14px 0 0; }
+  .addpages { width: 100%; min-height: 50px; margin: 14px 0 0; font-size: 16px; }
   .addpages + .note { margin: 12px 2px 0; }
   .new { display: flex; gap: 8px; margin-bottom: 12px; }
   .new input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--card); color: var(--ink); font-size: 16px; outline: none; }
@@ -489,14 +447,21 @@
   .loose .photo + .photo { transform: rotate(-7deg) translate(-12px, 6px); }
   .loose .photo:only-child { transform: rotate(-3deg); }
   .bookhead { margin-bottom: 6px; }
-  .bookrow { display: flex; gap: 18px; margin: 12px 0 6px; }
-  .bookcover { flex: none; width: 116px; }
+  .bookbar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+  .more { position: relative; z-index: 3; }
+  .menu {
+    position: absolute; right: 0; top: 50px; width: 224px; overflow: hidden; border-radius: 14px; background: var(--washi) 0 0 / 320px, var(--card);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--line);
+  }
+  .menu button { width: 100%; display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 16px; border: 0; background: none; color: var(--ink); font-size: 16px; text-align: left; }
+  .menu .del { border-top: 1px solid var(--line); color: var(--shu); }
+  .bookrow { display: flex; align-items: center; gap: 18px; margin: 10px 0 18px; }
+  .bookcover { flex: none; width: 122px; }
   .bookinfo { flex: 1; }
-  .bookinfo .m { margin: 0 0 12px; font-size: 13px; }
+  .bookinfo .m { margin: 0; font-size: 13px; }
+  .bookinfo .new { margin: 0 0 8px; }
   .back { display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 4px; border: 0; background: none; color: var(--shu); font-size: 15px; font-weight: 700; }
-  .booktitle { margin: 0 0 2px; font-size: 23px; line-height: 1.25; overflow-wrap: anywhere; }
-  .bookbtns { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: var(--card); color: var(--ink); font-size: 13px; font-weight: 700; }
+  .booktitle { margin: 0 0 2px; font-size: 24px; line-height: 1.25; overflow-wrap: anywhere; }
   .confirm { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px; margin-top: 12px; }
   .confirm p { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--ink2); }
   .head-btns { display: flex; align-items: center; gap: 8px; }
@@ -507,16 +472,6 @@
   }
   .search input { flex: 1; height: 100%; border: 0; background: none; color: var(--ink); font-size: 16px; outline: none; }
   .search input::placeholder { color: var(--mute); }
-  .io { display: flex; gap: 10px; margin-bottom: 12px; }
-  .io button, .io .imp {
-    flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; border-radius: 12px; border: 0;
-    background: var(--card); color: var(--ink); font-size: 13px; font-weight: 700; cursor: pointer;
-  }
-  .io button.on { box-shadow: inset 0 0 0 1.5px var(--shu); }
-  .io .dis, .io button:disabled { opacity: 0.5; }
-  .export { display: flex; flex-direction: column; gap: 10px; padding: 16px; margin-bottom: 12px; }
-  .export p { margin: 0; font-size: 14px; color: var(--ink2); }
-  .export .small { font-size: 12px; color: var(--mute); }
   .btn:disabled { opacity: 0.5; }
   .note { margin: 0 2px 12px; font-size: 14px; color: var(--ok); }
   .day { margin: 16px 2px 8px; }
@@ -524,11 +479,9 @@
   .list li + li { border-top: 1px solid var(--line); }
   .list li { display: flex; align-items: stretch; }
   .list .open {
-    flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 0; background: none; transition: background 0.2s ease; color: var(--ink); text-align: left;
+    flex: 1; min-width: 0; min-height: 96px; display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 0; background: none; transition: background 0.2s ease; color: var(--ink); text-align: left;
   }
-  .list .mark { flex: none; width: 52px; display: flex; align-items: center; justify-content: center; padding: 0 6px 0 0; border: 0; background: none; color: var(--mute); }
-  /* The covers' dark colours, lighter on a dark card. */
-  :global(:root:not([data-theme='light'])) .list .mark.has { filter: brightness(1.45); }
+  .list .mark { flex: none; width: 62px; display: flex; align-items: flex-start; justify-content: center; padding: 0 8px 0 0; border: 0; background: none; }
   .list button.picked { background: rgba(229, 113, 95, 0.12); }
   .check {
     flex: none; width: 24px; height: 24px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line); display: flex; align-items: center; justify-content: center;

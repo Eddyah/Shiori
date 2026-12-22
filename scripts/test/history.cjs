@@ -109,15 +109,30 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   await p.waitForTimeout(800)
   check('kept after a reload', (await rows.count()) === 3)
 
+  // Export and import are in Réglages → Mes données (off Historique since 2026-12-22).
+  const openSettings = async () => { await p.locator('section.screen button[aria-label="Réglages"]').last().click(); await p.locator('.settings').waitFor(); await p.waitForTimeout(500) }
+  const closeSettings = async () => { await p.locator('.settings button[aria-label="Retour"]').click(); await p.locator('.settings').waitFor({ state: 'detached' }) }
+  async function importFile(file, wait = /./) {
+    await openSettings()
+    await p.setInputFiles('.settings input[type=file]', file)
+    const said = p.locator('.settings .note[role=status], .settings .note.error').filter({ hasText: wait })
+    await said.waitFor({ timeout: 30000 })
+    const text = await said.innerText()
+    await closeSettings()
+    return text
+  }
+  check('no Exporter / Importer on Historique', (await p.locator('section.screen').getByText(/Exporter|Importer/).count()) === 0)
   // Export with and without images.
   async function exp(withImages) {
-    await p.getByRole('button', { name: 'Exporter' }).click()
+    await openSettings()
+    await p.getByRole('button', { name: /Exporter/ }).click()
     const dl = p.waitForEvent('download', { timeout: 30000 })
     await p.getByRole('button', { name: withImages ? /Avec les images/ : /Sans les images/ }).click()
     const d = await dl
     const path = `/tmp/shiori-export-${withImages ? 'img' : 'noimg'}.json`
     await d.saveAs(path)
     await p.waitForTimeout(300)
+    await closeSettings()
     return path
   }
   const withImg = await exp(true)
@@ -153,12 +168,9 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   check('erased', (await count()) === 0 && (await p.locator('.empty').isVisible()))
   await undo.waitFor({ state: 'detached', timeout: 9000 })
   check('« Annuler » goes away after a few seconds, still erased', (await count()) === 0)
-  await p.setInputFiles('.io input[type=file]', withImg)
-  await p.waitForFunction(() => /Importé/.test(document.querySelector('.note')?.textContent || ''), null, { timeout: 30000 })
-  console.log('   ', await p.locator('.note').innerText())
+  console.log('   ', await importFile(withImg, /Importé/))
   check('import: 3 scans back', (await count()) === 3 && (await rows.count()) === 3)
-  await p.setInputFiles('.io input[type=file]', noImg)
-  await p.waitForFunction(() => /déjà là/.test(document.querySelector('.note')?.textContent || ''), null, { timeout: 30000 })
+  await importFile(noImg, /déjà là/)
   check('import again: nothing doubled', (await count()) === 3)
   await rows.last().click()
   await p.waitForTimeout(1500)
@@ -167,9 +179,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   await p.waitForTimeout(500)
   // A file that is not an export.
   fs.writeFileSync('/tmp/not-shiori.json', '{"hello":1}')
-  await p.setInputFiles('.io input[type=file]', '/tmp/not-shiori.json')
-  await p.waitForTimeout(500)
-  check('wrong file refused with a message', /pas un export de Yomishiori/.test(await p.locator('.screen .error').innerText().catch(() => '')))
+  check('wrong file refused with a message', /pas un export de Yomishiori/.test(await importFile('/tmp/not-shiori.json').catch(() => '')))
   // Frozen image of the camera: kept too. (The fake camera never stays
   // still long enough for the auto freeze here.)
   // (A new scan, or the page already there moved to the top.)
