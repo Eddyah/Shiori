@@ -84,6 +84,14 @@ This file guides Claude when working in this repo.
   or a frozen image, coming back to the tab or to the app) reuses a running
   or parked camera, else shows « Ouvrir la caméra » on the black scan screen
   (`toCamera`, `#camera-off`, mode `off`) instead of opening it.
+  « Éteindre » (asked by the user on 2026-12-22, to stop the camera whenever
+  she wants): a labelled tool at the right of the bottom bar (`#stop-camera`,
+  the place « Tourner » takes on a photo), on the live view and on a frozen
+  image while the camera is parked behind it. It really stops the camera, not
+  parked, so the iPhone's indicator goes out and iOS may ask for the
+  permission at the next opening. Live: « Ouvrir la caméra » shows, and only a
+  tap opens it again (no tab change or return to the app does). Frozen: the
+  image stays.
   Test: `scripts/test/camera.cjs` (counts the `getUserMedia` calls).
 - Word and kanji sheets (milestone 2): `src/lib/sheets/` (`Sheets.svelte`
   shows the top of a stack kept in `src/lib/sheets.ts`: word → kanji → word…),

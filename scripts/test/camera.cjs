@@ -12,6 +12,11 @@
 // attached again, iOS drew the camera in a 300 pt box, 2026-12-22). Taking a photo stops
 // the camera for real (the iOS camera needs it): closing the photo shows
 // « Ouvrir la caméra » (no call until it is tapped), then one new call.
+// « Éteindre » (2026-12-22): on the live view the camera really stops, the scan
+// screen offers « Ouvrir la caméra », and neither another tab nor coming back to
+// the app opens it again; on a frozen image the image stays and the camera
+// parked behind it stops; tapped while the camera opens, that start is dropped
+// and the next one works.
 const { chromium } = require('playwright')
 const URL = process.argv[2]
 let bad = 0
@@ -115,6 +120,63 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   await tab('Scanner')
   check('Scanner after history: camera plays again', await playing())
   check('Scanner after history: no new request', (await gum()) === second && (await sameTrack()))
+
+  // « Éteindre » on the live view.
+  const lastEnded = () => p.evaluate(() => window.__tracks.every((t) => t.readyState === 'ended') && !document.getElementById('video').srcObject)
+  const off = async () => (await mode()) === 'off' && (await p.isVisible('#open-camera'))
+  let calls = await gum()
+  check('live: « Éteindre » shown', await p.isVisible('#stop-camera'))
+  await p.screenshot({ path: '/tmp/shots/stop-live.png' })
+  await p.click('#stop-camera')
+  await p.waitForTimeout(500)
+  check('« Éteindre »: camera stopped for real', await lastEnded())
+  check('« Éteindre »: « Ouvrir la caméra » shown, « Éteindre » gone', (await off()) && !(await p.isVisible('#stop-camera')))
+  await p.screenshot({ path: '/tmp/shots/stop-off.png' })
+  for (const t of ['Carnet', 'Quiz', 'Historique']) {
+    await tab(t)
+    await p.waitForTimeout(500)
+    await tab('Scanner')
+    await p.waitForTimeout(700)
+  }
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await p.waitForTimeout(500)
+  check('off: tabs and coming back do not open it', (await off()) && (await gum()) === calls && (await lastEnded()))
+  // A scan reopened from the history, then closed: still off.
+  await tab('Historique')
+  await p.waitForTimeout(800)
+  await p.locator('.list li').first().click()
+  await p.waitForTimeout(1200)
+  check('off: no « Éteindre » on a scan', (await mode()) === 'photo' && !(await p.isVisible('#stop-camera')))
+  await p.click('#close')
+  await p.waitForTimeout(800)
+  await tab('Scanner')
+  await p.waitForTimeout(700)
+  check('off: still off after a scan of the history', (await off()) && (await gum()) === calls)
+  await p.click('#open-camera')
+  check('off: « Ouvrir la caméra » opens it again', (await playing()) && (await gum()) > calls && (await p.isVisible('#stop-camera')))
+
+  // On a frozen image: the image stays, the parked camera stops.
+  await p.waitForTimeout(1500)
+  await p.click('#freeze')
+  await p.waitForTimeout(1500)
+  calls = await gum()
+  check('frozen: « Éteindre » shown, camera parked', (await p.isVisible('#stop-camera')) && (await parkedLive()))
+  await p.screenshot({ path: '/tmp/shots/stop-frozen.png' })
+  await p.click('#stop-camera')
+  await p.waitForTimeout(300)
+  check('frozen: camera stopped, image kept, button gone', (await lastEnded()) && (await mode()) === 'frozen' && (await p.isVisible('#still')) && !(await p.isVisible('#stop-camera')))
+  await p.click('#close')
+  await p.waitForTimeout(500)
+  check('frozen then ✕: camera off, no request', (await off()) && (await gum()) === calls)
+
+  // Stopped while it opens, then opened again at once.
+  await p.evaluate(() => { document.getElementById('open-camera').click(); document.getElementById('stop-camera').click() })
+  check('stopped while opening: off', await off())
+  await p.waitForTimeout(3000)
+  check('stopped while opening: nothing left running', (await lastEnded()) && (await off()))
+  await p.evaluate(() => { document.getElementById('open-camera').click(); document.getElementById('stop-camera').click(); document.getElementById('open-camera').click() })
+  check('opened again at once: camera plays', (await playing()) && (await mode()) === 'live' && (await sameTrack()))
+  check('opened again at once: a single camera runs', await p.evaluate(() => window.__tracks.filter((t) => t.readyState === 'live').length === 1))
 
   console.log(bad ? `${bad} FAIL` : 'ALL OK')
   await b.close()

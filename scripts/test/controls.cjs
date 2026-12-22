@@ -3,7 +3,8 @@
 // Usage: node scripts/test/controls.cjs http://localhost:5200/
 // Needs /tmp/synth (gen-pages.py) and /tmp/vid/page.mjpeg (see again.cjs).
 // Expected: photo → Photo, Caméra, Tourner, ✕ visible, no tab bar; Tourner
-// reads again; live → Photo, Figer, tab bar; frozen → Photo, Reprendre, ✕.
+// reads again; live → Photo, Figer, Éteindre, tab bar; frozen → Photo,
+// Reprendre, Éteindre, ✕.
 // Prototype controls and where they are in v1: Démarrer la caméra and « ou
 // choisir une photo » (home), Figer/Reprendre/Caméra, Photo and Tourner (bottom
 // bar), Manga/Texte and close (panel), Texte de la bulle (word card), Mesures,
@@ -23,7 +24,7 @@ const URL = process.argv[2]
   const vis = async (sel) => (await p.locator(sel).count()) && (await p.isVisible(sel))
   const report = async (what) => {
     const r = {}
-    for (const [k, sel] of Object.entries({ photo: '#bar label.tool', main: '#freeze', rotate: '#rotate', close: '#close', tabbar: '.tabbar' })) r[k] = await vis(sel)
+    for (const [k, sel] of Object.entries({ photo: '#bar label.tool', main: '#freeze', rotate: '#rotate', stop: '#stop-camera', close: '#close', tabbar: '.tabbar' })) r[k] = await vis(sel)
     console.log(what.padEnd(10), await p.evaluate(() => document.getElementById('stage').dataset.mode), JSON.stringify(r), JSON.stringify(await p.locator('#freeze').innerText()))
   }
   await p.setInputFiles('#photo-intro', '/tmp/synth/h1.jpg')

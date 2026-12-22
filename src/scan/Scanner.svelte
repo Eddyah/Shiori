@@ -93,8 +93,8 @@
     </button>
   {/if}
 
-  <!-- Camera off (not opened since launch, or stopped after 10 min on
-       standby): opened only when asked, so the iOS permission request follows
+  <!-- Camera off (not opened since launch, switched off with « Éteindre », or
+       stopped after 10 min on standby): opened only when asked, so the iOS permission request follows
        a tap. -->
   <div id="camera-off" hidden>
     <p>La caméra est éteinte.</p>
@@ -102,7 +102,8 @@
   </div>
 
   <!-- Labelled tools, as in the prototype: Photo (camera or library), the main
-       button (Figer / Reprendre / Caméra) and Tourner on a photo. -->
+       button (Figer / Reprendre / Caméra), then Tourner on a photo or Éteindre
+       while the camera runs. -->
   <nav id="bar" hidden>
     <label class="tool" aria-label="Prendre ou choisir une photo">
       <span class="round"><Icon name="photo" /></span><span class="cap">Photo</span>
@@ -112,6 +113,9 @@
     <span class="slot">
       <button id="rotate" type="button" class="tool" aria-label="Tourner la photo d'un quart de tour" hidden>
         <span class="round"><Icon name="rotate" /></span><span class="cap">Tourner</span>
+      </button>
+      <button id="stop-camera" type="button" class="tool" aria-label="Éteindre la caméra" hidden>
+        <span class="round"><Icon name="power" /></span><span class="cap">Éteindre</span>
       </button>
     </span>
   </nav>

@@ -32,6 +32,7 @@ const sheet = $('sheet')
 const sheetText = $('sheet-text')
 const freezeBtn = $<HTMLButtonElement>('freeze')
 const rotateBtn = $('rotate') as HTMLButtonElement
+const stopBtn = $('stop-camera') as HTMLButtonElement
 // Safari ignores user-scalable=no: we block page zoom on pinch
 // (the scan screen must not move; double tap is handled in CSS).
 document.addEventListener('gesturestart', (e) => e.preventDefault())
@@ -371,6 +372,7 @@ function setMode(m: Mode) {
   mode = m
   if (m !== 'off') $('camera-off').hidden = true
   stageEl_.dataset.mode = m
+  syncStop()
   for (const f of modeListeners) f(m)
 }
 const modeListeners: ((m: ScanMode) => void)[] = []
@@ -2500,7 +2502,8 @@ async function processOnce(maxSide: number) {
       detect: ocr.detect ?? '',
     })
     if (runs.length > 500) runs.shift()
-    setStatus(`${Math.round(total)} ms · ${ocr.items.length} zones`)
+    // Camera switched off (or tab left) during the read: nothing to say there.
+    if (mode !== 'off') setStatus(`${Math.round(total)} ms · ${ocr.items.length} zones`)
   } catch (e) {
     lastError = e instanceof Error ? e.message : String(e)
     if (e instanceof Unavailable) throw e
@@ -2672,6 +2675,7 @@ type ZoomCaps = MediaTrackCapabilities & { zoom?: { min: number; max: number }; 
 // One camera start at a time. `cameraGen` changes at each stop:
 // a start that became useless in the meantime (photo opened…) closes its stream.
 let cameraStarting: Promise<void> | null = null
+let startingGen = 0
 let cameraGen = 0
 
 function stopCamera() {
@@ -2721,6 +2725,7 @@ function parkCamera() {
     stopParked()
   }, PARK_MS)
   parked = { stream, label: liveLabel, timer }
+  syncStop()
   log('caméra en veille')
 }
 const parkedAlive = () => !!parked && parked.stream.getVideoTracks().some((t) => t.readyState === 'live')
@@ -2730,7 +2735,24 @@ function stopParked() {
   parked.stream.getTracks().forEach((t) => t.stop())
   if (video.srcObject === parked.stream) video.srcObject = null
   parked = null
+  syncStop()
 }
+
+// « Éteindre » (asked by the user on 2026-12-22): she switches the camera off
+// whenever she wants. Unlike the parked camera above, it really stops (the
+// iPhone's indicator goes out) and only a tap opens it again. Offered on the
+// live view, and on a frozen image while the camera is parked behind it: the
+// image stays, « Reprendre » or ✕ then find the camera off.
+function syncStop() {
+  stopBtn.hidden = !(mode === 'live' || (mode === 'frozen' && parkedAlive()))
+}
+stopBtn.addEventListener('click', () => {
+  if (mode !== 'live' && mode !== 'frozen') return
+  log('caméra éteinte à la demande')
+  stopCamera()
+  if (mode === 'live') toCamera()
+  else setStatus('Caméra éteinte')
+})
 function unpark() {
   const p = parked
   if (!p) return null
@@ -2752,6 +2774,13 @@ const cameraLive = () => {
 
 function startCamera(): Promise<void> {
   if (cameraLive()) return Promise.resolve()
+  // A start abandoned by a stop is still ending (it closes its own stream):
+  // wait for it, then really open, unless the camera was stopped again.
+  if (cameraStarting && startingGen !== cameraGen) {
+    const gen = cameraGen
+    return cameraStarting.catch(() => {}).then(() => (gen === cameraGen ? startCamera() : undefined))
+  }
+  startingGen = cameraGen
   cameraStarting ??= openCamera().finally(() => {
     cameraStarting = null
   })
