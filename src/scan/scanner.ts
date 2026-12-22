@@ -10,8 +10,9 @@ import { pauseDownload } from '../offline'
 import { measureSkew, rotateBitmap } from '../deskew'
 import { get } from 'svelte/store'
 import { settings as settingsStore, type Settings } from '../lib/settings'
-import { provideScanner, type FixApi, type FixDone, type FixGone, type FixView, type FixWord, type PageMark, type ScanMode } from './bridge'
+import { provideScanner, type FixApi, type FixDone, type FixGone, type FixView, type FixWord, type PageFind, type PageMark, type ScanMode } from './bridge'
 import { altsFrom, applyCells, applyFixes, applyReadings, readingAs, readingFix, type CharRef, type Fix } from './fix'
+import { findText } from '../find'
 import { openWordSheet, sheets } from '../lib/sheets'
 import { loadMyWords, myKanji, myWords, rewriteItems, wordId, type MyKanji, type MyWord } from '../mywords'
 import { wordLevel } from '../jlptWords'
@@ -1310,6 +1311,7 @@ function draw() {
     if (fresh && (mode !== 'live' || hold)) startReveal()
     else if (fresh) reveal = null
     if (touched && !placed.includes(touched.p)) touched = null
+    if (searched) searched = locate(searched.query)
     afterLayout()
   }
   // Motion too large to track: show nothing until the next read.
@@ -1717,10 +1719,31 @@ modeBtn.addEventListener('click', (e) => {
 
 const fixBtn = $<HTMLButtonElement>('sheet-fix')
 
+// Text searched in Historique, in each entry: it may start in a sentence and
+// end in the next one.
+function hitsIn(list: Bubble[]): [number, number][][] {
+  const out: [number, number][][] = list.map(() => [])
+  if (!searched) return out
+  const block = (b: Bubble) => bubbles.find((x) => x.sentences?.includes(b)) ?? b
+  for (let i = 0; i < list.length; ) {
+    let j = i + 1
+    while (j < list.length && block(list[j]) === block(list[i])) j++
+    const hits = findText(list.slice(i, j).map((b) => b.text).join(''), searched.query)
+    let at = 0
+    for (; i < j; i++) {
+      const n = [...list[i].text].length
+      for (const [a, z] of hits) if (a < at + n && z > at) out[i].push([Math.max(a, at) - at, Math.min(z, at + n) - at])
+      at += n
+    }
+  }
+  return out
+}
+
 let sheetFilled = 0 // last panel complete, meanings included
 async function fillSheet(list: Bubble[]) {
   const mine = ++sheetSeq
   const texts = list.map((b) => b.text)
+  const hits = hitsIn(list)
   // Raw text right away, furigana as soon as segmentation is ready, then the
   // kanji words of each bubble with their meaning (JMdict, in English).
   const render = (tokens?: Token[][], words?: Word[][]) => {
@@ -1742,10 +1765,10 @@ async function fillSheet(list: Bubble[]) {
         })
       }
       if (!tokens) line.append(texts[i])
-      else appendRuby(line, tokens[i] ?? [])
+      else appendRuby(line, tokens[i] ?? [], hits[i])
       entry.append(line)
       const ws = words?.[i] ?? []
-      if (ws.length) entry.append(wordList(ws, texts[i]))
+      if (ws.length) entry.append(wordList(ws, texts[i], hits[i]))
       sheetText.append(entry)
     })
     // The word lines come in one after the other (micro-animation).
@@ -1785,6 +1808,7 @@ async function fillSheet(list: Bubble[]) {
   if (mine !== sheetSeq) return
   render(tokens, words)
   sheetFilled = mine
+  updateShift() // the panel grew with its words
   note2(!missing ? '' : !navigator.onLine ? 'Sens indisponibles hors ligne pour certains mots : le dictionnaire n’est pas encore téléchargé en entier.' : `Sens de certains mots indisponibles${error ? ` (${error})` : ''}.`)
 }
 
@@ -1842,7 +1866,7 @@ myKanji.subscribe(remaster)
 masteryReady = true
 
 // List "word · reading · short meaning" under a bubble's text.
-function wordList(ws: Word[], context: string) {
+function wordList(ws: Word[], context: string, hits: [number, number][]) {
   const ul = document.createElement('ul')
   ul.className = 'words'
   for (const w of ws) {
@@ -1866,6 +1890,7 @@ function wordList(ws: Word[], context: string) {
     more.textContent = '›'
     li.append(head, rd, ' : ', sense, more)
     li.dataset.id = wordId(w.lemma, w.reading)
+    if (hits.some(([a, z]) => w.start < z && w.start + w.len > a)) li.dataset.hit = ''
     markSaved(li)
     // Touching the line opens the word sheet (not while the panel is
     // collapsed: the touch then opens the panel).
@@ -1886,16 +1911,32 @@ function wordList(ws: Word[], context: string) {
   return ul
 }
 
-function appendRuby(el: HTMLElement, tokens: Token[]) {
+// hits: pieces of the text to mark (search in Historique), in characters.
+function appendRuby(el: HTMLElement, tokens: Token[], hits: [number, number][] = []) {
   const off = rubyOff(tokens)
+  const isHit = (from: number, to: number) => hits.some(([a, z]) => from < z && to > a)
+  let mark: HTMLElement | null = null
+  const add = (node: Node | string, hit: boolean) => {
+    if (!hit) mark = null
+    else if (!mark) {
+      mark = document.createElement('mark')
+      el.append(mark)
+    }
+    ;(mark ?? el).append(node)
+  }
+  // Text without furigana: marked sign by sign.
+  const plain = (text: string, start: number) => {
+    if (!hits.length) return el.append(text)
+    ;[...text].forEach((c, k) => add(c, isHit(start + k, start + k + 1)))
+  }
   for (const [ti, tk] of tokens.entries()) {
     if (!hasKanji(tk.surface)) {
-      el.append(tk.surface)
+      plain(tk.surface, tk.start)
       continue
     }
     for (const seg of splitFurigana(tk.surface, tk.reading)) {
       if (!seg.ruby || isKnown(seg.text) || off(ti, seg.start, seg.text)) {
-        el.append(seg.text)
+        plain(seg.text, tk.start + seg.start)
         continue
       }
       const ruby = document.createElement('ruby')
@@ -1903,7 +1944,7 @@ function appendRuby(el: HTMLElement, tokens: Token[]) {
       ruby.append(seg.text)
       rt.textContent = seg.ruby
       ruby.append(rt)
-      el.append(ruby)
+      add(ruby, isHit(tk.start + seg.start, tk.start + seg.start + [...seg.text].length))
     }
   }
 }
@@ -2329,6 +2370,7 @@ function closeSheet(byUser = true, speed = 0, dismiss = byUser) {
   sheet.style.transform = ''
   selectedPoint = null
   touched = null
+  searched = null
   draw()
 }
 
@@ -2346,7 +2388,7 @@ function updateShift() {
     want = Math.max(0, Math.min(r.y + r.h + 16 - sheetTop, r.y - top))
   }
   // Live, the bubble moves a little every frame: only move beyond 24 points.
-  if (Math.abs(want - shift) < 24 && want !== 0) return
+  if (mode === 'live' && Math.abs(want - shift) < 24 && want !== 0) return
   if (want === shift) return
   shift = want
   slideStill()
@@ -2641,6 +2683,7 @@ function setFromHistory(h: boolean) {
 }
 /** Shows a scan of the history with what was read then, without a new read. */
 function layScan(e: ScanEntry, bitmap: ImageBitmap) {
+  searched = null
   straightened.add(bitmap) // already straightened when it was read
   photoBitmap?.close()
   photoBitmap = bitmap
@@ -2656,7 +2699,7 @@ function layScan(e: ScanEntry, bitmap: ImageBitmap) {
   draw()
   lastText = e.text
 }
-async function openScan(e: ScanEntry, look?: PageMark) {
+async function openScan(e: ScanEntry, look?: PageMark | PageFind) {
   const gen = ++photoGen
   setMode('photo')
   setFromHistory(true)
@@ -2680,7 +2723,7 @@ async function openScan(e: ScanEntry, look?: PageMark) {
   if (gen !== photoGen) return bitmap.close()
   rotateBtn.hidden = true
   layScan(e, bitmap)
-  if (look) markWord(look)
+  if (look) 'find' in look ? showFound(look.find) : markWord(look)
   log('scan rouvert depuis l\u2019historique')
 }
 /** Marks a word of the Carnet on its page (« Voir la page »), as if it had just
@@ -2727,6 +2770,47 @@ function markWord({ word, context, id }: PageMark) {
   }
   touched = first
   draw()
+}
+
+// Text searched in Historique (asked by the user on 2026-12-22): marked wherever
+// it is on the page and in the panel, until the panel is closed. The first one
+// in reading order is outlined too.
+type Found = { b: Bubble; pieces: { p: Placed; from: number; to: number }[] }
+let searched: { query: string; found: Found[] } | null = null
+function locate(query: string) {
+  const found: Found[] = []
+  const rtl = bubbles.filter((b) => b.vertical).length * 2 >= bubbles.length
+  for (const b of readingOrder(bubbles, rtl)) {
+    const chars = b.members.flatMap((p) => [...(scene?.items[p.i].text ?? '')].map((c, at) => ({ p, at, c })))
+    for (const [from, to] of findText(chars.map((x) => x.c).join(''), query)) {
+      const pieces: Found['pieces'] = []
+      for (const { p, at } of chars.slice(from, to)) {
+        const last = pieces[pieces.length - 1]
+        if (last?.p === p) last.to = at + 1
+        else pieces.push({ p, from: at, to: at + 1 })
+      }
+      found.push({ b, pieces })
+    }
+  }
+  return { query, found }
+}
+/** Opens the panel on the first bubble (or sentence) with that text. */
+function showFound(query: string) {
+  const s = locate(query)
+  if (!s.found.length) return
+  searched = s
+  const { b, pieces } = s.found[0]
+  const { p, from } = pieces[0]
+  const sentence = b.sentences?.find((x) => x.range?.some((r) => r.p === p && from >= r.from && from < r.to))
+  // A point where a tap would choose this bubble, not one that overlaps it.
+  const v = b.vertical && p.orient !== 'h'
+  const at = (from + 0.5) / Math.max(1, p.n)
+  const points = [
+    { x: p.r.x + p.r.w * (v ? 0.5 : at), y: p.r.y + p.r.h * (v ? at : 0.5) },
+    ...b.members.map((m) => ({ x: m.r.x + m.r.w / 2, y: m.r.y + m.r.h / 2 })),
+  ]
+  const point = points.find((q) => bubbleAt(q.x, q.y) === b) ?? points[0]
+  openSheet(sentence ?? b, point.x, point.y)
 }
 
 // ---------- Turning the pages ----------
@@ -4086,21 +4170,28 @@ sheets.subscribe((list) => {
 function markTouched() {
   let first = true
   sheetText.querySelectorAll<HTMLElement>('.words li[data-id]').forEach((li) => {
-    const on = !!touched?.id && li.dataset.id === touched.id && (!li.closest('.entry') || li.closest('.entry.focus') !== null || sheetMode === 'tap')
+    // The word touched, else the one searched in Historique.
+    const it = touched ? !!touched.id && li.dataset.id === touched.id : li.dataset.hit !== undefined
+    const on = it && (!li.closest('.entry') || li.closest('.entry.focus') !== null || sheetMode === 'tap')
     li.classList.toggle('touched', on)
     if (on && first) {
       first = false
       li.scrollIntoView({ block: 'nearest' })
     }
   })
+  // The text searched stays in view, before its word's line.
+  if (searched && !touched) sheetText.querySelector(sheetMode === 'auto' ? '.entry.focus mark' : 'mark')?.scrollIntoView({ block: 'nearest' })
 }
 
-// Highlight behind the touched word's characters.
+// Highlight behind the touched word's characters, and the text searched.
 function drawTouched(ctx: CanvasRenderingContext2D) {
-  if (!touched || !placed.includes(touched.p)) return
-  const b = bubbles.find((b) => b.members.includes(touched!.p))
-  if (!b) return
+  searched?.found.forEach((f, i) => f.pieces.forEach((q) => drawWordBox(ctx, q, i === 0 && !touched)))
+  if (touched) drawWordBox(ctx, touched, true)
+}
+function drawWordBox(ctx: CanvasRenderingContext2D, touched: { p: Placed; from: number; to: number }, outline: boolean) {
   const p = touched.p
+  const b = placed.includes(p) && bubbles.find((b) => b.members.includes(p))
+  if (!b) return
   const v = b.vertical && p.orient !== 'h'
   const cell = (v ? p.r.h : p.r.w) / Math.max(1, p.n)
   const pad = 2
@@ -4123,7 +4214,7 @@ function drawTouched(ctx: CanvasRenderingContext2D) {
   ctx.beginPath()
   ctx.roundRect(r.x, r.y, r.w, r.h, 4)
   ctx.fill()
-  ctx.stroke()
+  if (outline) ctx.stroke()
   ctx.restore()
 }
 
@@ -4177,6 +4268,7 @@ startOcrWorker()
 // Test helpers (in development, or test build: VITE_TEST=1 npm run build).
 if (import.meta.env.DEV || import.meta.env.VITE_TEST) {
   Object.assign(window, {
+    __found: () => searched?.found.map((f) => ({ bubble: f.b.text, pieces: f.pieces.map((q) => ({ text: [...(scene?.items[q.p.i].text ?? '')].slice(q.from, q.to).join(''), r: q.p.r })) })) ?? [],
     __touched: () => touched && { text: scene?.items[touched.p.i].text, from: touched.from, to: touched.to, id: touched.id },
     __bubbles: () =>
       bubbles.map((b) => ({

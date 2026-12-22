@@ -520,6 +520,16 @@ This file guides Claude when working in this repo.
     replaced (same date, book and page, quiz back to « nouveau ») or kept.
     « Annuler » also puts the Carnet back.
   Test: `scripts/test/correct.cjs` (both themes, and `live` for the camera).
+- Search in Historique that opens on the text (asked by the user on
+  2026-12-22): a page opened from a search opens its panel on the first bubble
+  or sentence with that text, in reading order (`showFound` in `scanner.ts`);
+  the text is marked there and wherever it is on the page (`searched`), and its
+  word in the list, until the panel is closed. Matching is in `src/find.ts`,
+  shared by the list and the page: hiragana = katakana, blanks ignored, and a
+  text going on from one line to the next (`inLines`: the scan keeps its lines
+  as the OCR listed them, so only lines beside each other are joined; before,
+  a word over two columns was missed and unrelated lines matched). Test:
+  `scripts/test/find.cjs` (both themes).
 - First-launch presentation (milestone 5, 2026-12-21; content agreed with
   the user): `src/screens/Onboarding.svelte`, three screens over everything,
   « Scanner » (aim, keep still, furigana appear; photo too), « Toucher »
@@ -1047,7 +1057,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     dictionary search: `scripts/test/search.cjs`. Books:
     `scripts/test/books.cjs`. « Voir la page », pages of a book swiped, « Annuler »
     in the Carnet: `scripts/test/pages.cjs` (both themes). Correcting a misread
-    character: `scripts/test/correct.cjs` (both themes, and `live`). Word and kanji merged in the Carnet:
+    character: `scripts/test/correct.cjs` (both themes, and `live`). Search in Historique
+    opening on the text: `scripts/test/find.cjs` (both themes). Word and kanji merged in the Carnet:
     `scripts/test/merge.cjs`. Launch screen and « Animations »:
     `scripts/test/launch.cjs`. Réglages: `scripts/test/settings.cjs`. Micro-animations: `scripts/test/anim.cjs`.
     Offline dictionary: `scripts/test/offline.cjs`. Look (JLPT colours,

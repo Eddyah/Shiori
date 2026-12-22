@@ -1,6 +1,6 @@
 <script lang="ts">
   import Scanner from './scan/Scanner.svelte'
-  import { scanner, type PageMark, type ScanMode } from './scan/bridge'
+  import { scanner, type PageFind, type PageMark, type ScanMode } from './scan/bridge'
   import { scans, type ScanEntry } from './history'
   import { putBackAll, removed } from './removed'
   import { closeSheets, sheets, type SheetEntry } from './lib/sheets'
@@ -87,7 +87,7 @@
       if (from.stack.length) sheets.set(from.stack.map((s) => (s.kind === 'word' ? { ...s, w: bookOf(s.w) } : bookOf(s))))
     }),
   )
-  function openScan(e: ScanEntry, look?: PageMark) {
+  function openScan(e: ScanEntry, look?: PageMark | PageFind) {
     from = { tab, stack: $sheets }
     closeSheets()
     void scanner.then((api) => {
@@ -110,7 +110,7 @@
   </div>
 {:else if tab === 'history'}
   <div class="view" in:viewIn out:viewOut={{ fade: onScan }}>
-    <History onsettings={openSettings} onopen={(e) => openScan(e)} resume={resumed === 'history'} />
+    <History onsettings={openSettings} onopen={(e, find) => openScan(e, find ? { find } : undefined)} resume={resumed === 'history'} />
   </div>
 {/if}
 
