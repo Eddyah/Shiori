@@ -32,9 +32,9 @@ export function release(speed: number, distance: number, duration: number) {
 /** How long it takes (0.11 s at first for the sheets, too fast for the user;
  *  0.32 s, then « un tout petit peu plus rapide », 2026-12-22). */
 export const RELEASE = 270
-/** A sheet slides up: 0.3 s was too fast for the user, 0.48 then 0.4 s a
- *  little too slow (2026-12-22). */
-export const SHEET_IN = 350
+/** A sheet slides up: 0.27 s, the user's own figure, « comme la fermeture »
+ *  (2026-12-22, after trying 0.3, 0.48, 0.4 and 0.35 s). */
+export const SHEET_IN = 270
 /** … down when closed without a swipe (✕, a tap beside it). */
 export const SHEET_OUT = 210
 /** … and its content sideways, word → kanji. */

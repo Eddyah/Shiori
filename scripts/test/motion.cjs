@@ -61,7 +61,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(56), ok ? 
   await p.locator('.list li button').first().click()
   await p.waitForSelector('.sheet[role=dialog]')
   const up = await ends('.sheet')
-  check(`sheet opens in ${up} ms`, up >= 320 && up <= 390)
+  check(`sheet opens in ${up} ms`, up === 270)
   await p.waitForTimeout(600)
   await p.locator('.sheet').getByText('電', { exact: true }).first().click()
   await p.waitForSelector('.sheet[aria-label="Fiche du kanji"]')
