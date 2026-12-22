@@ -10,7 +10,7 @@ import { pauseDownload } from '../offline'
 import { measureSkew, rotateBitmap } from '../deskew'
 import { get } from 'svelte/store'
 import { settings as settingsStore, type Settings } from '../lib/settings'
-import { provideScanner, type PageFind, type PageMark, type ScanMode } from './bridge'
+import { provideScanner, type ModelLoad, type PageFind, type PageMark, type ScanMode } from './bridge'
 import { findText } from '../find'
 import { placesOf, type Passage } from '../occurrences'
 import { openWordSheet, sheets } from '../lib/sheets'
@@ -231,6 +231,15 @@ function recycleOcrWorker() {
   ocrReady = next
 }
 
+// Models being downloaded, shown on the home screen.
+let loading: ModelLoad | null = null
+const loadingListeners: ((p: ModelLoad | null) => void)[] = []
+function setLoading(p: ModelLoad | null) {
+  if (!p && !loading) return
+  loading = p
+  for (const f of loadingListeners) f(p)
+}
+
 function startOcrWorker() {
   ocrWorker?.terminate()
   abortPendingOcr()
@@ -252,7 +261,9 @@ function startOcrWorker() {
     }
     ocrWorker.onmessage = (e: MessageEvent<OcrResponse>) => {
       const m = e.data
-      if (m.type === 'ready') {
+      if (m.type === 'progress') setLoading({ got: m.got, total: m.total })
+      else if (m.type === 'ready') {
+        setLoading(null)
         Object.assign(env, {
           ocrInitMs: m.initMs,
           webgpu: m.webgpuAvailable,
@@ -283,6 +294,7 @@ function startOcrWorker() {
   // First launch: up to 30 MB of models to download.
   ocrReady = timeout(ready, 120_000, 'chargement des modèles trop long')
   ocrReady.catch((e) => {
+    setLoading(null)
     ocrFailed = e instanceof Error ? e.message : String(e)
   })
   log(`OCR : chargement (${settings.model}, ${settings.backend})`)
@@ -365,17 +377,30 @@ const runLang = (texts: string[]) =>
 type Source = { el: CanvasImageSource; w: number; h: number; fit: 'cover' | 'contain' }
 // intro: home screen; live: live camera; frozen: frozen image
 // (camera parked); photo; picking: iOS photo picker open;
-// off: camera off after an error.
+// off: camera off (home screen), or parked while another tab is shown.
 type Mode = ScanMode
 let mode: Mode = 'intro'
 // Every change of mode goes through here: the screen (tab bar, buttons) follows it.
 const stageEl_ = $('stage')
 function setMode(m: Mode) {
   mode = m
-  if (m !== 'off') $('camera-off').hidden = true
+  if (m !== 'live') openingFromHome = false
   stageEl_.dataset.mode = m
+  syncHome()
   syncStop()
   for (const f of modeListeners) f(m)
+}
+// Home screen (Home.svelte, mockup « Accueil v2 » chosen by the user on
+// 2026-12-22): at launch, and whenever the camera is off (« Éteindre », stopped
+// after 10 min parked, closed photo…), in place of a black screen. Only a tap
+// on it opens the camera; it stays under iOS's permission request, until the
+// image is there.
+let openingFromHome = false
+let pausedByTab = false // camera parked while another tab is shown
+function syncHome() {
+  const home = mode === 'intro' || (mode === 'off' && !pausedByTab) || (mode === 'live' && openingFromHome)
+  $('intro').hidden = !home
+  bar.hidden = home
 }
 const modeListeners: ((m: ScanMode) => void)[] = []
 stageEl_.dataset.mode = mode
@@ -2294,7 +2319,6 @@ async function openScan(e: ScanEntry, look?: PageMark | PageFind) {
   draw()
   freezeBtn.textContent = 'Caméra'
   freezeBtn.classList.add('on')
-  showApp()
   setStatus('')
   let bitmap: ImageBitmap
   try {
@@ -3210,20 +3234,15 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && mode === 'live' && !cameraLive()) toCamera()
 })
 
-function showApp() {
-  $('intro').hidden = true
-  bar.hidden = false
-}
-
 // Back to the camera without a tap on it (closing a photo, coming back to
 // the tab or to the app): only if the camera is running or parked. Else
 // (not opened since launch, stopped after 10 min parked, stopped for the iOS
 // photo picker or by iOS), opening it would make iOS ask for the permission
-// out of the blue: the scan screen shows « Ouvrir la caméra » instead, and
-// the request follows that tap (validated by the user on 2026-12-21).
+// out of the blue: the home screen and its « Ouvrir la caméra » show instead,
+// and the request follows that tap (validated by the user on 2026-12-21).
 function toCamera() {
   if (cameraLive() || parkedAlive()) return void backToLive()
-  log('caméra éteinte : bouton « Ouvrir la caméra »')
+  log('caméra éteinte : accueil')
   dropHold()
   setFromHistory(false)
   photoGen++
@@ -3242,9 +3261,7 @@ function toCamera() {
   freezeBtn.textContent = 'Caméra'
   freezeBtn.classList.add('on')
   setStatus('')
-  $('camera-off').hidden = false
 }
-$('open-camera').addEventListener('click', () => void backToLive())
 
 // « Fermer » on a frozen image or a photo: back to the camera.
 $('close').addEventListener('click', () => {
@@ -3254,7 +3271,6 @@ $('close').addEventListener('click', () => {
 
 // Leaving the « Scanner » tab: the camera is parked (nothing read or drawn
 // while another screen is shown, see parkCamera). A frozen image or a photo stays.
-let pausedByTab = false
 function pause() {
   if (mode !== 'live') return
   log('onglet quitté')
@@ -3402,7 +3418,7 @@ async function openPhoto(file: File) {
   freezeBtn.classList.add('on')
   note(PHOTO_KEY, true)
   stage('ouverture')
-  showApp()
+  leaveHome()
   setStatus('Ouverture de la photo…')
   let bitmap: ImageBitmap
   try {
@@ -3471,7 +3487,10 @@ rotateBtn.addEventListener('click', async () => {
 })
 
 async function backToLive() {
-  log('retour à la caméra')
+  const fromHome = !$('intro').hidden
+  log(mode === 'intro' ? 'ouverture de la caméra' : 'retour à la caméra')
+  leaveHome()
+  openingFromHome = fromHome
   setFromHistory(false)
   photoGen++
   note(PHOTO_KEY, false)
@@ -3502,10 +3521,17 @@ async function backToLive() {
     freezeBtn.textContent = 'Caméra'
     freezeBtn.classList.add('on')
     lastError = `Caméra : ${e instanceof Error ? e.message : e}`
-    setStatus('Impossible d\u2019ouvrir la caméra. Touche Caméra pour réessayer.')
+    setStatus('')
+    const err = $('intro-error')
+    err.hidden = false
+    err.textContent = `Impossible d\u2019ouvrir la caméra : ${e instanceof Error ? e.message : e}. Vérifie que Safari a le droit d\u2019utiliser la caméra.`
     return
   }
   if (mode !== 'live') return
+  // Stopped while it opened, then asked again: that newer start is still going.
+  if (openingFromHome && !cameraLive()) return
+  openingFromHome = false
+  syncHome()
   // Fade from the frozen image to the video (already sharp and at the right zoom).
   const fade = ++stillFade
   still.style.transition = 'opacity 0.25s ease'
@@ -3515,7 +3541,7 @@ async function backToLive() {
     still.style.opacity = ''
     if (fade === stillFade && mode === 'live') releaseStill()
   }, 260)
-  setStatus('')
+  setStatus(env.ocrInitMs || ocrFailed ? '' : 'Chargement des modèles…')
   void loop()
 }
 let stillFade = 0
@@ -3526,20 +3552,8 @@ function showStill() {
   still.hidden = false
 }
 
-$('start').addEventListener('click', async () => {
-  if (mode !== 'intro') return
-  setMode('live')
-  try {
-    await startCamera()
-    showApp()
-    setStatus('Chargement des modèles…')
-    void loop()
-  } catch (e) {
-    setMode('intro')
-    const err = $('intro-error')
-    err.hidden = false
-    err.textContent = `Impossible d'ouvrir la caméra : ${e instanceof Error ? e.message : e}. Vérifie que Safari a le droit d'utiliser la caméra.`
-  }
+$('start').addEventListener('click', () => {
+  if (mode === 'intro' || mode === 'off') void backToLive()
 })
 
 let lastFreezeClick = 0
@@ -3571,19 +3585,23 @@ freezeBtn.addEventListener('click', async () => {
   }
 })
 
+// The messages of the home screen (camera refused, photo or app closed by the
+// iPhone) have been seen once she goes on.
+function leaveHome() {
+  $('intro-error').hidden = true
+  $('crash').hidden = true
+}
+
 // Taking a photo opens the iOS camera over the app. With the
 // live camera open, it gave a black screen: we stop it before
 // opening the picker (except from a photo, where it already is), and we
 // note that the picker is open to explain a possible reload.
-let modeBeforePicking: Mode = 'intro'
-
 function startPicking() {
   note(PICKING_KEY, true)
   // The iOS camera needs ours really stopped, parked included.
   stopParked()
   if (mode === 'picking') return
-  modeBeforePicking = mode
-  if (mode === 'live' || mode === 'frozen' || mode === 'off') {
+  if (mode === 'live' || mode === 'frozen') {
     setMode('picking')
     stopCamera()
     freezeBtn.textContent = 'Caméra'
@@ -3598,11 +3616,8 @@ function startPicking() {
 
 function cancelPicking() {
   note(PICKING_KEY, false)
-  // From the home screen: stay there.
-  if (modeBeforePicking === 'intro') {
-    if (mode === 'picking') setMode('intro')
-    return
-  }
+  // From the home screen: it stayed there.
+  if (mode === 'intro' || mode === 'off') return
   // Otherwise back to the camera (the previous image was freed).
   if (mode === 'picking' || (mode === 'photo' && !photoBitmap)) toCamera()
 }
@@ -3934,6 +3949,10 @@ provideScanner({
     leaveListeners.push(f)
   },
   passages,
+  onLoading: (f) => {
+    loadingListeners.push(f)
+    f(loading)
+  },
   tokenize: async (texts) => {
     try {
       await langReady

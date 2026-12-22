@@ -11,6 +11,8 @@ export type PageMark = { what: Sought; context?: string; id?: string }
 /** Text searched in Historique: the page opens on the first bubble with it. */
 export type PageFind = { find: string }
 
+export type ModelLoad = { got: number; total: number }
+
 export type ScannerApi = {
   // Leaving or coming back to the « Scanner » tab.
   pause: () => void
@@ -33,6 +35,8 @@ export type ScannerApi = {
   // Bubbles and sentences of a scan of the history in reading order, as they are
   // on its page, without showing it.
   passages: (e: ScanEntry) => Passage[]
+  // Models being downloaded (first launch), in bytes; null: nothing to wait for.
+  onLoading: (f: (p: ModelLoad | null) => void) => void
   // Word segmentation with readings (kuromoji, the scanner's worker), for
   // the furigana of example sentences. Empty lists if it is unavailable.
   tokenize: (texts: string[]) => Promise<Token[][]>

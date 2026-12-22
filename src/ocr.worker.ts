@@ -107,6 +107,55 @@ async function modelUrls(model: ModelId, webgpu: boolean) {
   return { urls, isLocal }
 }
 
+// First launch: the models (about 30 MB) are not on the phone yet. They are
+// downloaded here, so that the home screen can show how far it is, and kept in
+// the offline cache of public/sw.js, which does not see this first download
+// (the service worker is not in charge of the page yet). Models already kept
+// are left to the OCR library, as before: null. So is anything unexpected.
+const APP_CACHE = 'shiori-app' // same name in public/sw.js
+async function downloadModels(urls: Record<string, string>): Promise<Record<string, ArrayBuffer> | null> {
+  if (import.meta.env.DEV) return null
+  try {
+    const cache = await caches.open(APP_CACHE)
+    const names = Object.keys(urls)
+    const kept = await Promise.all(names.map((n) => cache.match(urls[n])))
+    if (kept.every(Boolean)) return null
+    const responses = await Promise.all(names.map((n, i) => kept[i] ?? fetch(urls[n], { referrerPolicy: 'no-referrer' })))
+    if (responses.some((r) => !r.ok || !r.body)) return null
+    const sizes = responses.map((r) => Number(r.headers.get('content-length')) || 0)
+    // Size unknown (compressed on the way): the usual one.
+    const total = sizes[0] && sizes[1] ? sizes.reduce((a, b) => a + b, 0) : 31_000_000
+    let got = 0
+    let shown = 0
+    const out: Record<string, ArrayBuffer> = {}
+    await Promise.all(
+      responses.map(async (r, i) => {
+        const chunks: Uint8Array<ArrayBuffer>[] = []
+        const reader = r.body!.getReader()
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) break
+          chunks.push(value as Uint8Array<ArrayBuffer>)
+          got += value.length
+          if (performance.now() - shown > 100) {
+            shown = performance.now()
+            post({ type: 'progress', got: Math.min(got, total), total })
+          }
+        }
+        const blob = new Blob(chunks)
+        chunks.length = 0
+        // Storage full: the app still works, it only downloads them again.
+        if (!kept[i]) await cache.put(urls[names[i]], new Response(blob)).catch(() => {})
+        out[names[i]] = await blob.arrayBuffer()
+      }),
+    )
+    post({ type: 'progress', got: total, total })
+    return out
+  } catch {
+    return null
+  }
+}
+
 async function init(model: ModelId, backend: 'auto' | 'wasm') {
   const t0 = performance.now()
   const webgpuAvailable = await isWebGpuAvailable()
@@ -114,7 +163,7 @@ async function init(model: ModelId, backend: 'auto' | 'wasm') {
   const { urls, isLocal } = await modelUrls(model, providers[0] === 'webgpu')
   let fallback: string | null = null
   service = new PaddleOcrService({
-    model: urls,
+    model: (await downloadModels(urls)) ?? urls,
     // By default, detection downscales the image to 960 px: the small characters of a
     // whole page disappear. We keep the size sent (the "Résolution" setting).
     detection: { maxSideLength: 1920 },

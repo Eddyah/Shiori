@@ -7,7 +7,7 @@
 import { hasKanji, kataToHira } from './kana'
 import { kanjiInfo, kanjiLevel, kanjiOf } from './kanji'
 import { JLPT_KANJI } from './jlpt'
-import type { MyKanji, MyWord, QuizResults } from './mywords'
+import { soloKanji, wordsOfKanji, type MyKanji, type MyWord, type QuizResults } from './mywords'
 
 export type QType = 'reading' | 'meaning' | 'on' | 'kun'
 export type AnswerMode = 'choice' | 'typed' | 'mix'
@@ -86,6 +86,16 @@ export function withWords(k: MyKanji, words: MyWord[]): MyKanji {
 /** Below this, an item is « à travailler » (so are those never asked). */
 export const WEAK = 0.6
 export const isWeak = (m: number | null) => m === null || m < WEAK
+
+/** The words and kanji of the Carnet « à travailler », newest first; a one-kanji
+ *  word filed with its kanji counts once. */
+export function toWorkOn(words: Map<string, MyWord>, kanji: Map<string, MyKanji>): { words: MyWord[]; kanji: MyKanji[] } {
+  const newest = (a: { added: number }, b: { added: number }) => b.added - a.added
+  return {
+    words: [...words.values()].filter((w) => !soloKanji(w, kanji) && isWeak(mastery({ kind: 'word', w }))).sort(newest),
+    kanji: [...kanji.values()].filter((k) => isWeak(mastery({ kind: 'kanji', k: withWords(k, wordsOfKanji(k.ch, words.values())) }))).sort(newest),
+  }
+}
 
 export function record(q: QuizResults | undefined, type: QType, ok: boolean): QuizResults {
   const next: QuizResults = {}

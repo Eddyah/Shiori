@@ -1,6 +1,10 @@
 <script lang="ts" module>
   // Where the list was when it was left.
   let last: { view: 'days' | 'books'; openBook: string | null; query: string; top: number } | null = null
+  /** Next opening with `resume`: « Par livre », or the page of a book (home screen). */
+  export function openAt(book: string | null) {
+    last = { view: 'books', openBook: book, query: '', top: 0 }
+  }
 </script>
 
 <script lang="ts">

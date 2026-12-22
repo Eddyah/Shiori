@@ -82,17 +82,39 @@ This file guides Claude when working in this repo.
   So that this prompt always follows a tap (validated by the user on
   2026-12-21): going back to the camera without tapping it (closing a photo
   or a frozen image, coming back to the tab or to the app) reuses a running
-  or parked camera, else shows « Ouvrir la caméra » on the black scan screen
-  (`toCamera`, `#camera-off`, mode `off`) instead of opening it.
+  or parked camera, else shows the home screen and its « Ouvrir la caméra »
+  (`toCamera`, mode `off`; a black « La caméra est éteinte » until the home
+  screen was redone on 2026-12-22) instead of opening it.
   « Éteindre » (asked by the user on 2026-12-22, to stop the camera whenever
   she wants): a labelled tool at the right of the bottom bar (`#stop-camera`,
   the place « Tourner » takes on a photo), on the live view and on a frozen
   image while the camera is parked behind it. It really stops the camera, not
   parked, so the iPhone's indicator goes out and iOS may ask for the
-  permission at the next opening. Live: « Ouvrir la caméra » shows, and only a
-  tap opens it again (no tab change or return to the app does). Frozen: the
+  permission at the next opening. Live: the home screen shows, and only a
+  tap on « Ouvrir la caméra » opens it again (no tab change or return to the app does). Frozen: the
   image stays.
   Test: `scripts/test/camera.cjs` (counts the `getUserMedia` calls).
+- Home screen (`src/scan/Home.svelte`, `#intro`; the user found the logo with two
+  explanations « moche d'avoir ça en permanence », 2026-12-22; mockups
+  « Accueil v1 » and « v2 » in `/mnt/project-files/design/accueil/vN/`, her
+  choice: option B, with the two buttons aligned). Logo and name at the top
+  left; the last page scanned (its book's title and ribbon, « Page 12 sur 12 »,
+  else its first line; « Reprendre » reopens it, ✕ comes back here); « Tes
+  livres », the 3 latest (→ the book's page in Historique, « Tout voir » → « Par
+  livre »: `openAt` in `History.svelte`); « N à travailler », the Carnet's own
+  count (`toWorkOn` in `src/quiz.ts`), → Quiz. Each part only if it has
+  something to show; without any scan, a blank page « Ta première page ».
+  « Photo » and « Ouvrir la caméra » (`#start`) on one line, same height and
+  shape, on the edges of the cards: keep them aligned. Above them, only when
+  needed: camera refused, app closed by the iPhone (« Copier le rapport »), and
+  at the first launch « Préparation de la lecture : 12 Mo sur 31 »: the OCR
+  worker downloads the models itself when they are not in the offline cache
+  (`downloadModels`), and puts them there. `syncHome` in `scanner.ts` shows it
+  at launch and whenever the camera is off (« Éteindre », closed photo, 10
+  minutes parked), and keeps it until the camera asked from it is ready. Not
+  chosen: the launch screen kept as the home (A), the camera opened at launch
+  (C: iOS asks for the permission at each launch, WebKit bug 327237). Test:
+  `scripts/test/home.cjs` (both themes).
 - Word and kanji sheets (milestone 2): `src/lib/sheets/` (`Sheets.svelte`
   shows the top of a stack kept in `src/lib/sheets.ts`: word → kanji → word…),
   data from `src/kanji.ts`, `src/jlptWords.ts` and `lookupEntry` in
@@ -316,8 +338,7 @@ This file guides Claude when working in this repo.
   weight, never bold), digits from Shippori Mincho (`Shippori Figures`: the old
   type's 1 and 0 read like i and o); numbers, kanji and stamps stay in
   Shippori (`--title`). The app's name is in the title font too (asked by the user on
-  2026-12-22): launch screen, home screen (same font and size, the name slides from
-  one to the other) and foot of Réglages; the 栞 after it stays in `--title`. The buttons over the camera image keep their own
+  2026-12-22): launch screen, home screen and foot of Réglages; the 栞 after it stays in `--title`. The buttons over the camera image keep their own
   dark look.
   Two fonts for the interface. For a few hours on 2026-12-22 every French text
   was in the title font, at the user's request; she then found it « too much »
@@ -343,8 +364,9 @@ This file guides Claude when working in this repo.
   over everything. The
   logo (`public/logo.svg` split into book, bookmark strip and tassel) opens,
   the bookmark drops in and its tassel swings, the name fades in (1.6 s);
-  0.35 s still; then logo and name slide to the home screen's (`#intro`,
-  measured then) and the screen fades (about 0.7 s). Over the presentation
+  0.35 s still; then the logo slides to the home screen's (`#intro .logo`, top
+  left, measured then), the name fades out (it comes back beside the logo;
+  sliding too, it crossed it) and the screen fades (about 0.7 s). Over the presentation
   or another screen it only fades. Only at a cold launch: a version reload
   keeps the session (`sessionStorage` `shiori1.launched`). Never with
   animations off; a tap skips to the slide. Test scripts (webdriver) skip
@@ -526,7 +548,7 @@ This file guides Claude when working in this repo.
   once: localStorage `shiori1.onboarded` (not in the settings, so a
   backup does not carry it); « Revoir la présentation » in Réglages, Plus
   (formerly À propos). The camera is not asked while it shows: the home screen and its
-  « Démarrer la caméra » come after. Every test script sets
+  « Ouvrir la caméra » come after. Every test script sets
   `shiori1.onboarded` so the presentation does not cover the app. Test:
   `scripts/test/onboarding.cjs` (both themes, a 375×667 screen too).
 - Hiding what is mastered (asked by the user on 2026-12-21, both off by
@@ -1036,7 +1058,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     themes). Transitions and swipe down: `scripts/test/motion.cjs`.
     History, reopening, export and import: `scripts/test/history.cjs`
     (both themes). Licences screen: `scripts/test/licences.cjs` (both
-    themes). First-launch presentation: `scripts/test/onboarding.cjs`. Hiding
+    themes). Home screen: `scripts/test/home.cjs` (both themes). First-launch
+    presentation: `scripts/test/onboarding.cjs`. Hiding
     what is mastered: `scripts/test/mastered.cjs`. Examples on the word
     sheet: `scripts/test/examples.cjs` (both themes). Carnet and
     dictionary search: `scripts/test/search.cjs`. Books:

@@ -75,7 +75,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(66), ok ? 
   await p.locator('#scan-book').click(); await p.waitForTimeout(500)
   await p.locator('.new input').fill('Mon manga'); await look('book picker')
   await p.getByRole('button', { name: 'Créer' }).click(); await look('page filed')
-  await p.locator('#close').click(); await look('camera closed')
+  await p.locator('#close').click(); await look('home with a page')
   await p.locator('#photo-intro, #photo-pick').first().waitFor({ state: 'attached' }).catch(() => {})
 
   await tab('Carnet'); await look('Carnet')
