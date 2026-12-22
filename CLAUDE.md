@@ -328,7 +328,9 @@ This file guides Claude when working in this repo.
   text, Exporter / Importer, scans by day (thumbnail, first line with
   Japanese, « Manga · 3 bulles · 1 ajouté · 08:06 », « ajouté » = saved
   words whose sentence is in that scan), « Sélectionner »
-  (« Modifier » until 2026-12-22) to file or erase some, or erase all.
+  (« Modifier » until 2026-12-22) to file or erase some, or erase all (« Tout effacer » asks
+  first, and « Annuler » shows for 7 s after any erasing, asked by the user on
+  2026-12-22: `eraseSoftly`, `restoreScans`).
   Touching a scan reopens it on the Scanner (`openScan` through the bridge):
   photo mode, pill « Historique », its image and the saved reading laid out
   again, no new read; ✕ goes back to the list (the camera starts again

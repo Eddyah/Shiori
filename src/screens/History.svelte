@@ -13,7 +13,7 @@
   // book's page has « Ajouter des pages » (src/lib/AddPages.svelte).
   import { onDestroy, tick } from 'svelte'
   import Icon from '../lib/Icon.svelte'
-  import { firstLine, historyError, loadScans, removeScans, scans, type ScanEntry } from '../history'
+  import { firstLine, historyError, loadScans, removeScans, restoreScans, scans, type ScanEntry } from '../history'
   import { loadMyWords, myWords } from '../mywords'
   import { exportSize } from '../backup'
   import { mb, plural, runExport, runImport } from '../lib/backupText'
@@ -102,7 +102,7 @@
   // Scans erased or moved out of the list close up; those a search leaves out
   // go at once.
   let going = false
-  const leave = (node: Element) => fold(node, going ? {} : { duration: 0 })
+  const leave = (node: Element) => (going ? fold(node) : { duration: 0 })
   async function softly(f: () => Promise<void>) {
     going = true
     await f()
@@ -183,6 +183,7 @@
   }
   function toggleEdit() {
     editing = !editing
+    erasing = false
     done = ''
     picked = new Set()
   }
@@ -193,8 +194,30 @@
       if (u) URL.revokeObjectURL(u)
       urls.delete(id)
     }
+  }
+
+  // Erasing can be undone for a few seconds, and « Tout effacer » asks first
+  // (asked by the user on 2026-12-22).
+  const UNDO_MS = 7000
+  let erased = $state.raw<ScanEntry[]>([])
+  let erasing = $state(false) // « Tout effacer » asks
+  let undoTimer = 0
+  onDestroy(() => clearTimeout(undoTimer))
+  async function eraseSoftly(ids: string[]) {
+    const gone = new Set(ids)
+    erased = $scans.filter((e) => gone.has(e.id))
+    clearTimeout(undoTimer)
+    undoTimer = window.setTimeout(() => (erased = []), UNDO_MS)
+    editing = false
+    erasing = false
     picked = new Set()
-    if (!$scans.length) editing = false
+    await erase(ids)
+  }
+  async function undoErase() {
+    const list = erased
+    clearTimeout(undoTimer)
+    erased = []
+    await softly(() => restoreScans(list))
   }
 
   async function doExport(images: boolean) {
@@ -386,11 +409,11 @@
       <p class="none">{query.trim() ? `Aucun scan ne contient « ${query.trim()} ».` : 'Aucun scan dans ce livre pour l’instant.'}</p>
     {:else}
       {#each days as d (d.key)}
-        <div out:leave|global>
+        <div transition:leave|global>
           <h3 class="lbl day">{d.label}</h3>
           <ul class="card list">
             {#each d.list as e (e.id)}
-              <li out:leave>
+              <li transition:leave>
                 <button type="button" class={['open', { picked: picked.has(e.id) }]} onclick={() => tap(e)} aria-pressed={editing ? picked.has(e.id) : undefined}>
                   {#if editing}
                     <span class="check" aria-hidden="true" transition:widen={{ gap: 14 }}>{#if picked.has(e.id)}<Icon name="check" size={16} />{/if}</span>
@@ -410,14 +433,24 @@
 
 {#if editing}
   <div class="erase" transition:lift>
-    {#if view === 'books' && openBook}
+    {#if erasing}
+      <p>Effacer {shown.length > 1 ? `ces ${shown.length} scans` : 'ce scan'} de l’historique ? Tes mots restent dans le carnet.</p>
+      <button type="button" class="btn ghost" onclick={() => (erasing = false)}>Annuler</button>
+      <button type="button" class="btn seal" onclick={() => eraseSoftly(shown.map((e) => e.id))}>Tout effacer</button>
+    {:else if view === 'books' && openBook}
       <button type="button" class="btn seal file" disabled={!picked.size} onclick={() => takeOut([...picked])}><Icon name="close" size={18} />{picked.size ? `Retirer ${plural(picked.size, 'page')} du livre` : 'Retirer du livre'}</button>
       <button type="button" class="btn ghost file" disabled={!picked.size} onclick={() => pickBook([...picked])}>Ranger dans un autre livre</button>
     {:else}
       <button type="button" class="btn seal file" disabled={!picked.size} onclick={() => pickBook([...picked])}><Icon name="bookmark" size={18} />{picked.size ? `Ranger ${plural(picked.size, 'page')} dans un livre` : 'Ranger dans un livre'}</button>
-      <button type="button" class="btn ghost" disabled={!picked.size} onclick={() => erase([...picked])}>Effacer{picked.size ? ` (${picked.size})` : ''}</button>
-      <button type="button" class="btn ghost" onclick={() => erase(shown.map((e) => e.id))}>Tout effacer</button>
+      <button type="button" class="btn ghost" disabled={!picked.size} onclick={() => eraseSoftly([...picked])}>Effacer{picked.size ? ` (${picked.size})` : ''}</button>
+      <button type="button" class="btn ghost" disabled={!shown.length} onclick={() => (erasing = true)}>Tout effacer</button>
     {/if}
+  </div>
+{/if}
+{#if erased.length}
+  <div class="undo" role="status" transition:lift>
+    <span>{erased.length > 1 ? `${erased.length} scans effacés` : '1 scan effacé'}</span>
+    <button type="button" onclick={undoErase}>Annuler</button>
   </div>
 {/if}
 
@@ -520,4 +553,10 @@
     position: fixed; z-index: 11; left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + 10px); display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
     padding: 10px; border-radius: 16px; background: var(--card); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   }
+  .erase p { grid-column: 1 / -1; margin: 4px 6px; font-size: 14px; line-height: 1.45; color: var(--ink2); }
+  .undo {
+    position: fixed; z-index: 11; left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + 10px); display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 6px 6px 18px; border-radius: 16px; background: var(--card); color: var(--ink); font-size: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+  .undo button { height: 44px; padding: 0 16px; border: 0; background: none; color: var(--shu); font-size: 15px; font-weight: 700; }
 </style>

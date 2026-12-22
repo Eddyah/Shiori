@@ -80,6 +80,17 @@ export async function removeScans(ids: string[]) {
   }
 }
 
+/** Puts back scans just erased (« Annuler » in Historique). */
+export async function restoreScans(list: ScanEntry[]) {
+  const back = new Set(list.map((e) => e.id))
+  scans.update((l) => [...list, ...l.filter((x) => !back.has(x.id))].sort((a, b) => b.at - a.at))
+  try {
+    await Promise.all(list.map((e) => run('scans', 'readwrite', (s) => s.put(e))))
+  } catch (err) {
+    fail(err)
+  }
+}
+
 const JA = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/
 
 /** Japanese characters of a text: how much of the page was read. */
