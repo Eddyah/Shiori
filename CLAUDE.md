@@ -98,7 +98,8 @@ This file guides Claude when working in this repo.
   at once, its fade lost while iOS stopped the camera): a veil in the home
   screen's colour covers the camera in 0.22 s (`CAMERA_OUT`), the camera stops
   behind it, then the veil goes away in 0.3 s (`HOME_IN`). The two screens are never
-  mixed. Tab or app left meanwhile: stopped at once (`endClosing`), not parked.
+  mixed: the camera stops once the fade itself has finished, not after a timer of the
+  same length, which ran ahead when frames were late (the test failed at times). Tab or app left meanwhile: stopped at once (`endClosing`), not parked.
   Test: `scripts/test/camera.cjs` (counts the `getUserMedia` calls).
 - Home screen (`src/scan/Home.svelte`, `#intro`; the user found the logo with two
   explanations « moche d'avoir ça en permanence », 2026-12-22; mockups

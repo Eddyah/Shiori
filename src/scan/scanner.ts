@@ -3414,20 +3414,29 @@ function dropVeil() {
   veil?.remove()
   veil = null
 }
+function switchOff() {
+  stopCamera()
+  if (mode === 'live') toCamera()
+}
 /** Stops it now, veil or not: also when the tab or the app is left meanwhile
  *  (it would only be parked). */
 function endClosing() {
   if (closing === null) return
   clearTimeout(closing)
   closing = null
-  stopCamera()
-  if (mode === 'live') toCamera()
+  switchOff()
 }
 function closeCamera() {
   if (closing !== null) return
   dropVeil()
   const home = $('intro')
-  closing = setTimeout(async () => {
+  // Still opening (the home screen is there), or animations off: at once.
+  if (!home.hidden || !moving()) return switchOff()
+  const v = (veil = document.createElement('div'))
+  v.className = 'camera-veil'
+  stageEl_.append(v)
+  const dark = async () => {
+    if (veil !== v || closing === null) return
     // The veil goes away from the home screen: no fade of its own on top.
     home.style.transition = 'none'
     endClosing()
@@ -3437,13 +3446,16 @@ function closeCamera() {
     if (veil !== v) return
     v.style.pointerEvents = 'none'
     v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: HOME_IN, easing: 'ease-in-out', fill: 'forwards' }).onfinish = () => veil === v && dropVeil()
-  }, CAMERA_OUT)
-  // Still opening (the home screen is there), or animations off: at once.
-  if (!home.hidden || !moving()) return endClosing()
-  const v = (veil = document.createElement('div'))
-  v.className = 'camera-veil'
-  stageEl_.append(v)
-  v.animate([{ opacity: 0 }, { opacity: 1 }], { duration: CAMERA_OUT, easing: 'ease-in-out', fill: 'forwards' })
+  }
+  // Follows the fade itself, then two frames for the opaque veil to be drawn: a
+  // timer of the same length ran ahead of it when frames were late, and the home
+  // screen showed through. The timer is only there so that the camera always stops.
+  closing = setTimeout(dark, CAMERA_OUT + 500)
+  v.animate([{ opacity: 0 }, { opacity: 1 }], { duration: CAMERA_OUT, easing: 'ease-in-out', fill: 'forwards' }).onfinish = async () => {
+    await nextFrame()
+    await nextFrame()
+    dark()
+  }
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'hidden' || closing === null) return
