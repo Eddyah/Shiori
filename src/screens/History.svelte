@@ -15,7 +15,8 @@
   // searched, if any (asked by the user on 2026-12-22). « Sélectionner » to put some into
   // a book, or erase them (on a book's page, only take them out of it). « Par jour / Par livre » (books asked by the user
   // on 2026-12-21, src/books.ts): each book with its scans, words added, and
-  // « … » → Renommer, Supprimer. Exporter / Importer left this screen for
+  // « … » → Renommer, Supprimer, also under a finger held on its cover; there too,
+  // « Sélectionner » deletes several books at once (asked on 2026-12-23). Exporter / Importer left this screen for
   // Réglages → Mes données only (asked by the user on 2026-12-22). Look validated on 2026-12-22:
   // scans mounted on cream paper, books as Japanese-bound covers
   // (src/lib/BookCover.svelte). Filing scans made visible the same day (she had
@@ -24,6 +25,8 @@
   // book's page has « Ajouter des pages » (src/lib/AddPages.svelte). « Sans livre » is
   // a paper pocket (src/lib/Pocket.svelte, 2026-12-23), and its page has « Ranger ces pages ».
   import { flushSync, onDestroy, onMount, tick, untrack } from 'svelte'
+  import { flip } from 'svelte/animate'
+  import { cubicInOut } from 'svelte/easing'
   import Icon from '../lib/Icon.svelte'
   import SearchField from '../lib/SearchField.svelte'
   import { firstLine, historyError, loadScans, removeScans, restoreScans, scans, type ScanEntry } from '../history'
@@ -31,15 +34,17 @@
   import { plural } from '../lib/backupText'
   import { dayLabel } from '../lib/days'
   import { inLines } from '../find'
-  import { BOOK_IN, fade, fold, lift, moving, ms, swipeEase, swipeTime, VIEW_TURN, viewIn, widen } from '../lib/motion'
+  import { BOOK_IN, fade, fold, lift, moving, ms, SOFT, swipeEase, swipeTime, VIEW_TURN, viewIn, widen } from '../lib/motion'
+  import { longPress } from '../lib/longPress'
   import { swipeBack } from '../lib/swipeBack'
   import AddPages from '../lib/AddPages.svelte'
   import BookCover from '../lib/BookCover.svelte'
   import BookPicker from '../lib/BookPicker.svelte'
+  import BookSheet from '../lib/BookSheet.svelte'
   import Pocket from '../lib/Pocket.svelte'
   import Ribbon from '../lib/Ribbon.svelte'
   import Undo from '../lib/Undo.svelte'
-  import { addBook, books, comesFrom, loadBooks, removeBook, renameBook, setScansBook, type Book } from '../books'
+  import { addBook, books, comesFrom, loadBooks, removeBooks, renameBook, restoreBooks, setScansBook, type Book } from '../books'
 
   let { onsettings, onopen, resume = false, still = false }: { onsettings: () => void; onopen: (e: ScanEntry, find?: string) => void; resume?: boolean; still?: boolean } = $props()
   void loadScans()
@@ -114,6 +119,8 @@
   const bookOf = (e: ScanEntry | undefined) => (e?.book ? $books.find((b) => b.id === e.book) : undefined)
   const own = $derived(shelf.find((x) => x.b.id === openBook)) // the open book's row
   const loose = $derived(found.filter((e) => inBook(e, '')))
+  // The covers, then « Sans livre »: one list, so that they move together.
+  const tiles = $derived([...shelf.map((s) => ({ id: s.b.id, s })), ...(loose.length ? [{ id: '', s: undefined }] : [])])
   const filed = $derived(toFile.length === 1 ? $scans.find((e) => e.id === toFile[0]) : undefined) // the only scan to file
   async function createBook(ev: SubmitEvent) {
     ev.preventDefault()
@@ -328,11 +335,37 @@
     renaming = false
     void renameBook(b.id, bookTitle)
   }
-  async function deleteBook(b: Book) {
-    await removeBook(b.id)
+  function deleteBook(b: Book) {
+    deleteBooks([b.id])
     openBook = null
     confirmDelete = false
     shelfEl?.animate([{ opacity: 0, transform: 'translateY(10px)' }, {}], { duration: ms(420), easing: 'ease-out' })
+  }
+  // Books deleted, from their page, their cover held or « Sélectionner »: they
+  // can be brought back for a few seconds, like erased scans.
+  let held = $state<string | null>(null) // the book whose cover is held
+  const heldBook = $derived(shelf.find((s) => s.b.id === held))
+  const choosing = $derived(editing && onShelf) // « Sélectionner » on the books
+  function deleteBooks(ids: string[]) {
+    const gone = removeBooks(ids)
+    canUndo(ids.length > 1 ? `${ids.length} livres supprimés` : '1 livre supprimé', async () => restoreBooks(await gone))
+    held = null
+    editing = erasing = false
+    picked = new Set()
+  }
+  function hold(id: string) {
+    if (!onShelf || editing || turn || peek) return false
+    held = id
+    return true
+  }
+  function renameHeld(title: string) {
+    if (held) void renameBook(held, title)
+    held = null
+  }
+  function pickTile(id: string) {
+    if (!choosing) return enterBook(id)
+    toggle(id)
+    erasing = false
   }
   // Scans erased or moved out of the list close up; those a search leaves out
   // go at once.
@@ -402,9 +435,11 @@
 
   function tap(e: ScanEntry) {
     if (!editing) return onopen(e, query.trim())
+    toggle(e.id)
+  }
+  function toggle(id: string) {
     const next = new Set(picked)
-    if (next.has(e.id)) next.delete(e.id)
-    else next.add(e.id)
+    if (!next.delete(id)) next.add(id)
     picked = next
   }
   // « Ranger ces pages » of « Sans livre »: all ticked, she takes off those she
@@ -436,25 +471,29 @@
   // Erasing can be undone for a few seconds, and « Tout effacer » asks first
   // (asked by the user on 2026-12-22).
   const UNDO_MS = 7000
-  let erased = $state.raw<ScanEntry[]>([])
-  let erasing = $state(false) // « Tout effacer » asks
+  let undo = $state.raw<{ text: string; back: () => Promise<void> } | null>(null) // the last thing erased
+  let erasing = $state(false) // « Tout effacer », or « Supprimer » of the books ticked, asks
   let undoTimer = 0
   onDestroy(() => clearTimeout(undoTimer))
+  function canUndo(text: string, back: () => Promise<void>) {
+    clearTimeout(undoTimer)
+    undoTimer = window.setTimeout(() => (undo = null), UNDO_MS)
+    undo = { text, back }
+  }
   async function eraseSoftly(ids: string[]) {
     const gone = new Set(ids)
-    erased = $scans.filter((e) => gone.has(e.id))
-    clearTimeout(undoTimer)
-    undoTimer = window.setTimeout(() => (erased = []), UNDO_MS)
+    const erased = $scans.filter((e) => gone.has(e.id))
+    canUndo(erased.length > 1 ? `${erased.length} scans effacés` : '1 scan effacé', () => softly(() => restoreScans(erased)))
     editing = false
     erasing = false
     picked = new Set()
     await erase(ids)
   }
-  async function undoErase() {
-    const list = erased
+  function undoLast() {
+    const back = undo?.back
     clearTimeout(undoTimer)
-    erased = []
-    await softly(() => restoreScans(list))
+    undo = null
+    void back?.()
   }
 </script>
 
@@ -517,7 +556,14 @@
         <button type="button" class="btn ghost" onclick={() => ((creating = false), (newTitle = ''))}>Annuler</button>
       </form>
     {:else}
-      <button type="button" class="addbook edge" onclick={() => (creating = true)}><Icon name="plus" size={18} />Nouveau livre</button>
+      <div class="shelfbar">
+        {#if choosing}
+          <p in:fade={{ duration: SOFT }}>Touche les livres à supprimer</p>
+        {:else}
+          <button type="button" class="addbook edge" onclick={() => (creating = true)}><Icon name="plus" size={18} />Nouveau livre</button>
+        {/if}
+        {#if $books.length}<button type="button" class="label" onclick={toggleEdit}>{choosing ? 'OK' : 'Sélectionner'}</button>{/if}
+      </div>
     {/if}
     {#if !$books.length}
       <div class="card empty" in:viewIn={{ duration: 300 }}>
@@ -526,24 +572,26 @@
       </div>
     {:else}
       <ul class="books" in:viewIn|global={{ duration: onShelf && !turn ? 300 : 0 }}>
-        {#each shelf as s (s.b.id)}
-          <li>
-            <button type="button" onclick={() => enterBook(s.b.id)}>
-              <BookCover title={s.b.title} look={s.b.look} pages={s.list.length} />
-              <span class="bt">{s.b.title}</span>
-              <span class="m">{bookMeta(s)}</span>
-            </button>
+        {#each tiles as { id, s } (id)}
+          <li animate:flip={{ duration: ms(SOFT), easing: cubicInOut }} transition:fade={{ duration: SOFT }}>
+            {#if s}
+              <button type="button" class={{ picked: choosing && picked.has(id) }} aria-pressed={choosing ? picked.has(id) : undefined} onclick={() => pickTile(id)} {@attach longPress(() => hold(id))}>
+                <span class="pic">
+                  <BookCover title={s.b.title} look={s.b.look} pages={s.list.length} />
+                  {#if choosing}<span class="check" aria-hidden="true" transition:fade={{ duration: SOFT }}>{#if picked.has(id)}<Icon name="check" size={18} />{/if}</span>{/if}
+                </span>
+                <span class="bt">{s.b.title}</span>
+                <span class="m">{bookMeta(s)}</span>
+              </button>
+            {:else}
+              <button type="button" class="pocketed" disabled={choosing} onclick={() => enterBook('')}>
+                {@render pocket()}
+                <span class="bt">Sans livre</span>
+                <span class="m">{plural(loose.length, 'scan')}</span>
+              </button>
+            {/if}
           </li>
         {/each}
-        {#if loose.length}
-          <li>
-            <button type="button" onclick={() => enterBook('')}>
-              {@render pocket()}
-              <span class="bt">Sans livre</span>
-              <span class="m">{plural(loose.length, 'scan')}</span>
-            </button>
-          </li>
-        {/if}
       </ul>
     {/if}
     </div>
@@ -647,7 +695,14 @@
 
 {#if editing}
   <div class="erase" transition:lift>
-    {#if erasing}
+    {#if onShelf && erasing}
+      <p>Supprimer {picked.size > 1 ? `ces ${picked.size} livres` : 'ce livre'} ? {picked.size > 1 ? 'Leurs scans et leurs mots' : 'Ses scans et ses mots'} restent, sans livre.</p>
+      <button type="button" class="btn ghost" onclick={() => (erasing = false)}>Annuler</button>
+      <button type="button" class="btn seal" onclick={() => deleteBooks([...picked])}>Supprimer</button>
+    {:else if onShelf}
+      <button type="button" class="btn seal file" disabled={!picked.size} onclick={() => (erasing = true)}><Icon name="trash" size={18} />{picked.size ? `Supprimer ${plural(picked.size, 'livre')}` : 'Supprimer'}</button>
+      <button type="button" class="btn ghost file" onclick={() => (picked = new Set(picked.size ? [] : $books.map((b) => b.id)))}>{picked.size ? 'Tout décocher' : 'Tout cocher'}</button>
+    {:else if erasing}
       <p>Effacer {shown.length > 1 ? `ces ${shown.length} scans` : 'ce scan'} de l’historique ? Tes mots restent dans le carnet.</p>
       <button type="button" class="btn ghost" onclick={() => (erasing = false)}>Annuler</button>
       <button type="button" class="btn seal" onclick={() => eraseSoftly(shown.map((e) => e.id))}>Tout effacer</button>
@@ -664,8 +719,11 @@
     {/if}
   </div>
 {/if}
-{#if erased.length}
-  <Undo onundo={undoErase}>{erased.length > 1 ? `${erased.length} scans effacés` : '1 scan effacé'}</Undo>
+{#if undo}
+  <Undo onundo={undoLast} up={editing}>{undo.text}</Undo>
+{/if}
+{#if heldBook}
+  <BookSheet book={heldBook.b} meta={bookMeta(heldBook)} onrename={renameHeld} ondelete={() => held && deleteBooks([held])} onclose={() => (held = null)} />
 {/if}
 
 {#if filing}
@@ -704,8 +762,11 @@
   .swipes .scans { margin-top: 18px; }
   .text-btn { position: absolute; z-index: 1; top: 0; right: 0; height: 40px; padding: 0 16px; font-size: 18px; }
   .group:nth-child(2) .day { display: flex; align-items: center; min-height: 40px; margin-top: 0; }
+  .shelfbar { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-bottom: 12px; }
+  .shelfbar p { flex: 1; margin: 0 2px; color: var(--ink2); font: 400 16px/1.38 var(--ui); }
+  .shelfbar .label { flex: none; height: 48px; padding: 0 16px; font-size: 18px; }
   .addbook {
-    width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; height: 48px; margin-bottom: 12px; color: var(--shu); --edge: var(--shu);
+    flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 8px; height: 48px; color: var(--shu); --edge: var(--shu);
     font: 400 19px/1 var(--head);
   }
   .addpages { width: 100%; min-height: 50px; margin: 14px 0 0; }
@@ -714,7 +775,13 @@
   .new input { flex: 1; min-width: 0; height: 46px; padding: 0 14px; }
   .new .btn { min-height: 46px; padding: 0 14px; font-size: 18px; }
   .books { list-style: none; margin: 20px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 24px 20px; }
-  .books button { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
+  .books button { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .pic { position: relative; display: block; transition: transform 0.2s ease; }
+  .books .picked .pic { transform: scale(0.94); }
+  .pocketed { transition: opacity 0.34s ease; }
+  .pocketed:disabled { opacity: 0.35; }
+  .books .check { position: absolute; right: 9px; bottom: 9px; width: 30px; height: 30px; border-radius: 15px; background: rgba(28, 28, 28, 0.55); box-shadow: inset 0 0 0 2px #f4eee1; }
+  .books .picked .check { background: var(--seal); box-shadow: 0 0 0 2px #f4eee1; }
   .bt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; margin: 10px 2px 0; overflow: hidden; overflow-wrap: anywhere; font: 400 18px/1.25 var(--head); }
   .books .m { margin: 0 2px; }
   .bookhead { margin-bottom: 6px; }
