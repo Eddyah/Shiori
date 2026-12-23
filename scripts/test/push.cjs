@@ -42,6 +42,12 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(74), ok ? 
     }, { theme, motion })
     await p.goto(URL)
     await p.waitForTimeout(2500)
+    // Its line in Réglages gets shorter once the dictionary is there: not during the test.
+    await p.locator('.tabbar .tab', { hasText: 'Carnet' }).click()
+    await p.getByRole('button', { name: 'Réglages' }).click()
+    await p.locator('.settings', { hasText: 'Prêt' }).waitFor({ timeout: 90000 })
+    await p.getByRole('button', { name: 'Retour' }).click()
+    await p.waitForTimeout(900)
 
     async function way(name, page, under, back, tap) {
       await p.evaluate(([a, c]) => window.__watch(a, c), [page, under])
