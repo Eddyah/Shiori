@@ -136,17 +136,40 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(74), ok ? 
     check(`${title}: leaves from its place on the shelf (${was} / ${first})`, was.every((v, i) => Math.abs(v - first[i]) <= 1))
     check(`${title}: not twice on the screen`, await b.evaluate((e) => getComputedStyle(e.firstElementChild).visibility === 'hidden'))
     await p.waitForTimeout(650); await shot(p, `open-${n}`)
+    // Then it closes on its place at the top of its page: the last frame of the
+    // way back, compared with the cover it takes the place of.
     const t = Date.now()
+    const [place, hidden, end] = await p.evaluate(() => new Promise((ok) => {
+      const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10) }
+      const look = () => {
+        const cover = document.querySelector('.view .bookcover > *')
+        if (!cover || cover.style.visibility !== 'hidden') return requestAnimationFrame(look)
+        const all = document.querySelector('.flight').getAnimations({ subtree: true })
+        for (const a of all) { a.pause(); a.currentTime = a.effect.getComputedTiming().endTime - 0.01 }
+        const r = [box(cover), Number(getComputedStyle(cover.closest('.view')).opacity) < 1, box(document.querySelector('.flight .lid .cover'))]
+        for (const a of all) a.play()
+        ok(r)
+      }
+      look()
+    }))
+    check(`${title}: closes on its place in Historique (${end} / ${place})`, hidden && place.every((v, i) => Math.abs(v - end[i]) <= 0.6))
     await landed()
+    check(`${title}: its cover back on the page`, await p.locator('.view .bookcover > *').evaluate((e) => getComputedStyle(e).visibility === 'visible' && getComputedStyle(e.closest('.view')).opacity === '1'))
     check(`${title}: open on its page in Historique, book gone (${Date.now() - t} ms later)`, (await p.locator('.booktitle').innerText()) === title && (await p.locator('.view').count()) === 1)
     await tabbar(p, 'Scanner'); await p.waitForTimeout(500)
     check(`${title}: back on the shelf`, await b.evaluate((e) => getComputedStyle(e.firstElementChild).visibility === 'visible'))
   }
   await p.locator('#intro .shelf button').nth(1).click(); await p.waitForTimeout(200)
   await p.mouse.click(215, 500)
-  // Well before its own end (1.6 s), with some room for a busy machine.
+  // Well before its own end (1.9 s), with some room for a busy machine.
   await flight.waitFor({ state: 'detached', timeout: 900 }).catch(() => {})
   check('a tap skips to the page', !(await flight.count()) && (await p.locator('.booktitle').innerText()) === '夜の海辺')
+  await tabbar(p, 'Scanner'); await p.waitForTimeout(500)
+  await p.locator('#intro .shelf button').nth(1).click()
+  await p.waitForFunction(() => document.querySelector('.view .bookcover > *')?.style.visibility === 'hidden')
+  await p.mouse.click(215, 500)
+  await p.waitForTimeout(50)
+  check('a tap on its way back too', !(await flight.count()) && (await p.locator('.view .bookcover > *').evaluate((e) => getComputedStyle(e).visibility === 'visible' && getComputedStyle(e.closest('.view')).opacity === '1')))
   await tabbar(p, 'Scanner'); await p.waitForTimeout(500)
   await p.emulateMedia({ reducedMotion: 'reduce' })
   await p.locator('#intro .shelf button').nth(1).click(); await p.waitForTimeout(120)
