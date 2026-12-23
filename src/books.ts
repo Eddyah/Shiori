@@ -6,8 +6,8 @@
 // (Carnet filter « par livre »). IndexedDB store `books` (src/db.ts).
 import { get, writable } from 'svelte/store'
 import { run } from './db'
-import { historyError, isFrom, loadScans, putScan, scans, type ScanEntry } from './history'
-import { clearBook, loadMyWords, myKanji, myWords, setItemsBook, storeError, type MyKanji, type MyWord } from './mywords'
+import { historyError, isFrom, loadScans, putScan, restoreScans, scans, type ScanEntry } from './history'
+import { loadMyWords, myKanji, myWords, setItemsBook, storeError, type MyKanji, type MyWord } from './mywords'
 
 /** `look`: its cover (colour and motif, src/lib/BookCover.svelte), given once
  *  and kept, so that a book is always recognised by its colour. */
@@ -67,18 +67,48 @@ export async function renameBook(id: string, title: string) {
   await run('books', 'readwrite', (s) => s.put(next)).catch(fail)
 }
 
-/** Deletes a book: its scans, words and kanji stay, without a book. */
-export async function removeBook(id: string) {
-  books.update((l) => l.filter((x) => x.id !== id))
+/** Books just deleted, and the book each scan, word and kanji was in. */
+export type RemovedBooks = { books: Book[]; scans: Map<string, string>; words: Map<string, string>; kanji: Map<string, string> }
+
+/** Deletes books: their scans, words and kanji stay, without a book. The books
+ *  leave the list at once; the promise ends once all of it is written. */
+export async function removeBooks(list: string[]): Promise<RemovedBooks> {
+  const gone = new Set(list)
+  const inside = (x: { book?: string }) => !!x.book && gone.has(x.book)
+  const old = get(books).filter((b) => gone.has(b.id))
+  const pages = get(scans).filter(inside)
+  const out: RemovedBooks = { books: old, scans: new Map(pages.map((e) => [e.id, e.book!])), words: new Map(), kanji: new Map() }
+  books.update((l) => l.filter((b) => !gone.has(b.id)))
   try {
-    await run('books', 'readwrite', (s) => s.delete(id))
-    await setScansBook(
-      get(scans)
-        .filter((e) => e.book === id)
-        .map((e) => e.id),
-      null,
-    )
-    await clearBook(id)
+    const written = restoreScans(pages.map(({ book: _, ...e }) => e))
+    await Promise.all(old.map((b) => run('books', 'readwrite', (s) => s.delete(b.id))))
+    await written
+    await loadMyWords()
+    const ws = [...get(myWords).values()].filter(inside)
+    const ks = [...get(myKanji).values()].filter(inside)
+    out.words = new Map(ws.map((w) => [w.id, w.book!]))
+    out.kanji = new Map(ks.map((k) => [k.ch, k.book!]))
+    await setItemsBook(ws, ks, null)
+  } catch (e) {
+    fail(e)
+  }
+  return out
+}
+
+/** « Annuler »: the books come back with what was in them, except what was
+ *  erased, or filed into another book, since. */
+export async function restoreBooks(r: RemovedBooks) {
+  books.update((l) => [...l, ...r.books].sort((a, b) => b.created - a.created))
+  const pages = get(scans).filter((e) => !e.book && r.scans.has(e.id))
+  try {
+    const written = restoreScans(pages.map((e) => ({ ...e, book: r.scans.get(e.id) })))
+    await Promise.all(r.books.map((b) => run('books', 'readwrite', (s) => s.put(b))))
+    await written
+    for (const { id } of r.books) {
+      const ws = [...get(myWords).values()].filter((w) => !w.book && r.words.get(w.id) === id)
+      const ks = [...get(myKanji).values()].filter((k) => !k.book && r.kanji.get(k.ch) === id)
+      await setItemsBook(ws, ks, id)
+    }
   } catch (e) {
     fail(e)
   }

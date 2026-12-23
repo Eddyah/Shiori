@@ -82,7 +82,8 @@ export async function removeScans(ids: string[]) {
   }
 }
 
-/** Puts back scans just erased (« Annuler » in Historique). */
+/** Writes scans as given, over those of the same id: scans just erased (« Annuler »
+ *  in Historique), or taken out of a deleted book and back (src/books.ts). */
 export async function restoreScans(list: ScanEntry[]) {
   const back = new Set(list.map((e) => e.id))
   scans.update((l) => [...list, ...l.filter((x) => !back.has(x.id))].sort((a, b) => b.at - a.at))

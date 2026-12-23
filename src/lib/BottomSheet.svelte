@@ -120,8 +120,8 @@
   .bottom.settling { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1); }
   .bar { position: relative; flex: none; touch-action: none; display: flex; align-items: center; gap: 12px; padding: 20px 16px 12px 18px; }
   .grip { position: absolute; top: 6px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: var(--line); }
-  .titles { flex: 1; }
-  h2 { margin: 0; font: 400 26px/1.15 var(--head); }
+  .titles { flex: 1; min-width: 0; }
+  h2 { margin: 0; overflow-wrap: anywhere; font: 400 26px/1.15 var(--head); }
   .titles p { margin: 0; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 400 15.5px/1.38 var(--ui); }
   .round { width: 40px; height: 40px; }
   .scroll { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 14px; }

@@ -608,6 +608,18 @@ This file guides Claude when working in this repo.
   it. While they move, the lists are cut to what the screen shows: whole, WebKitGTK
   drew only a few frames a second. Test: `scripts/test/viewturn.cjs` (both themes,
   animations off too).
+- Deleting books from « Par livre » (asked by the user on 2026-12-23: « Il manque
+  un bouton pour supprimer un livre », it was only behind « … » on the book's
+  page, which stays): a finger held 0.45 s on a cover (`src/lib/longPress.ts`)
+  opens a sheet, Renommer / Supprimer le livre (`src/lib/BookSheet.svelte`);
+  « Sélectionner », beside « Nouveau livre », ticks several books, « Supprimer N
+  livres » asks, then deletes them at once. « Sans livre » has neither. Always
+  only the books: their scans and words stay, without a book. The three ways then
+  show « Annuler » for 7 s (`removeBooks`, `restoreBooks` in `src/books.ts`):
+  the books come back with their scans, words and kanji, except what was filed
+  elsewhere meanwhile. Historique has one « Annuler » at a time, for the last
+  thing erased (`canUndo`). The covers left slide to their places (`flip`). Test:
+  `scripts/test/delbooks.cjs` (both themes, animations off, small screens).
 - Going back to one's pages (asked by the user on 2026-12-22, built without a
   mockup at her request):
   - « Voir la page » / « Vu dans 3 pages » (`src/lib/sheets/SeePage.svelte`) on
@@ -1226,7 +1238,7 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     what is mastered: `scripts/test/mastered.cjs`. Examples on the word
     sheet: `scripts/test/examples.cjs` (both themes). Carnet and
     dictionary search: `scripts/test/search.cjs`. Books:
-    `scripts/test/books.cjs`. « Sans livre » and its page: `scripts/test/pocket.cjs` (both themes). « Voir la page », pages of a book swiped, « Annuler »
+    `scripts/test/books.cjs`. Deleting books: `scripts/test/delbooks.cjs` (both themes). « Sans livre » and its page: `scripts/test/pocket.cjs` (both themes). « Voir la page », pages of a book swiped, « Annuler »
     in the Carnet: `scripts/test/pages.cjs`; « Vu dans 3 pages »: `scripts/test/seen.cjs` (both themes).
     Correcting a misread character: `scripts/test/correct.cjs` (both themes, and `live`).
     Copying: `scripts/test/copy.cjs` (both themes). Search in Historique

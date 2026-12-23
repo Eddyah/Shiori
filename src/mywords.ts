@@ -196,13 +196,6 @@ export async function setItemsBook(ws: MyWord[], ks: MyKanji[], book: string | n
   await Promise.all([...newW.map((w) => run('words', 'readwrite', (s) => s.put(w))), ...newK.map((k) => run('kanji', 'readwrite', (s) => s.put(k)))]).catch(fail)
 }
 
-/** A book deleted (src/books.ts): its words and kanji stay, without a book. */
-export async function clearBook(book: string) {
-  await loadMyWords()
-  const of = (x: { book?: string }) => x.book === book
-  await setItemsBook([...get(myWords).values()].filter(of), [...get(myKanji).values()].filter(of), null)
-}
-
 /** Import (src/backup.ts): adds the words and kanji not saved yet; those
  *  already here are kept as they are. Returns how many were added. */
 export async function importItems(ws: MyWord[], ks: MyKanji[]): Promise<{ words: number; kanji: number }> {
