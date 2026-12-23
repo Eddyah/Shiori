@@ -4,9 +4,11 @@
   // `shiori1.onboarded`), again from Réglages. The camera is not opened
   // while it is shown: the iOS permission request comes after, with a tap on
   // « Ouvrir la caméra ».
-  import { fade, ms } from '../lib/motion'
+  import { fade, ms, push } from '../lib/motion'
 
-  let { onclose }: { onclose: () => void } = $props()
+  // slides: opened from Réglages, it slides over it as its other pages do.
+  let { onclose, slides = false }: { onclose: () => void; slides?: boolean } = $props()
+  const come = (node: Element) => (slides ? push(node) : fade(node, { duration: 250 }))
 
   const STEPS = [
     {
@@ -106,7 +108,7 @@
   </div>
 {/snippet}
 
-<div class="onboarding" role="dialog" aria-modal="true" aria-label="Présentation de Yomishiori" transition:fade|global={{ duration: 250 }}>
+<div class="onboarding" role="dialog" aria-modal="true" aria-label="Présentation de Yomishiori" transition:come|global>
   <div class="top">
     <span class="count" aria-hidden="true">{step + 1} / {STEPS.length}</span>
     {#if !last}

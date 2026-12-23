@@ -113,6 +113,10 @@ a { color: var(--shu); }
   position: fixed; inset: 0; z-index: 10; overflow-y: auto; overscroll-behavior: contain; background: var(--bg);
   padding: max(20px, env(safe-area-inset-top)) 18px calc(var(--tabbar-h) + 24px);
 }
+/* A page slides over it, and off it (`push` in lib/motion.ts): it moves a little
+   too, in step (same times, same curve). */
+.pushed { transition: transform 0.5s cubic-bezier(0.35, 0, 0.3, 1); }
+.pushed.under { transform: translateX(-70px); transition: transform 0.54s cubic-bezier(0.35, 0, 0.3, 1) 0.11s; } /* a little later: never a gap beside the page */
 .screen-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 8px 0 18px; }
 .screen-head h2 { margin: 0; font: 400 37px/1.05 var(--head); }
 @media (max-width: 400px) { .screen-head h2 { font-size: 31px; } }

@@ -4,7 +4,7 @@
   // données, Plus. The technical settings are on their own page (Avancé).
   // Setting keys and defaults are those of src/lib/settings.ts.
   import Icon from '../lib/Icon.svelte'
-  import { push } from '../lib/motion'
+  import { fold, push } from '../lib/motion'
   import { settings, type Settings, type Theme } from '../lib/settings'
   import { exportSize } from '../backup'
   import { mb, runExport, runImport } from '../lib/backupText'
@@ -26,7 +26,8 @@
     if (o.state === 'idle') return 'Démarre dans un instant'
     return `Téléchargement : ${mo(o.mb)} sur ${mo(o.totalMb)}`
   }
-  let { onclose, onintro }: { onclose: () => void; onintro: () => void } = $props()
+  // covered: by the presentation.
+  let { onclose, onintro, covered = false }: { onclose: () => void; onintro: () => void; covered?: boolean } = $props()
 
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) => settings.update((s) => ({ ...s, [key]: value }))
   const version = __APP_VERSION__
@@ -106,7 +107,7 @@
   let licencesOpen = $state(false)
 </script>
 
-<section class="screen settings" aria-labelledby="settings-title" transition:push|global>
+<section class={['screen', 'settings', 'pushed', { under: advancedOpen || licencesOpen || covered }]} aria-labelledby="settings-title" transition:push|global>
   <div class="asanoha" aria-hidden="true"></div>
   <header class="top">
     <button type="button" class="round" aria-label="Retour" onclick={onclose}><Icon name="back" /></button>
@@ -180,7 +181,7 @@
       <span class="chev"><Icon name="chevron" size={16} /></span>
     </button>
     {#if exporting}
-      <div class="exp">
+      <div class="exp" transition:fold>
         <button type="button" class="btn seal" disabled={!!busy} onclick={() => doExport(true)}>
           {busy === 'export' ? 'Préparation…' : `Avec les images (${mb(exportSize(true))})`}
         </button>
@@ -205,8 +206,8 @@
       {/if}
     </div>
   </div>
-  {#if message}<p class="note" role="status">{message}</p>{/if}
-  {#if error}<p class="note error" role="alert">{error}</p>{/if}
+  {#if message}<p class="note" transition:fold role="status">{message}</p>{/if}
+  {#if error}<p class="note error" transition:fold role="alert">{error}</p>{/if}
   <p class="note">Aucune image ni aucun texte ne quitte ce téléphone.</p>
 
   <h3>Plus</h3>
@@ -234,7 +235,7 @@
 </section>
 
 {#snippet threshold(key: 'hideMasteredRubyAt' | 'hideMasteredWordsAt', what: string)}
-  <div class="at">
+  <div class="at" transition:fold|global>
     <span>Maîtrisé à partir de</span>
     <div class="step">
       <button type="button" aria-label="Baisser le seuil ({what})" disabled={$settings[key] <= 50} onclick={() => step(key, -10)}><span>−</span></button>
@@ -269,7 +270,8 @@
   .row b, .block > b { display: block; font: 400 17px/1.38 var(--ui); }
   small { display: block; color: var(--mute); margin-top: 2px; font: 400 15px/1.43 var(--ui); }
   .row :global(svg) { flex: none; }
-  .chev { display: inline-flex; color: var(--mute); }
+  .chev { display: inline-flex; color: var(--mute); transition: transform 0.34s ease; }
+  [aria-expanded='true'] .chev { transform: rotate(90deg); }
   .row:disabled, .row.dis { opacity: 0.5; cursor: default; }
   .row.off-line { flex-wrap: wrap; cursor: default; }
   .row.off-line > span.val { flex: none; display: inline-flex; align-items: center; gap: 6px; }

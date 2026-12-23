@@ -80,10 +80,36 @@ export function viewOut(_: Element, { fade = true, duration = 200, soft = false 
   }
 }
 
-/** A screen pushed from the right (Réglages), and back. */
-export function push(_: Element, { x = 40, duration = 240 } = {}): TransitionConfig {
-  return { duration: ms(duration), easing: cubicOut, css: (t, u) => `opacity:${t};transform:translateX(${u * x}px)` }
+/** cubic-bezier(0.35, 0, 0.3, 1), as `ease(0)` in History.svelte and
+ *  `.settings` below its pages: starts and ends gently. */
+function gentle(x: number) {
+  if (x <= 0 || x >= 1) return Math.min(1, Math.max(0, x))
+  const at = (p1: number, p2: number, s: number) => 3 * p1 * s * (1 - s) ** 2 + 3 * p2 * s * s * (1 - s) + s ** 3
+  let lo = 0, hi = 1
+  for (let i = 0; i < 24; i++) {
+    const s = (lo + hi) / 2
+    if (at(0.35, 0.3, s) < x) lo = s
+    else hi = s
+  }
+  return at(0, 1, (lo + hi) / 2)
 }
+
+/** A page that slides over the screen it was opened from, and off it when going
+ *  back: Réglages, and Avancé, Licences and the presentation over Réglages. The
+ *  page stays opaque: faded over a short way, the texts of both screens were
+ *  mixed up for a moment (« pas naturel » for the user, 2026-12-23). Same speed
+ *  as a book's page. */
+export function push(_: Element) {
+  return (o?: { direction: 'in' | 'out' }): TransitionConfig => ({
+    // In: drawn first (a line of it shows), else WebKit loses the start of the way.
+    delay: o?.direction === 'in' ? ms(PUSH_WAIT) : 0,
+    duration: ms(o?.direction === 'in' ? BOOK_IN : BOOK_OUT),
+    easing: gentle,
+    // Out, a little further than the edge: its shadow too.
+    css: (_t, u) => `transform:translateX(${u * (innerWidth + (o?.direction === 'in' ? -1 : 30))}px);box-shadow:0 0 26px rgba(0, 0, 0, 0.45);will-change:transform`,
+  })
+}
+const PUSH_WAIT = 64
 
 /** The tab bar slides below the screen edge (frozen image, photo). */
 export function bar(node: Element, { duration = 220 } = {}): TransitionConfig {

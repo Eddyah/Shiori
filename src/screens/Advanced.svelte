@@ -5,7 +5,7 @@
   // frames, back to the advised values, then the metrics and the journal.
   import { onMount } from 'svelte'
   import Icon from '../lib/Icon.svelte'
-  import { push } from '../lib/motion'
+  import { fold, push } from '../lib/motion'
   import { DEFAULTS, settings, type Settings } from '../lib/settings'
   import { scanner } from '../scan/bridge'
 
@@ -108,7 +108,7 @@
       <span class="txt"><b>Afficher les cadres de lecture</b><small>Dessine les zones de texte trouvées</small></span><i class="sw" aria-hidden="true"></i>
     </button>
     {#if changed}
-      <button type="button" class="row" onclick={reset}><span class="txt"><b class="shu">Revenir aux valeurs conseillées</b></span></button>
+      <button type="button" class="row" transition:fold onclick={reset}><span class="txt"><b class="shu">Revenir aux valeurs conseillées</b></span></button>
     {/if}
   </div>
 

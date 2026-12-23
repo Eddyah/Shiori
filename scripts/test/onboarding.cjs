@@ -76,10 +76,10 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(62), ok ? 
     await p.getByRole('button', { name: 'Réglages' }).click()
     await p.waitForTimeout(500)
     await p.getByRole('button', { name: 'Revoir la présentation' }).click()
-    await p.waitForTimeout(450)
+    await p.waitForTimeout(800)
     check(`${tag}: replay from Réglages`, (await ob.count()) === 1 && (await current()) === 'Scanner')
     await p.getByRole('button', { name: 'Passer' }).click()
-    await p.waitForTimeout(500)
+    await p.waitForTimeout(800)
     check(`${tag}: back to Réglages`, (await ob.count()) === 0 && (await p.locator('.settings').isVisible()))
     await ctx.close()
   }

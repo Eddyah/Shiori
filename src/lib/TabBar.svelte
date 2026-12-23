@@ -6,7 +6,7 @@
   import { bar } from './motion'
   import type { Tab } from './nav'
   // slow: how long it takes to slide away or back, when a page opens or closes.
-  let { tab, ongo, slow }: { tab: Tab; ongo: (t: Tab) => void; slow?: number } = $props()
+  let { tab, ongo, slow, covered = false }: { tab: Tab; covered?: boolean; ongo: (t: Tab) => void; slow?: number } = $props()
   const TABS: { id: Tab; label: string; icon: string }[] = [
     { id: 'scan', label: 'Scanner', icon: 'scan' },
     { id: 'words', label: 'Carnet', icon: 'bookmark' },
@@ -15,7 +15,7 @@
   ]
 </script>
 
-<nav class="tabbar" aria-label="Onglets" transition:bar|global={{ duration: slow }}>
+<nav class="tabbar" aria-label="Onglets" inert={covered} transition:bar|global={{ duration: slow }}>
   {#each TABS as t (t.id)}
     <button type="button" class="tab" aria-current={tab === t.id ? 'page' : undefined} onclick={() => ongo(t.id)}>
       <Icon name={t.icon} filled={t.id !== 'scan' && tab === t.id} size={24} />

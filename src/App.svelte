@@ -149,25 +149,26 @@
 
 <!-- Each tab's screen fades in over the previous one (see lib/motion.ts). -->
 {#if tab === 'words'}
-  <div class="view" in:viewIn={paging ? back : {}} out:viewOut={goes}>
+  <div class={["view", "pushed", { under: settingsOpen }]} in:viewIn={paging ? back : {}} out:viewOut={goes}>
     <Words onsettings={openSettings} onquiz={() => (tab = 'quiz')} resume={resumed === 'words'} />
   </div>
 {:else if tab === 'quiz'}
-  <div class="view" in:viewIn out:viewOut={goes}>
+  <div class={["view", "pushed", { under: settingsOpen }]} in:viewIn out:viewOut={goes}>
     <Quiz bind:this={quiz} onwords={() => (tab = 'words')} />
   </div>
 {:else if tab === 'history'}
-  <div class="view" in:viewIn={flying ? { duration: 0 } : paging ? back : {}} out:viewOut={goes}>
+  <div class={["view", "pushed", { under: settingsOpen }]} in:viewIn={flying ? { duration: 0 } : paging ? back : {}} out:viewOut={goes}>
     <History onsettings={openSettings} onopen={(e, find) => openScan(e, find ? { find } : undefined)} resume={resumed === 'history'} still={!!flying} />
   </div>
 {/if}
 
 {#if settingsOpen}
-  <Settings onclose={() => (settingsOpen = false)} onintro={() => (onboarding = true)} />
+  <Settings onclose={() => (settingsOpen = false)} onintro={() => (onboarding = true)} covered={onboarding} />
 {/if}
 
-{#if !immersive && !settingsOpen}
-  <TabBar {tab} ongo={goTo} slow={paging || undefined} />
+<!-- Réglages slides over it, and off it. -->
+{#if !immersive}
+  <TabBar {tab} covered={settingsOpen} ongo={goTo} slow={paging || undefined} />
 {/if}
 
 {#if flying}
@@ -185,7 +186,7 @@
 <Copied />
 
 {#if onboarding}
-  <Onboarding onclose={endOnboarding} />
+  <Onboarding slides={settingsOpen} onclose={endOnboarding} />
 {/if}
 
 {#if launching}

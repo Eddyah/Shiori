@@ -265,7 +265,7 @@ This file guides Claude when working in this repo.
   with « reduce motion »: a tab's screen fades in while rising 10 pt over the
   previous one (which stays still under it; towards the scanner it fades
   out over the camera, and the scanner is hidden only once the next screen
-  is in); Réglages slides from the right; the tab bar slides down for a
+  is in); Réglages and its pages slide over the previous screen (`push`, below); the tab bar slides down for a
   frozen image or a photo and back; sheets slide up in 0.29 s (the user's
   own figure, 2026-12-22, after trying 0.3, 0.48, 0.4, 0.35 and 0.27 s), and down in 0.21 s;
   moving to another sheet of the stack (word → kanji) slides its content
@@ -281,6 +281,16 @@ This file guides Claude when working in this repo.
   closed by the user slides out the same way (class `leaving`; it used to
   vanish at once). 0.11 s was too fast for her, but she does not want it
   jerky either (2026-12-22). Test: `scripts/test/motion.cjs`.
+- Réglages, and from it Avancé, Licences and the presentation (« pas naturel »,
+  « trop rapide » for the user, 2026-12-23: a 0.24 s cross-fade over 40 pt mixed
+  both screens up): the page stays opaque and slides over the whole width in
+  `BOOK_IN`, off it in `BOOK_OUT` (`push` in `motion.ts`), the speed she liked for
+  a book's page. The screen below (class `pushed`, `under` while covered, in
+  `app.css`) moves 70 px aside in step: change both together. The tab bar stays
+  under Réglages (`inert`). The first launch's presentation still fades. What opens
+  inside these pages (Exporter's choices, mastery thresholds, messages, « Revenir
+  aux valeurs conseillées ») used to jump: `fold`, 0.34 s. Test:
+  `scripts/test/push.cjs` (both themes, and « Animations » off).
 - A page opened from Historique, the Carnet or the home screen (« pas très smooth
   … trop rapide » for the user, 2026-12-23): the list used to fade out in 0.2 s
   while the page was still being decoded and laid out, hence a jerk, and ✕ went
@@ -1207,7 +1217,7 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     books: `scripts/test/swipeback.cjs` (both themes). « Par jour » / « Par livre »:
     `scripts/test/viewturn.cjs` (both themes). Word and kanji merged in the Carnet:
     `scripts/test/merge.cjs`. Launch screen and « Animations »:
-    `scripts/test/launch.cjs`. Réglages: `scripts/test/settings.cjs`. Micro-animations: `scripts/test/anim.cjs`.
+    `scripts/test/launch.cjs`. Réglages: `scripts/test/settings.cjs`, its transitions: `scripts/test/push.cjs`. Micro-animations: `scripts/test/anim.cjs`.
     Offline dictionary: `scripts/test/offline.cjs`. Look (JLPT colours,
     paper, seal, bookmark, filled tab icon): `scripts/test/look.cjs`. Title font and
     text font each in their place: `scripts/test/fonts.cjs` (both themes).
