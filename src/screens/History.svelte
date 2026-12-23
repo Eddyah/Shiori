@@ -31,7 +31,7 @@
   import { plural } from '../lib/backupText'
   import { dayLabel } from '../lib/days'
   import { inLines } from '../find'
-  import { BOOK_IN, BOOK_OUT, fade, fold, lift, moving, ms, viewIn, widen } from '../lib/motion'
+  import { BOOK_IN, BOOK_OUT, fade, fold, lift, moving, ms, VIEW_TURN, viewIn, widen } from '../lib/motion'
   import { swipeBack } from '../lib/swipeBack'
   import AddPages from '../lib/AddPages.svelte'
   import BookCover from '../lib/BookCover.svelte'
@@ -124,7 +124,7 @@
   }
   // Its page slides in from the right over the books, as it goes away.
   function enterBook(id: string) {
-    if (peek) return
+    if (peek || turn) return
     const d = ms(BOOK_IN), at = screenEl!.scrollTop
     flushSync(() => {
       openBook = id
@@ -154,7 +154,7 @@
     const next = () => {
       if (n--) requestAnimationFrame(next)
       else if (pageEl && shelfEl) go()
-      else peek = false // another tab meanwhile
+      else peek = turn = false // another tab meanwhile
     }
     next()
   }
@@ -176,7 +176,6 @@
   let shelfEl = $state<HTMLElement>()
   let peek = $state(false) // the books show under the page
   let shelved = $state(false) // the books are in place, shown or not
-  let leaving = $state(false) // the page is on its way out
   // Opened on a book's page (home screen, back from a scan): once it is still.
   $effect(() => {
     if (view !== 'books') shelved = false
@@ -202,8 +201,59 @@
     shelfEl.style.transform = `translate(${(t - 1) * 70}px, ${shift}px)`
     shelfEl.style.opacity = String(0.35 + 0.65 * t)
   }
+  // « Par jour » / « Par livre »: the two lists slide side by side, as their tabs
+  // are. The user found the change unnatural on her iPhone (2026-12-23): one list
+  // replaced the other at once, or after an empty screen.
+  let turn = $state(false)
+  let tab = $state(untrack(() => view)) // its label leaves when the lists do
+  let wanted: 'days' | 'books' | null = null // tab touched while something slides
+  function showWanted() {
+    const next = wanted
+    wanted = null
+    if (next && next !== view) showView(next)
+  }
+  function showView(v: 'days' | 'books') {
+    if (peek || turn) return void (wanted = v)
+    if (v === view) return void (!onShelf && v === 'books' && back())
+    const fromBook = openBook !== null // from a book's page: the list fades in
+    const d = fromBook ? 0 : ms(VIEW_TURN)
+    flushSync(() => {
+      editing = erasing = renaming = menu = false
+      picked = new Set()
+      turn = d > 0
+      view = v
+      openBook = null
+    })
+    if (!d) tab = v
+    if (!d) return void pageEl?.animate([{ opacity: 0 }, {}], { duration: ms(420), easing: 'ease-out' })
+    const [come, go] = v === 'books' ? [shelfEl!, pageEl!] : [pageEl!, shelfEl!]
+    const w = v === 'books' ? innerWidth : -innerWidth
+    const put = (e: HTMLElement, x: number, t = '') => ((e.style.transition = t), (e.style.transform = `translateX(${x}px)`))
+    shelfEl!.style.opacity = '1'
+    // Only what the screen shows: a whole list on the move was slow in WebKit
+    // (a few frames a second in WebKitGTK).
+    const cut = screenEl!.scrollTop + screenEl!.clientHeight - area!.offsetTop
+    put(go, 0)
+    put(come, w - Math.sign(w) * 19) // a line of it shows: drawn now
+    const tall = come.offsetHeight
+    for (const e of [come, go]) e.style.maxHeight = `${cut}px`
+    drawn(() => {
+      // The list that comes may be too short to stay scrolled that far.
+      const el = screenEl!, most = area!.offsetTop + tall + parseFloat(getComputedStyle(el).paddingBottom) - el.clientHeight
+      if (el.scrollTop > most) el.scrollTo({ top: Math.max(0, most), behavior: 'smooth' })
+      const t = `transform ${d}ms ${ease(0)}`
+      tab = v
+      put(come, 0, t)
+      put(go, -w, t)
+      settling = window.setTimeout(() => {
+        flushSync(() => (turn = false))
+        for (const e of [come, go]) e.removeAttribute('style')
+        showWanted()
+      }, d)
+    })
+  }
   function back() {
-    if (peek) return
+    if (peek || turn) return
     editing = erasing = renaming = false
     startSwipe()
     slide(moving() ? 1 : 0)
@@ -226,7 +276,6 @@
       for (const e of heads()) {
         const c = head.appendChild(e.cloneNode(true) as Element)
         for (const n of c.querySelectorAll('[id]')) n.removeAttribute('id')
-        c.querySelector('.text-btn')?.remove() // « Sélectionner » is not on the books
         const field = c.querySelector('input')
         if (field) field.value = query
       }
@@ -242,7 +291,6 @@
     // Few books: the list may be too short to stay scrolled that far.
     const el = screenEl!, most = area!.offsetTop + shelfEl!.offsetHeight + parseFloat(getComputedStyle(el).paddingBottom) - el.clientHeight
     if (back && !shift && el.scrollTop > most) el.scrollTo({ top: Math.max(0, most), behavior: d ? 'smooth' : 'auto' })
-    leaving = back
     void pageEl?.offsetWidth // the transition starts from where the finger left
     slide(to, d, (v * d) / Math.max(1, dist))
     settle(back, d)
@@ -255,14 +303,15 @@
       el?.querySelector('.ghost')?.remove()
       flushSync(() => {
         if (done) leaveBook()
-        peek = leaving = false
+        peek = false
       })
       for (const e of [el, pageEl]) e?.removeAttribute('style')
       if (done && shift) screenEl?.scrollTo(0, 0)
+      showWanted()
     }, d)
   }
   $effect(() => {
-    if (screenEl) return swipeBack(screenEl, { enabled: () => view === 'books' && !onShelf && !peek && !editing && !renaming, start: startSwipe, drag: slide, end: endSwipe })
+    if (screenEl) return swipeBack(screenEl, { enabled: () => view === 'books' && !onShelf && !peek && !turn && !editing && !renaming, start: startSwipe, drag: slide, end: endSwipe })
   })
   // The field takes the focus during the tap itself: iOS only opens the
   // keyboard then.
@@ -349,7 +398,7 @@
     const a = addedFrom(e)
     if (a) parts.push(`${a} ajouté${a > 1 ? 's' : ''}`)
     parts.push(new Date(e.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))
-    const t = view === 'days' && e.book ? $books.find((b) => b.id === e.book)?.title : ''
+    const t = openBook === null && e.book ? $books.find((b) => b.id === e.book)?.title : ''
     if (t) parts.push(t)
     return parts.join(' · ')
   }
@@ -435,7 +484,7 @@
 
 <svelte:window onclick={(e) => { if (menu && !(e.target as Element).closest('.more')) menu = false }} onkeydown={(e) => { if (e.key === 'Escape') menu = false }} />
 
-<section class={['screen', { editing, peek, inbook: view === 'books' && !onShelf }]} aria-labelledby="history-title" bind:this={screenEl} onscroll={() => (top = screenEl?.scrollTop ?? 0)}>
+<section class={['screen', { editing, peek, turn, inbook: view === 'books' && !onShelf }]} aria-labelledby="history-title" bind:this={screenEl} onscroll={() => (top = screenEl?.scrollTop ?? 0)}>
   <div class="asanoha" aria-hidden="true"></div>
   <div class="screen-head">
     <div>
@@ -443,9 +492,6 @@
       <div class="sub">Gardé sur ce téléphone</div>
     </div>
     <div class="head-btns">
-      {#if $scans.length && !(view === 'books' && (openBook === null || leaving))}
-        <button type="button" class="label text-btn" transition:fade={{ duration: 260 }} onclick={toggleEdit}>{editing ? 'OK' : 'Sélectionner'}</button>
-      {/if}
       <button type="button" class="round" aria-label="Réglages" onclick={onsettings}><Icon name="gear" /></button>
     </div>
   </div>
@@ -458,13 +504,13 @@
 
   {#if $scans.length || $books.length}
     <div class="tabs" role="tablist">
-      <button type="button" role="tab" aria-selected={view === 'days'} onclick={() => ((view = 'days'), (openBook = null))}>Par jour</button>
-      <button type="button" role="tab" aria-selected={view === 'books'} onclick={() => (view === 'books' ? !onShelf && back() : (view = 'books'))}>Par livre · {$books.length}</button>
+      <button type="button" role="tab" aria-selected={tab === 'days'} onclick={() => showView('days')}>Par jour</button>
+      <button type="button" role="tab" aria-selected={tab === 'books'} onclick={() => showView('books')}>Par livre · {$books.length}</button>
     </div>
   {/if}
 
   <div class="area" bind:this={area}>
-  {#if onShelf || (shelved && view === 'books')}
+  {#if onShelf || turn || (shelved && view === 'books')}
     <div class={['shelved', { under: !onShelf }]} inert={!onShelf} aria-hidden={!onShelf || undefined} bind:this={shelfEl}>
     {#if creating}
       <form class="new" onsubmit={createBook}>
@@ -482,7 +528,7 @@
         <p>Crée un livre, puis touche « Ajouter des pages » dans ce livre. Tu peux aussi ranger une page juste après l’avoir scannée, avec « Ranger » en haut de l’écran.</p>
       </div>
     {:else}
-      <ul class="books" in:viewIn|global={{ duration: onShelf ? 300 : 0 }}>
+      <ul class="books" in:viewIn|global={{ duration: onShelf && !turn ? 300 : 0 }}>
         {#each shelf as s (s.b.id)}
           <li>
             <button type="button" onclick={() => enterBook(s.b.id)}>
@@ -505,9 +551,9 @@
     {/if}
     </div>
   {/if}
-  {#if !onShelf}
-    <div class={['page', { swipes: view === 'books' }]} bind:this={pageEl}>
-    {#if view === 'books'}
+  {#if !onShelf || turn}
+    <div class={['page', { swipes: openBook !== null, gone: onShelf }]} inert={onShelf} bind:this={pageEl}>
+    {#if view === 'books' && openBook !== null}
       <div class="bookhead" in:viewIn|global={{ duration: still || peek ? 0 : 300 }}>
         <div class="bookbar">
           <button type="button" class="back" onclick={back}><Icon name="back" size={18} />Livres</button>
@@ -572,8 +618,12 @@
     {:else if !shown.length}
       <p class="none">{query.trim() ? `Aucun scan ne contient « ${query.trim()} ».` : openBook ? 'Aucun scan dans ce livre pour l’instant.' : 'Toutes tes pages sont dans un livre.'}</p>
     {:else}
+      <div class="scans">
+      <!-- With the list it is for, not in the title: it came and went there by
+           itself from « Par jour » to « Par livre » (2026-12-23). -->
+      <button type="button" class="label text-btn" onclick={toggleEdit}>{editing ? 'OK' : 'Sélectionner'}</button>
       {#each days as d (d.key)}
-        <div transition:leave|global>
+        <div class="group" transition:leave|global>
           <h3 class="lbl day">{d.label}</h3>
           <ul class="card list">
             {#each d.list as e (e.id)}
@@ -591,6 +641,7 @@
           </ul>
         </div>
       {/each}
+      </div>
     {/if}
     </div>
   {/if}
@@ -633,7 +684,7 @@
   .screen.editing { padding-bottom: calc(var(--tabbar-h) + 146px); }
   /* A book's page swiped to the right, over the books (startSwipe). */
   .screen.inbook { touch-action: pan-y; }
-  .screen.peek { overflow: hidden; }
+  .screen.peek, .screen.turn { overflow: hidden; }
   .area { position: relative; isolation: isolate; }
   /* As tall as the screen, so that a short page hides the books below it too:
      WebKit did not draw a background reaching further down than the page. */
@@ -644,12 +695,18 @@
   .shelved { will-change: transform, opacity; }
   /* Not quite 0: drawn beforehand, ready for the finger. */
   .under { position: absolute; z-index: -1; top: 0; left: 0; right: 0; opacity: 0.001; }
-  .screen:not(.peek) .under { bottom: 0; overflow: hidden; } /* they may be taller than the page */
+  .screen:not(.peek, .turn) .under { bottom: 0; overflow: hidden; } /* they may be taller than the page */
+  /* The two lists side by side (showView). */
+  .turn .page { will-change: transform; }
+  .turn .page, .turn .shelved { overflow: hidden; margin: 0 -18px; padding: 0 18px; }
+  .page.gone { position: absolute; top: 0; left: 0; right: 0; }
   .under :global(.ghost) { position: absolute; z-index: -1; left: -18px; right: -18px; bottom: 100%; padding: max(20px, env(safe-area-inset-top)) 18px 0; }
   .erase .btn { padding: 0 8px; font-size: 18px; }
   .erase .file { grid-column: 1 / -1; }
-  .text-btn { height: 42px; padding: 0 16px; font-size: 18px; }
-  @media (max-width: 400px) { .text-btn { padding: 0 13px; font-size: 16px; } .head-btns { gap: 6px; } }
+  .scans { position: relative; }
+  .swipes .scans { margin-top: 18px; }
+  .text-btn { position: absolute; z-index: 1; top: 0; right: 0; height: 40px; padding: 0 16px; font-size: 18px; }
+  .group:nth-child(2) .day { display: flex; align-items: center; min-height: 40px; margin-top: 0; }
   .addbook {
     width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; height: 48px; margin-bottom: 12px; color: var(--shu); --edge: var(--shu);
     font: 400 19px/1 var(--head);

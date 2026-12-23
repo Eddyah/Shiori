@@ -60,6 +60,9 @@ export const PAGE_OUT = 340
  *  0.34 s for the way out were « trop rapides » for the user (2026-12-23). */
 export const BOOK_IN = 540
 export const BOOK_OUT = 500
+/** « Par jour » / « Par livre »: the two lists slide side by side, with the
+ *  label of the tab (`.tabs` in app.css has the same time and easing). */
+export const VIEW_TURN = 460
 
 /** A tab's screen comes in: fades in while rising a few points. */
 export function viewIn(_: Element, { y = 10, duration = 220 } = {}): TransitionConfig {

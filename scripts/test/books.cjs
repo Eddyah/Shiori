@@ -163,7 +163,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
 
   // The loose scan, filed in every way (mockup validated on 2026-12-22).
   await p.getByRole('button', { name: 'Livres' }).click(); await p.waitForTimeout(300)
-  await p.getByRole('tab', { name: 'Par jour' }).click(); await p.waitForTimeout(300)
+  await p.getByRole('tab', { name: 'Par jour' }).click(); await p.waitForTimeout(1100) // touched while the page slides away
   check('Par jour: a ribbon on each scan, « T » on the 2 of Tsubasa, « + » on the loose one', (await p.locator('.list .mark').count()) === 3 && (await p.locator('.list .mark.has').count()) === 2 && (await p.locator('.list .sign').allInnerTexts()).sort().join() === '+,T,T')
   await p.screenshot({ path: `/tmp/shots/books-days-${theme}.png` })
   const bookOfLoose = async () => (await all('scans')).find((e) => e.id === loose.id).book ?? null

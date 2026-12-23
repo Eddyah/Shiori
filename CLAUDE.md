@@ -569,6 +569,17 @@ This file guides Claude when working in this repo.
   page on screen): in WebKit the first half of the way was lost. The page is as
   tall as the screen meanwhile, else the books showed below a short one. Test: `scripts/test/swipeback.cjs` (both themes,
   animations off too).
+- « Par jour » ⇄ « Par livre » (the user, 2026-12-23, with a video: « on a le
+  bouton sélectionner qui disparaît et la transition n'est pas naturelle »; one
+  list replaced the other at once, or after an empty screen): the two lists slide
+  side by side, by day on the left, `VIEW_TURN` 0.46 s (`showView` in
+  `History.svelte`), and the paper label of the tabs goes with them (`.tabs` in
+  `app.css`: one label for both tabs, so the Carnet's Mots / Kanji too).
+  « Sélectionner » left the title: it is at the right of the first day, with the
+  list it selects from (by day, and on a book's page), and comes and goes with
+  it. While they move, the lists are cut to what the screen shows: whole, WebKitGTK
+  drew only a few frames a second. Test: `scripts/test/viewturn.cjs` (both themes,
+  animations off too).
 - Going back to one's pages (asked by the user on 2026-12-22, built without a
   mockup at her request):
   - « Voir la page » / « Vu dans 3 pages » (`src/lib/sheets/SeePage.svelte`) on
@@ -1193,7 +1204,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     Copying: `scripts/test/copy.cjs` (both themes). Search in Historique
     opening on the text: `scripts/test/find.cjs` (both themes). Cross of the search
     fields: `scripts/test/clear.cjs` (both themes). A book's page swiped back to the
-    books: `scripts/test/swipeback.cjs` (both themes). Word and kanji merged in the Carnet:
+    books: `scripts/test/swipeback.cjs` (both themes). « Par jour » / « Par livre »:
+    `scripts/test/viewturn.cjs` (both themes). Word and kanji merged in the Carnet:
     `scripts/test/merge.cjs`. Launch screen and « Animations »:
     `scripts/test/launch.cjs`. Réglages: `scripts/test/settings.cjs`. Micro-animations: `scripts/test/anim.cjs`.
     Offline dictionary: `scripts/test/offline.cjs`. Look (JLPT colours,

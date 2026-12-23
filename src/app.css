@@ -127,11 +127,11 @@ a { color: var(--shu); }
   background: var(--label); color: var(--p-ink);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35), inset 0 0 0 2.5px var(--paper), inset 0 0 0 3.4px var(--p-gilt);
 }
-.btn, .label, .tabs [aria-selected='true'], .seg [aria-checked='true'] { position: relative; isolation: isolate; --on: var(--label); --lines: var(--p-gilt); }
-.btn::before, .label::before, .tabs [aria-selected='true']::before, .seg [aria-checked='true']::before,
-.btn::after, .label::after, .tabs [aria-selected='true']::after, .seg [aria-checked='true']::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
-.btn::before, .label::before, .tabs [aria-selected='true']::before, .seg [aria-checked='true']::before { z-index: -2; background: var(--on); -webkit-mask-box-image: var(--m-label); }
-.btn::after, .label::after, .tabs [aria-selected='true']::after, .seg [aria-checked='true']::after { z-index: -1; background: var(--lines); -webkit-mask-box-image: var(--m-lines); }
+.btn, .label, .tabs, .seg [aria-checked='true'] { position: relative; isolation: isolate; --on: var(--label); --lines: var(--p-gilt); }
+.btn::before, .label::before, .tabs::before, .seg [aria-checked='true']::before,
+.btn::after, .label::after, .tabs::after, .seg [aria-checked='true']::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
+.btn::before, .label::before, .tabs::before, .seg [aria-checked='true']::before { z-index: -2; background: var(--on); -webkit-mask-box-image: var(--m-label); }
+.btn::after, .label::after, .tabs::after, .seg [aria-checked='true']::after { z-index: -1; background: var(--lines); -webkit-mask-box-image: var(--m-lines); }
 .btn, .label { border: 0; background: none; color: var(--p-ink); font: 400 19px/1.1 var(--head); }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 0 18px;
@@ -148,13 +148,16 @@ a { color: var(--shu); }
 .edge.on { color: var(--on-strong); }
 .tabs, .seg { display: flex; box-shadow: inset 0 -1px 0 var(--line); }
 .tabs { margin-bottom: 14px; }
+/* Two tabs, one paper label that slides from one to the other. */
+.tabs::before, .tabs::after { right: 50%; transition: transform 0.46s cubic-bezier(0.35, 0, 0.3, 1); }
+.tabs:has(> :last-child[aria-selected='true'])::before, .tabs:has(> :last-child[aria-selected='true'])::after { transform: translateX(100%); }
 .tabs button, .seg button {
   flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 4px; border: 0; background: none; color: var(--ink2);
 }
-.tabs button { font: 400 19px/1 var(--head); }
+.tabs button { font: 400 19px/1 var(--head); transition: color 0.3s ease 0.08s; }
 .seg button { font: 400 18px/1 var(--head); transition: color 0.18s ease; }
 .tabs [aria-selected='true'], .seg button[aria-checked='true'] { color: var(--p-ink); }
-:root[data-theme='light'] :is(.tabs [aria-selected='true'], .seg [aria-checked='true']) { --on: url('./assets/patterns/washi-cream.svg') 0 0 / 300px, #fffdf8; }
+:root[data-theme='light'] :is(.tabs, .seg [aria-checked='true']) { --on: url('./assets/patterns/washi-cream.svg') 0 0 / 300px, #fffdf8; }
 .seg button:disabled { opacity: 0.35; }
 .search { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px; margin-bottom: 12px; color: var(--mute); }
 .search input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--ink); font-size: 16px; outline: none; }
