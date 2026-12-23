@@ -480,7 +480,8 @@ This file guides Claude when working in this repo.
   first, and « Annuler » shows for 7 s after any erasing, asked by the user on
   2026-12-22: `eraseSoftly`, `restoreScans`).
   Touching a scan reopens it on the Scanner (`openScan` through the bridge):
-  photo mode, pill « Historique », its image and the saved reading laid out
+  photo mode, nothing beside ✕ but « Page 3 / 12 » in a book (« Historique » there
+  looked like a button and was removed, the user, 2026-12-23), its image and the saved reading laid out
   again, no new read; ✕ goes back to the list (the camera starts again
   only when the Scanner tab is shown).
 - Export and import (`src/backup.ts`): one JSON file

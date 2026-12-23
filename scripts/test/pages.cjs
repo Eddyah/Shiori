@@ -46,7 +46,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
     }
   }), [store, fields, only, gone])
   const state = () => p.evaluate(() => ({ ...window.__shiori(), touched: window.__touched(), text: window.__bubbles().map((b) => b.text).join('|'), turn: !document.getElementById('turn').hidden, tf: document.getElementById('still').style.transform }))
-  const pill = async () => (await p.locator('#topbar .pill').innerText()).trim()
+  const pill = async () => (await p.locator('#topbar').innerText()).trim()
   const sheet = p.locator('.sheet[role=dialog]')
   const tabbar = (name) => p.locator('.tabbar .tab', { hasText: name }).click()
 
@@ -206,7 +206,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
   await p.locator('#close').click(); await p.waitForTimeout(700)
   await p.locator('section.screen .list .open').first().click(); await p.waitForTimeout(900)
   await swipe(next)
-  check(`without a book: « ${await pill()} », no swipe`, (await pill()) === 'Historique' && (await state()).tf === '' && (await same(2)))
+  check(`without a book: nothing beside ✕ (${await pill()}), no swipe`, (await pill()) === '' && (await state()).tf === '' && (await same(2)))
   await p.locator('#close').click(); await p.waitForTimeout(700)
   await tabbar('Carnet'); await p.waitForTimeout(500)
   await p.getByRole('tab', { name: /Kanji/ }).click(); await p.waitForTimeout(300)

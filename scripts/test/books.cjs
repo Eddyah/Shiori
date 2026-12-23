@@ -53,7 +53,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
 
   await read(() => p.setInputFiles('#photo-intro', '/tmp/synth/sparse.jpg'))
   check(`photo: in no book, « Ranger » (${await sb.innerText()})`, /Ranger/.test(await sb.innerText()) && !(await all('scans'))[0].book)
-  const apart = async () => { const [a, b] = [await p.locator('#topbar .pill').boundingBox(), await sb.boundingBox()]; return a.x + a.width <= b.x }
+  const apart = async () => { const [a, b] = [await p.locator('#topbar > *').last().boundingBox(), await sb.boundingBox()]; return a.x + a.width <= b.x }
   check('« Photo » and « Ranger » do not overlap', await apart())
 
   // Words saved from a page that is still loose.
@@ -195,7 +195,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
   // Out of the book, from the scan reopened: its button at the top right.
   await rows.nth(at).click(); await p.waitForTimeout(1200)
   check(`scan reopened: its book at the top right (${await sb.innerText()})`, /Tsubasa 1/.test(await sb.innerText()))
-  check('« Historique » and the book do not overlap', await apart())
+  check('✕ and the book do not overlap', await apart())
   await p.screenshot({ path: `/tmp/shots/books-opened-${theme}.png` })
   await sb.click(); await p.waitForTimeout(700)
   await p.screenshot({ path: `/tmp/shots/books-opened-picker-${theme}.png` })

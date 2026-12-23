@@ -92,7 +92,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   const mangaRow = rows.last() // the oldest: manga1.jpg
   await mangaRow.click()
   await p.waitForTimeout(1500)
-  check('reopened: photo mode, pill « Historique »', (await mode()) === 'photo' && /Historique/.test(await p.locator('#topbar .pill').innerText()))
+  check('reopened: photo mode, only ✕ at the top left, back to the history', (await mode()) === 'photo' && (await p.locator('#topbar').innerText()).trim() === '' && /historique/.test(await p.locator('#close').getAttribute('aria-label')))
   const again = await bubbleTexts()
   check(`reopened: same ${mangaBubbles.length} bubbles`, JSON.stringify(again) === JSON.stringify(mangaBubbles))
   // The journal logs « lecture W×H » for every read: none after reopening.

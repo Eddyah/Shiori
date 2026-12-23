@@ -97,14 +97,13 @@
 
   <div id="topbar">
     <button id="close" type="button" class="round" aria-label={fromHistory ? `Fermer et revenir ${{ Carnet: 'au carnet', Accueil: 'à l’accueil', Historique: 'à l’historique' }[from]}` : 'Fermer et revenir à la caméra'}><Icon name="close" /></button>
-    <span class="pill">
-      {#if pages.length > 1 && shown}
-        Page {pages.indexOf(shown) + 1} / {pages.length}
-      {:else}
-        <Icon name="pause" size={14} />
-        {fromHistory ? from : mode === 'photo' ? 'Photo' : 'Image figée'}
-      {/if}
-    </span>
+    <!-- Not where a reopened page comes from (« Historique »): it looked like a
+         button, and ✕ goes back there (the user, 2026-12-23). -->
+    {#if pages.length > 1 && shown}
+      <span class="pill">Page {pages.indexOf(shown) + 1} / {pages.length}</span>
+    {:else if !fromHistory}
+      <span class="pill"><Icon name="pause" size={14} /> {mode === 'photo' ? 'Photo' : 'Image figée'}</span>
+    {/if}
   </div>
 
   <div id="status" aria-live="polite"></div>
