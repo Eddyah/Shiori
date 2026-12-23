@@ -55,6 +55,12 @@ export const CLOSE_BOOK = 700
 export const PAGE_IN = 420
 export const PAGE_OUT = 340
 
+/** « Éteindre »: the camera goes dark, then the home screen comes up out of it
+ *  (the camera used to cut to black, then the home screen: « un peu violent »
+ *  for the user, 2026-12-23). One after the other, never both mixed. */
+export const CAMERA_OUT = 220
+export const HOME_IN = 300
+
 /** A book of « Par livre » opens: its page slides in over the books; and out
  *  when going back, about as long. 0.3 s, the books gone at once, then 0.23 to
  *  0.34 s for the way out were « trop rapides » for the user (2026-12-23). */

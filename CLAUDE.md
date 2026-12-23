@@ -93,6 +93,12 @@ This file guides Claude when working in this repo.
   permission at the next opening. Live: the home screen shows, and only a
   tap on « Ouvrir la caméra » opens it again (no tab change or return to the app does). Frozen: the
   image stays.
+  It goes dark first (`closeCamera`, asked by the user on 2026-12-23, « un peu
+  violent »: her recording showed the image cut to black, then the home screen
+  at once, its fade lost while iOS stopped the camera): a veil in the home
+  screen's colour covers the camera in 0.22 s (`CAMERA_OUT`), the camera stops
+  behind it, then the veil goes away in 0.3 s (`HOME_IN`). The two screens are never
+  mixed. Tab or app left meanwhile: stopped at once (`endClosing`), not parked.
   Test: `scripts/test/camera.cjs` (counts the `getUserMedia` calls).
 - Home screen (`src/scan/Home.svelte`, `#intro`; the user found the logo with two
   explanations « moche d'avoir ça en permanence », 2026-12-22; mockups
