@@ -112,7 +112,9 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(74), ok ? 
 
   // Last page and ✕; no trace of the camera.
   await p.click('#intro .last')
-  await p.waitForTimeout(900)
+  // The home screen goes away once the page is ready: longer on a busy machine.
+  await p.waitForFunction(() => document.querySelector('#intro').hidden && document.querySelector('#intro').dataset.leaving === undefined, null, { timeout: 5000 }).catch(() => {})
+  await p.waitForTimeout(300)
   check(`« Reprendre »: page open (${await txt('#topbar .pill')})`, (await mode(p)) === 'photo' && (await txt('#topbar .pill')) === 'Page 3 / 3' && !(await home(p)) && /accueil/.test(await p.getAttribute('#close', 'aria-label')))
   await p.click('#close')
   await p.waitForTimeout(600)
