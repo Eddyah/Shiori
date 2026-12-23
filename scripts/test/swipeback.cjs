@@ -1,0 +1,130 @@
+// Page of a book swiped to the right: back to the books (asked 2026-12-23).
+// Usage, after a build (npm run build, npx vite preview --port 5200):
+//   node scripts/test/swipeback.cjs http://localhost:5200/ [dark|light]
+// The page follows the finger over the books; let go early it comes back, past
+// a third of the width or flicked it goes away and « Par livre » is there, with
+// nothing that moves at the end. A scan under the finger does not open. Up and
+// down scrolls, to the left does nothing. From the bottom of a long page: the
+// books from their top, the title over them all along. Not while selecting
+// pages or typing a title, nor in « Par jour ». Animations off: same end.
+// Screenshots in /tmp/shots/swipeback-*.png.
+const { chromium } = require('playwright')
+const URL = process.argv[2]
+const theme = process.argv[3] || 'dark'
+let bad = 0
+const check = (what, ok, more = '') => { if (!ok) bad++; console.log(what.padEnd(74), ok ? 'ok' : 'FAIL', ok ? '' : more) }
+
+;(async () => {
+  const b = await chromium.launch()
+  async function run(motion) {
+    const tag = motion ? '' : 'no animations: '
+    const ctx = await b.newContext({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true })
+    const p = await ctx.newPage()
+    p.setDefaultTimeout(8000)
+    p.on('console', (m) => { if (/Content.Security.Policy/i.test(m.text())) { bad++; console.log('CSP FAIL', m.text()) } })
+    p.on('pageerror', (e) => { bad++; console.log('PAGEERROR', e.message) })
+    await p.addInitScript(([theme, motion]) => {
+      localStorage.setItem('shiori1.onboarded', '1')
+      if (!localStorage.getItem('shiori1.settings')) localStorage.setItem('shiori1.settings', JSON.stringify({ model: 'v6-small', res: 1280, backend: 'wasm', interval: -1, theme, motion }))
+    }, [theme, motion])
+    await p.goto(URL)
+    await p.evaluate(async () => {
+      const c = document.createElement('canvas')
+      c.width = 180; c.height = 240
+      const g = c.getContext('2d'); g.fillStyle = '#ddd'; g.fillRect(0, 0, 180, 240)
+      const pic = await new Promise((r) => c.toBlob(r, 'image/jpeg'))
+      const db = await new Promise((res) => { const rq = indexedDB.open('shiori1'); rq.onsuccess = () => res(rq.result) })
+      const tx = db.transaction(['scans', 'books'], 'readwrite')
+      for (let i = 0; i < 7; i++) tx.objectStore('books').put({ id: `b${i}`, title: ['山田', '雪国', '坊っちゃん', 'こころ', '羅生門', '銀河', '猫'][i], created: 1000 - i, look: i % 6 })
+      for (let i = 0; i < 16; i++) {
+        const at = Date.now() - i * 60000, text = `雨が降ってきたね${i}`
+        tx.objectStore('scans').put({ id: `${at.toString(36)}-t${i}`, at, source: 'photo', kind: 'texte', count: 1, text, image: pic, thumb: pic, w: 180, h: 240, readW: 180, readH: 240, items: [{ text, box: { x: 80, y: 20, width: 20, height: 200 }, confidence: 0.99 }], tokens: [[]], book: i < 12 ? 'b0' : 'b1' })
+      }
+      await new Promise((r) => (tx.oncomplete = r))
+      db.close()
+    })
+    await p.reload()
+    const cdp = await ctx.newCDPSession(p)
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+    // A finger from (x, y), by (dx, dy) in `n` moves `wait` ms apart.
+    async function swipe(x, y, dx, dy, { n = 12, wait = 16, hold = 120, up = true } = {}) {
+      await touch('touchStart', x, y)
+      for (let i = 1; i <= n; i++) { await touch('touchMove', x + (dx * i) / n, y + (dy * i) / n); await p.waitForTimeout(wait) }
+      if (hold) await p.waitForTimeout(hold)
+      if (up) await touch('touchEnd')
+    }
+    const at = () => p.evaluate(() => {
+      const q = (s) => document.querySelector(`.view section.screen ${s}`)
+      const y = (e) => (e ? Math.round(e.getBoundingClientRect().top) : null)
+      const x = (e) => (e ? Math.round(e.getBoundingClientRect().left) : null)
+      return {
+        page: x(q('.page.swipes')), under: !!q('.under'), ghost: !!q('.ghost'), books: document.querySelectorAll('.view section.screen .books li').length,
+        first: y(q('.books li')), title: y(q('.ghost h2') ?? q('#history-title')), top: Math.round(q('').scrollTop),
+        wide: q('').scrollLeft !== 0 || document.documentElement.scrollWidth > innerWidth,
+      }
+    }).catch(() => null)
+    const settled = () => p.waitForTimeout(500)
+    const enter = async (t) => { await p.locator('.books button', { hasText: t }).click(); await p.waitForTimeout(500) }
+    await p.locator('.tabbar .tab', { hasText: 'Historique' }).click(); await p.waitForTimeout(500)
+    await p.locator('.tabs [role=tab]', { hasText: 'Par livre' }).click(); await p.waitForTimeout(500)
+    const home = await at()
+
+    await enter('雪国')
+    if (motion) {
+      // Held half way, then back into place.
+      await swipe(120, 640, 130, 6, { up: false })
+      let s = await at()
+      check('the page follows the finger, over the books', s.page > 110 && s.page < 160 && s.under && s.books === 7, JSON.stringify(s))
+      check('the screen itself does not slide sideways', !s.wide)
+      await p.screenshot({ path: `/tmp/shots/swipeback-half-${theme}.png` })
+      await touch('touchMove', 160, 646); await p.waitForTimeout(120); await touch('touchEnd'); await settled()
+      s = await at()
+      check('let go early: the page of the book is back in place', s.page === 18 && !s.under && s.books === 0, JSON.stringify(s))
+    }
+    await swipe(60, 640, 230, 10, { up: false }) // starts on a scan
+    const mid = await at()
+    await touch('touchEnd'); await settled()
+    let s = await at()
+    check(`${tag}past a third: the books, no scan opened`, s && s.page === null && !s.under && s.books === 7 && s.top === 0, JSON.stringify(s))
+    check(`${tag}the books are where they showed under the page`, s && s.first === mid.first && s.first === home.first && s.title === mid.title, JSON.stringify([mid, s, home]))
+    check(`${tag}nothing left on them`, (await p.evaluate(() => { const e = document.querySelector('.books').parentElement; return !e.getAttribute('style') && !e.inert && !e.hasAttribute('aria-hidden') })))
+    await enter('雪国')
+    await swipe(200, 500, 90, 4, { n: 4, wait: 8, hold: 0 }); await settled()
+    s = await at()
+    check(`${tag}flicked: the books`, s?.books === 7 && s.page === null, JSON.stringify(s))
+
+    // Long page.
+    await enter('山田')
+    await swipe(200, 700, -120, 8); await settled()
+    check(`${tag}to the left: nothing`, (await at())?.page === 18)
+    await swipe(200, 800, 12, -500); await settled()
+    s = await at()
+    check(`${tag}up: it scrolls`, s.page === 18 && s.top > 250 && !s.under, JSON.stringify(s))
+    await p.evaluate(() => document.querySelector('.view section.screen').scrollTo(0, 700)); await p.waitForTimeout(150)
+    await swipe(60, 500, 230, 10, { up: false })
+    const deep = await at()
+    if (motion) await p.screenshot({ path: `/tmp/shots/swipeback-deep-${theme}.png` })
+    await touch('touchEnd'); await settled()
+    s = await at()
+    if (motion) await p.screenshot({ path: `/tmp/shots/swipeback-after-${theme}.png` })
+    check(`${tag}from far down: books and title at the top, as they showed`, s.books === 7 && s.top === 0 && !s.ghost && deep.ghost && s.first === deep.first && s.title === deep.title && s.first === home.first, JSON.stringify([deep, s]))
+
+    // Not while selecting, typing, or by day.
+    await enter('山田')
+    await p.getByRole('button', { name: 'Sélectionner' }).click(); await p.waitForTimeout(400)
+    await swipe(60, 600, 250, 8); await settled()
+    check(`${tag}selecting pages: stays`, (await at()).page === 18)
+    await p.getByRole('button', { name: 'Livres', exact: true }).click(); await settled()
+    check(`${tag}« ‹ Livres » while selecting ends it`, (await p.locator('.erase').count()) === 0 && (await at()).books === 7)
+    await p.locator('.tabs [role=tab]', { hasText: 'Par jour' }).click(); await p.waitForTimeout(400)
+    await swipe(60, 600, 250, 8); await settled()
+    s = await at()
+    check(`${tag}« Par jour »: nothing`, s && s.books === 0 && !s.under)
+    await ctx.close()
+  }
+  await run(true)
+  await run(false)
+  await b.close()
+  console.log(bad ? `${bad} FAIL` : 'all ok')
+  process.exit(bad ? 1 : 0)
+})()

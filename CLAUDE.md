@@ -528,6 +528,13 @@ This file guides Claude when working in this repo.
   columns (it also gives the « ajoutés » counts of Historique). Pages filed
   earlier: `catchUpItems`, once per phone (localStorage `shiori1.itemsfiled`)
   and after each import. Test: `scripts/test/books.cjs`.
+- A book's page swiped to the right goes back to the books, as « ‹ Livres »
+  (asked by the user on 2026-12-23): `src/lib/swipeBack.ts`, from anywhere on the
+  page (`touch-action: pan-y`), past a third of the width or flicked. The books
+  show under it meanwhile, at the place they keep afterwards (`startSwipe` in
+  `History.svelte`; with a copy of the title and tabs when the page is scrolled
+  past them). Not while selecting pages or typing a title. Test:
+  `scripts/test/swipeback.cjs` (both themes, animations off too).
 - Going back to one's pages (asked by the user on 2026-12-22, built without a
   mockup at her request):
   - « Voir la page » / « Vu dans 3 pages » (`src/lib/sheets/SeePage.svelte`) on
@@ -1150,7 +1157,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     Correcting a misread character: `scripts/test/correct.cjs` (both themes, and `live`).
     Copying: `scripts/test/copy.cjs` (both themes). Search in Historique
     opening on the text: `scripts/test/find.cjs` (both themes). Cross of the search
-    fields: `scripts/test/clear.cjs` (both themes). Word and kanji merged in the Carnet:
+    fields: `scripts/test/clear.cjs` (both themes). A book's page swiped back to the
+    books: `scripts/test/swipeback.cjs` (both themes). Word and kanji merged in the Carnet:
     `scripts/test/merge.cjs`. Launch screen and « Animations »:
     `scripts/test/launch.cjs`. Réglages: `scripts/test/settings.cjs`. Micro-animations: `scripts/test/anim.cjs`.
     Offline dictionary: `scripts/test/offline.cjs`. Look (JLPT colours,
