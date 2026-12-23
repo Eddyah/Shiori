@@ -137,22 +137,30 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(74), ok ? 
     check(`${title}: not twice on the screen`, await b.evaluate((e) => getComputedStyle(e.firstElementChild).visibility === 'hidden'))
     await p.waitForTimeout(650); await shot(p, `open-${n}`)
     // Then it closes on its place at the top of its page: the last frame of the
-    // way back, compared with the cover it takes the place of.
+    // way back, compared with the cover it takes the place of. It leaves once the
+    // page is drawn, hidden by the veil until then, and the opening is over (two
+    // movements at once on the same element: jerky on the iPhone, 2026-12-23).
     const t = Date.now()
-    const [place, hidden, end] = await p.evaluate(() => new Promise((ok) => {
+    const [place, hidden, end, alone] = await p.evaluate(() => new Promise((ok) => {
       const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10) }
       const look = () => {
         const cover = document.querySelector('.view .bookcover > *')
-        if (!cover || cover.style.visibility !== 'hidden') return requestAnimationFrame(look)
-        const all = document.querySelector('.flight').getAnimations({ subtree: true })
-        for (const a of all) { a.pause(); a.currentTime = a.effect.getComputedTiming().endTime - 0.01 }
-        const r = [box(cover), Number(getComputedStyle(cover.closest('.view')).opacity) < 1, box(document.querySelector('.flight .lid .cover'))]
+        const back = document.querySelector('.flight .place')?.getAnimations().some((a) => a.effect.getComputedTiming().endTime === 700)
+        if (!cover || cover.style.visibility !== 'hidden' || !back) return requestAnimationFrame(look)
+        const veil = document.querySelector('.veil')
+        const all = [...document.querySelector('.flight').getAnimations({ subtree: true }), ...veil.getAnimations()]
+        const alone = new Set(all.map((a) => a.effect.target)).size === all.length && all.length === 4
+        for (const a of all) { a.pause(); a.currentTime = 0 }
+        const hidden = getComputedStyle(veil).opacity === '1'
+        for (const a of all) a.currentTime = a.effect.getComputedTiming().endTime - 0.01
+        const r = [box(cover), hidden && Number(getComputedStyle(veil).opacity) < 0.01, box(document.querySelector('.flight .lid .cover')), alone]
         for (const a of all) a.play()
         ok(r)
       }
       look()
     }))
     check(`${title}: closes on its place in Historique (${end} / ${place})`, hidden && place.every((v, i) => Math.abs(v - end[i]) <= 0.6))
+    check(`${title}: one movement at a time`, alone)
     await landed()
     check(`${title}: its cover back on the page`, await p.locator('.view .bookcover > *').evaluate((e) => getComputedStyle(e).visibility === 'visible' && getComputedStyle(e.closest('.view')).opacity === '1'))
     check(`${title}: open on its page in Historique, book gone (${Date.now() - t} ms later)`, (await p.locator('.booktitle').innerText()) === title && (await p.locator('.view').count()) === 1)

@@ -113,7 +113,13 @@ This file guides Claude when working in this repo.
   closes while going to its place at the top of its page of Historique
   (`CLOSE_BOOK`, 0.7 s), where it is the cover; the page comes in around it.
   Before, the open book faded while Historique came in over it: both were mixed
-  for a moment. A tap skips it; no animation, no flight. Not chosen: its page
+  for a moment. The way back was jerky on her iPhone (2026-12-23): it now waits,
+  the book open, until Historique is drawn under the veil (0.6 s at most), and
+  the veil goes away instead of the whole page fading in. Never two animations on
+  one element there, nor `perspective()` within a transform: in WebKit the book
+  was drawn in the top left corner (Chromium does not show it; WebKitGTK does,
+  `apt-get install webkit2gtk-driver gir1.2-webkit2-4.1`, filmed under Xvfb).
+  A tap skips it; no animation, no flight. Not chosen: its page
   growing into the screen, its page landing on its line of the list, the pages sliding into the list; « N à travailler », the Carnet's own
   count (`toWorkOn` in `src/quiz.ts`), → Quiz. Each part only if it has
   something to show; without any scan, a blank page « Ta première page ».
