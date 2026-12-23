@@ -8,6 +8,7 @@
 // books from their top, the title over them all along. Not while selecting
 // pages or typing a title, nor in « Par jour ». From anywhere on the screen, a
 // thumb a little askew too; « ‹ Livres » slides the page away the same way. Animations off: same end.
+// A book opens the same way, in from the right; both in about half a second.
 // Screenshots in /tmp/shots/swipeback-*.png.
 const { chromium } = require('playwright')
 const URL = process.argv[2]
@@ -64,8 +65,8 @@ const check = (what, ok, more = '') => { if (!ok) bad++; console.log(what.padEnd
         wide: q('').scrollLeft !== 0 || document.documentElement.scrollWidth > innerWidth,
       }
     }).catch(() => null)
-    const settled = () => p.waitForTimeout(500)
-    const enter = async (t) => { await p.locator('.books button', { hasText: t }).click(); await p.waitForTimeout(500) }
+    const settled = () => p.waitForTimeout(750)
+    const enter = async (t) => { await p.locator('.books button', { hasText: t }).click(); await p.waitForTimeout(800) }
     await p.locator('.tabbar .tab', { hasText: 'Historique' }).click(); await p.waitForTimeout(500)
     await p.locator('.tabs [role=tab]', { hasText: 'Par livre' }).click(); await p.waitForTimeout(500)
     const home = await at()
@@ -104,19 +105,33 @@ const check = (what, ok, more = '') => { if (!ok) bad++; console.log(what.padEnd
       check('a thumb that starts upwards: the books', (await at()).books === 7, JSON.stringify(await at()))
       await enter('雪国')
       // « ‹ Livres » slides the page away too, never an empty screen.
-      const seen = p.evaluate(() => new Promise((res) => {
+      const film = (what) => p.evaluate((what) => new Promise((res) => {
         const out = []; const t0 = performance.now()
         const step = () => {
           const page = document.querySelector('.view .page.swipes'), books = document.querySelector('.view .books')?.parentElement
-          out.push([page ? Math.round(page.getBoundingClientRect().left) : null, books ? +getComputedStyle(books).opacity : 0])
-          if (performance.now() - t0 < 700) requestAnimationFrame(step); else res(out)
+          out.push([page ? Math.round(page.getBoundingClientRect().left) : null, books ? +getComputedStyle(books).opacity : 0, Math.round(performance.now() - t0), Math.round(document.querySelector('#history-title').getBoundingClientRect().top)])
+          if (performance.now() - t0 < 900) requestAnimationFrame(step); else res(out)
         }
-        document.querySelector('.view .back').click(); step()
-      }))
-      const f = await seen
+        ;(what === 'back' ? document.querySelector('.view .back') : [...document.querySelectorAll('.view .books button')].find((e) => e.textContent.includes(what))).click(); step()
+      }), what)
+      // Too fast for the user at 0.23 to 0.34 s: from the first to the last move.
+      const long = (f) => { const m = f.filter(([x], i) => i && x !== null && x !== f[i - 1][0]); return m[m.length - 1][2] - m[0][2] }
+      const f = await film('back')
       check('« ‹ Livres »: the page slides away', f.some(([x]) => x > 60 && x < 400) && f[f.length - 1][0] === null, JSON.stringify(f))
       check('« ‹ Livres »: the books show all along', f.every(([, o]) => o >= 0.3), JSON.stringify(f))
-      await settled(); await enter('雪国')
+      check('« ‹ Livres »: about half a second', long(f) > 380 && long(f) < 620, long(f))
+      const g = await film('雪国'), end = g.findIndex(([x]) => x === 18)
+      check('a book opens: its page slides in from the right', g[0][0] > 400 && g.some(([x]) => x > 60 && x < 400) && end > 0 && g.slice(1).every(([x], i) => x <= g[i][0]), JSON.stringify(g))
+      check('… over the books', g.slice(0, end).every(([, o]) => o >= 0.3), JSON.stringify(g))
+      check('… in about half a second', long(g) > 400 && long(g) < 660, long(g))
+      // From further down the books: up to the top meanwhile, without a jump.
+      await film('back')
+      await p.evaluate(() => document.querySelector('.view section.screen').scrollTo(0, 400)); await p.waitForTimeout(150)
+      const y0 = await p.evaluate(() => Math.round(document.querySelector('#history-title').getBoundingClientRect().top))
+      const h = await film('坊っちゃん'), jump = Math.max(...h.map(([, , , y], i) => Math.abs(y - (i ? h[i - 1][3] : y0))))
+      const e2 = await at()
+      check('from further down the books: the page at its top, no jump', y0 < -200 && jump < 120 && e2.page === 18 && e2.top === 0 && e2.title === home.title, JSON.stringify([y0, jump, e2]))
+      await film('back'); await enter('雪国')
     }
     await swipe(60, 640, 230, 10, { up: false }) // starts on a scan
     const mid = await at()

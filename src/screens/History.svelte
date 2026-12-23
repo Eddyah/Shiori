@@ -31,7 +31,7 @@
   import { plural } from '../lib/backupText'
   import { dayLabel } from '../lib/days'
   import { inLines } from '../find'
-  import { fade, fold, lift, ms, viewIn, widen } from '../lib/motion'
+  import { BOOK_IN, BOOK_OUT, fade, fold, lift, moving, ms, viewIn, widen } from '../lib/motion'
   import { swipeBack } from '../lib/swipeBack'
   import AddPages from '../lib/AddPages.svelte'
   import BookCover from '../lib/BookCover.svelte'
@@ -122,15 +122,41 @@
     newTitle = ''
     creating = false
   }
+  // Its page slides in from the right over the books, as it goes away.
   function enterBook(id: string) {
-    openBook = id
-    creating = false
-    renaming = false
-    confirmDelete = false
-    menu = false
-    done = ''
-    editing = false
-    picked = new Set()
+    if (peek) return
+    const d = ms(BOOK_IN), at = screenEl!.scrollTop
+    flushSync(() => {
+      openBook = id
+      creating = renaming = confirmDelete = menu = editing = false
+      done = ''
+      picked = new Set()
+      peek = d > 0
+    })
+    screenEl!.scrollTo(0, 0)
+    if (!d) return
+    shift = -at
+    slide(innerWidth - 1) // a line of it shows: drawn now, not on its way
+    // From further down the books: they come back up with the title meanwhile.
+    const rise = at ? heads().map((e) => e.animate([{ transform: `translateY(${-at}px)` }, {}], { duration: d, easing: ease(0) })) : []
+    for (const a of rise) a.pause()
+    drawn(() => {
+      shift = 0
+      slide(0, d)
+      for (const a of rise) a.play()
+      settle(false, d)
+    })
+  }
+  // Everything laid out and drawn first, then it moves: else the first half of
+  // the way is lost in WebKit, and what is left looks too fast.
+  function drawn(go: () => void) {
+    let n = 4
+    const next = () => {
+      if (n--) requestAnimationFrame(next)
+      else if (pageEl && shelfEl) go()
+      else peek = false // another tab meanwhile
+    }
+    next()
   }
   function leaveBook() {
     openBook = null
@@ -150,6 +176,7 @@
   let shelfEl = $state<HTMLElement>()
   let peek = $state(false) // the books show under the page
   let shelved = $state(false) // the books are in place, shown or not
+  let leaving = $state(false) // the page is on its way out
   // Opened on a book's page (home screen, back from a scan): once it is still.
   $effect(() => {
     if (view !== 'books') shelved = false
@@ -162,10 +189,15 @@
   let shift = 0 // how far the books are scrolled down with the page
   let settling = 0
   onDestroy(() => clearTimeout(settling))
-  const slide = (x: number, d = 0) => {
+  /** What is above the books: title, search, tabs. */
+  const heads = () => [...screenEl!.children].slice(0, [...screenEl!.children].indexOf(area!))
+  // From the finger's speed (`v`, of the whole way in the whole time) to still.
+  const ease = (v: number) => `cubic-bezier(0.35, ${Math.min(0.9, 0.35 * Math.max(0, v)).toFixed(3)}, 0.3, 1)`
+  // The page at `x`, the books under it to match; in `d` ms.
+  const slide = (x: number, d = 0, v = 0) => {
     if (!pageEl || !shelfEl) return
     const t = Math.min(1, x / innerWidth)
-    pageEl.style.transition = shelfEl.style.transition = d ? `transform ${d}ms cubic-bezier(0.25, 0.7, 0.35, 1), opacity ${d}ms linear` : ''
+    pageEl.style.transition = shelfEl.style.transition = d ? `transform ${d}ms ${ease(v)}, opacity ${d}ms ${ease(v)}` : ''
     pageEl.style.transform = `translateX(${x}px)`
     shelfEl.style.transform = `translate(${(t - 1) * 70}px, ${shift}px)`
     shelfEl.style.opacity = String(0.35 + 0.65 * t)
@@ -174,8 +206,9 @@
     if (peek) return
     editing = erasing = renaming = false
     startSwipe()
-    slide(0)
-    endSwipe(true, 0, 0)
+    slide(moving() ? 1 : 0)
+    if (moving()) drawn(() => endSwipe(true, 0, 0))
+    else endSwipe(true, 0, 0)
   }
   function startSwipe() {
     flushSync(() => {
@@ -190,7 +223,7 @@
     if (far) {
       const head = document.createElement('div')
       head.className = 'ghost'
-      for (let e = screenEl!.firstElementChild; e && e !== area; e = e.nextElementSibling) {
+      for (const e of heads()) {
         const c = head.appendChild(e.cloneNode(true) as Element)
         for (const n of c.querySelectorAll('[id]')) n.removeAttribute('id')
         c.querySelector('.text-btn')?.remove() // « Sélectionner » is not on the books
@@ -203,19 +236,26 @@
   }
   function endSwipe(back: boolean, x: number, speed: number) {
     const to = back ? innerWidth + 30 : 0 // 30: its shadow too
-    const d = ms(back ? Math.min(340, Math.max(230, (to - x) / Math.max(speed, 0.1))) : 220)
+    const dist = Math.abs(to - x), v = back ? speed : -speed
+    // Tapped or let go still: BOOK_OUT; flicked: a little faster.
+    const d = ms(back ? Math.min(BOOK_OUT, Math.max(380, (1.8 * dist) / Math.max(v, 0.1))) : 320)
     // Few books: the list may be too short to stay scrolled that far.
     const el = screenEl!, most = area!.offsetTop + shelfEl!.offsetHeight + parseFloat(getComputedStyle(el).paddingBottom) - el.clientHeight
     if (back && !shift && el.scrollTop > most) el.scrollTo({ top: Math.max(0, most), behavior: d ? 'smooth' : 'auto' })
+    leaving = back
     void pageEl?.offsetWidth // the transition starts from where the finger left
-    slide(to, d)
+    slide(to, d, (v * d) / Math.max(1, dist))
+    settle(back, d)
+  }
+  // Once the page is still: only it, or only the books.
+  function settle(back: boolean, d: number) {
     settling = window.setTimeout(() => {
       const el = shelfEl
       const done = back && view === 'books'
       el?.querySelector('.ghost')?.remove()
       flushSync(() => {
         if (done) leaveBook()
-        peek = false
+        peek = leaving = false
       })
       for (const e of [el, pageEl]) e?.removeAttribute('style')
       if (done && shift) screenEl?.scrollTo(0, 0)
@@ -246,7 +286,7 @@
     await removeBook(b.id)
     openBook = null
     confirmDelete = false
-    shelfEl?.animate([{ opacity: 0, transform: 'translateY(10px)' }, {}], { duration: ms(300), easing: 'ease-out' })
+    shelfEl?.animate([{ opacity: 0, transform: 'translateY(10px)' }, {}], { duration: ms(420), easing: 'ease-out' })
   }
   // Scans erased or moved out of the list close up; those a search leaves out
   // go at once.
@@ -403,8 +443,8 @@
       <div class="sub">Gardé sur ce téléphone</div>
     </div>
     <div class="head-btns">
-      {#if $scans.length && !(view === 'books' && openBook === null)}
-        <button type="button" class="label text-btn" onclick={toggleEdit}>{editing ? 'OK' : 'Sélectionner'}</button>
+      {#if $scans.length && !(view === 'books' && (openBook === null || leaving))}
+        <button type="button" class="label text-btn" transition:fade={{ duration: 260 }} onclick={toggleEdit}>{editing ? 'OK' : 'Sélectionner'}</button>
       {/if}
       <button type="button" class="round" aria-label="Réglages" onclick={onsettings}><Icon name="gear" /></button>
     </div>
@@ -468,7 +508,7 @@
   {#if !onShelf}
     <div class={['page', { swipes: view === 'books' }]} bind:this={pageEl}>
     {#if view === 'books'}
-      <div class="bookhead" in:viewIn|global={{ duration: still ? 0 : 300 }}>
+      <div class="bookhead" in:viewIn|global={{ duration: still || peek ? 0 : 300 }}>
         <div class="bookbar">
           <button type="button" class="back" onclick={back}><Icon name="back" size={18} />Livres</button>
           {#if book}
@@ -595,8 +635,10 @@
   .screen.inbook { touch-action: pan-y; }
   .screen.peek { overflow: hidden; }
   .area { position: relative; isolation: isolate; }
-  .peek .page { position: relative; clip-path: inset(0 -60px -100vh -60px); will-change: transform; }
-  .peek .page::before { content: ''; position: absolute; z-index: -1; inset: 0 -18px -100vh; background: var(--bg); box-shadow: 0 0 26px rgba(0, 0, 0, 0.45); }
+  /* As tall as the screen, so that a short page hides the books below it too:
+     WebKit did not draw a background reaching further down than the page. */
+  .peek .page { position: relative; min-height: 100vh; clip-path: inset(0 -60px); will-change: transform; }
+  .peek .page::before { content: ''; position: absolute; z-index: -1; inset: 0 -18px; background: var(--bg); box-shadow: 0 0 26px rgba(0, 0, 0, 0.45); }
   /* The books keep one layer, shown or not: changing it as the page left blanked
      them for a moment in WebKit. */
   .shelved { will-change: transform, opacity; }

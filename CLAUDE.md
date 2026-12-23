@@ -560,7 +560,14 @@ This file guides Claude when working in this repo.
   `overflow`: in WebKit, `overflow: clip` on their parent left the page half
   drawn, and changing their layer at the end blanked them (WebKitGTK shows both,
   Chromium neither; see « Home screen »). A test that looks for a book must
-  therefore leave out `.under`. Test: `scripts/test/swipeback.cjs` (both themes,
+  therefore leave out `.under`. A book of « Par livre » opens the same way, its
+  page sliding in from the right over the books (`enterBook`; from further down
+  them, they come back up meanwhile). The way in (0.3 s, the books gone at once)
+  and out (0.23 to 0.34 s) were « trop rapides » for the user (the same day):
+  `BOOK_IN` 0.54 s and `BOOK_OUT` 0.5 s, starting gently, or at the finger's
+  speed. Everything is drawn before it moves (`drawn`, 4 frames, a line of the
+  page on screen): in WebKit the first half of the way was lost. The page is as
+  tall as the screen meanwhile, else the books showed below a short one. Test: `scripts/test/swipeback.cjs` (both themes,
   animations off too).
 - Going back to one's pages (asked by the user on 2026-12-22, built without a
   mockup at her request):

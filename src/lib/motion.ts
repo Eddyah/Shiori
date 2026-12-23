@@ -55,6 +55,12 @@ export const CLOSE_BOOK = 700
 export const PAGE_IN = 420
 export const PAGE_OUT = 340
 
+/** A book of « Par livre » opens: its page slides in over the books; and out
+ *  when going back, about as long. 0.3 s, the books gone at once, then 0.23 to
+ *  0.34 s for the way out were « trop rapides » for the user (2026-12-23). */
+export const BOOK_IN = 540
+export const BOOK_OUT = 500
+
 /** A tab's screen comes in: fades in while rising a few points. */
 export function viewIn(_: Element, { y = 10, duration = 220 } = {}): TransitionConfig {
   return { duration: ms(duration), easing: cubicOut, css: (t, u) => `opacity:${t};transform:translateY(${u * y}px)` }
