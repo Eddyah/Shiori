@@ -55,8 +55,11 @@
       v.removeEventListener('scroll', upd)
     }
   })
+  // Svelte only removes the screen's own element when the screen goes: the
+  // sheet, no longer inside it, has to be taken away here.
   function toBody(node: HTMLElement) {
     document.body.append(node)
+    return () => node.remove()
   }
   function sheetIn(node: HTMLElement) {
     const h = node.offsetHeight

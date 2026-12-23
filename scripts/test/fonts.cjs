@@ -107,6 +107,8 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(66), ok ? 
   check('10 kept in the settings', await p.evaluate(() => JSON.parse(localStorage.getItem('shiori1.settings')).quizWords === 10))
   await look('Quiz')
   await p.getByRole('button', { name: 'Commencer' }).click(); await p.locator('.session').waitFor(); await look('question')
+  await p.getByRole('button', { name: 'Arrêter le quiz' }).click(); await look('leave the quiz?')
+  await p.getByRole('button', { name: 'Continuer le quiz' }).click(); await p.waitForTimeout(500)
   for (let i = 0; i < 6 && !(await p.locator('#end-title').count()); i++) {
     if (await p.locator('.typed').count()) await p.getByRole('button', { name: 'Je ne sais pas' }).click()
     else await p.locator('.choice').first().click()
