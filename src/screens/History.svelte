@@ -35,6 +35,7 @@
   import { dayLabel } from '../lib/days'
   import { inLines } from '../find'
   import { BOOK_IN, fade, fold, lift, moving, ms, SOFT, swipeEase, swipeTime, VIEW_TURN, viewIn, widen } from '../lib/motion'
+  import { blankPaper } from '../lib/blankPaper'
   import { longPress } from '../lib/longPress'
   import { swipeBack } from '../lib/swipeBack'
   import AddPages from '../lib/AddPages.svelte'
@@ -80,21 +81,22 @@
   let editing = $state(false)
   let picked = $state<Set<string>>(new Set())
 
-  // Thumbnails as object URLs, made once per scan and freed with the screen.
-  const urls = new Map<string, string>()
+  // Thumbnails as object URLs, made once per image and freed with the screen. (Not
+  // per scan: a scan written again gets new images, see src/history.ts.)
+  const urls = new Map<Blob, string>()
   const thumbUrl = (e: ScanEntry) => {
-    let u = urls.get(e.id)
-    if (!u) urls.set(e.id, (u = URL.createObjectURL(e.thumb)))
+    let u = urls.get(e.thumb)
+    if (!u) urls.set(e.thumb, (u = URL.createObjectURL(e.thumb)))
     return u
   }
   onDestroy(() => urls.forEach((u) => URL.revokeObjectURL(u)))
   // The front page of the « Sans livre » pocket is shown larger than a
   // thumbnail: the kept image, one at a time.
-  let large: { id: string; url: string } | undefined
+  let large: { of: Blob; url: string } | undefined
   const largeUrl = (e: ScanEntry) => {
-    if (large?.id !== e.id) {
+    if (large?.of !== e.image) {
       if (large) URL.revokeObjectURL(large.url)
-      large = { id: e.id, url: URL.createObjectURL(e.image) }
+      large = { of: e.image, url: URL.createObjectURL(e.image) }
     }
     return large.url
   }
@@ -460,11 +462,12 @@
     picked = new Set()
   }
   async function erase(ids: string[]) {
+    const thumbs = $scans.filter((e) => ids.includes(e.id)).map((e) => e.thumb)
     await softly(() => removeScans(ids))
-    for (const id of ids) {
-      const u = urls.get(id)
+    for (const b of thumbs) {
+      const u = urls.get(b)
       if (u) URL.revokeObjectURL(u)
-      urls.delete(id)
+      urls.delete(b)
     }
   }
 
@@ -499,7 +502,7 @@
 
 {#snippet photo(e: ScanEntry)}
   <span class="photo paper">
-    <img class="thumb" src={thumbUrl(e)} alt="" />
+    <img class="thumb" src={thumbUrl(e)} alt="" {@attach blankPaper} />
   </span>
 {/snippet}
 {#snippet pocket()}

@@ -10,11 +10,11 @@
 #overlay { pointer-events: none; }
 /* The next or previous page of the book, while it is swiped in (scanner.ts). */
 #turn { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-/* A page of the history that goes back to its list or to the home screen
-   (scanner.ts, `leaveGhost`): over the home screen, under the panel. */
+/* A page of the history that goes back to its list (scanner.ts, `leaveGhost`):
+   under the panel. */
 #stage .page-ghost { position: absolute; z-index: 4; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-/* « Éteindre » (scanner.ts, `closeCamera`): over the camera, its buttons and the
-   panel, in the home screen's colour. */
+/* Back to the home screen, « Éteindre » or ✕ (scanner.ts, `goDark`): over the
+   camera or the page, the buttons and the panel, in the home screen's colour. */
 #stage .camera-veil { position: absolute; z-index: 6; inset: 0; background: var(--bg); }
 #stage[data-paging='out'] #bar { visibility: hidden; }
 /* One that opens is drawn under the list before the list fades out. */

@@ -98,10 +98,32 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   await p.setInputFiles('#photo', '/tmp/synth/manga1.jpg')
   await p.waitForFunction((prev) => { const s = document.getElementById('status').innerText; return /zones/.test(s) && s !== prev }, prev, { timeout: 240000 })
   await p.waitForTimeout(1500)
+  // Each frame from the tap on.
+  const film = async (ms, id = 'stop-camera') => {
+    await p.evaluate((id) => {
+      const s = (window.__film = [])
+      const t0 = performance.now()
+      const step = () => {
+        if (window.__film !== s) return
+        const v = document.querySelector('.camera-veil'), h = document.getElementById('intro')
+        s.push({ t: performance.now() - t0, veil: v ? +getComputedStyle(v).opacity : 0, home: getComputedStyle(h).display === 'none' ? 0 : +getComputedStyle(h).opacity, photo: document.getElementById('still').width > 0 && !document.getElementById('still').hidden, on: window.__tracks.some((t) => t.readyState === 'live') })
+        requestAnimationFrame(step)
+      }
+      document.getElementById(id).click()
+      step()
+    }, id)
+    await p.waitForTimeout(ms)
+    return p.evaluate(() => { const s = window.__film; window.__film = null; return s })
+  }
   // The camera was stopped for the picker: closing the photo does not open
   // it by itself (iOS would ask out of the blue), « Ouvrir la caméra » does.
-  await p.click('#close')
-  await p.waitForTimeout(800)
+  // It goes dark first, like « Éteindre » (« ça va trop vite », the user, 2026-12-23).
+  let f = await film(900, 'close')
+  let shown = f.findIndex((x) => x.home > 0)
+  check('closed photo: goes dark over the photo', f.slice(0, shown).filter((x) => x.veil > 0.05 && x.veil < 0.95 && x.photo).length >= 4)
+  check('closed photo: home screen only once dark, whole at once', shown > 0 && f[shown].veil > 0.98 && f.slice(shown).every((x) => x.home === 1))
+  check('closed photo: home screen comes up gently', f.slice(shown).filter((x) => x.veil > 0.05 && x.veil < 0.95).length >= 4)
+  check(`closed photo: done in ${Math.round(f.findLast((x) => x.veil > 0).t)} ms`, f.findLast((x) => x.veil > 0).t < 750 && (await p.locator('.camera-veil').count()) === 0)
   check(`after a photo: camera off, button shown (${await mode()})`, (await mode()) === 'off' && (await p.isVisible('#start')))
   check('after a photo: no request without a tap', (await gum()) === first)
   await p.click('#start')
@@ -130,25 +152,8 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   let calls = await gum()
   check('live: « Éteindre » shown', await p.isVisible('#stop-camera'))
   await p.screenshot({ path: '/tmp/shots/stop-live.png' })
-  // Each frame from the tap on.
-  const film = async (ms) => {
-    await p.evaluate(() => {
-      const s = (window.__film = [])
-      const t0 = performance.now()
-      const step = () => {
-        if (window.__film !== s) return
-        const v = document.querySelector('.camera-veil'), h = document.getElementById('intro')
-        s.push({ t: performance.now() - t0, veil: v ? +getComputedStyle(v).opacity : 0, home: getComputedStyle(h).display === 'none' ? 0 : +getComputedStyle(h).opacity, on: window.__tracks.some((t) => t.readyState === 'live') })
-        requestAnimationFrame(step)
-      }
-      document.getElementById('stop-camera').click()
-      step()
-    })
-    await p.waitForTimeout(ms)
-    return p.evaluate(() => { const s = window.__film; window.__film = null; return s })
-  }
-  let f = await film(900)
-  const shown = f.findIndex((x) => x.home > 0)
+  f = await film(900)
+  shown = f.findIndex((x) => x.home > 0)
   check('« Éteindre »: goes dark over the running camera', f.slice(0, shown).filter((x) => x.veil > 0.05 && x.veil < 0.95 && x.on).length >= 4)
   check('« Éteindre »: home screen only once dark, whole at once', shown > 0 && f[shown].veil > 0.99 && f.slice(shown).every((x) => x.home === 1 && !x.on))
   check('« Éteindre »: home screen comes up gently', f.slice(shown).filter((x) => x.veil > 0.05 && x.veil < 0.95).length >= 4)

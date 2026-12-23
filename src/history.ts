@@ -4,8 +4,9 @@
 // reading found (OCR items and their tokens), so that reopening it shows its
 // furigana and its panel again without reading the page again. 200 scans at
 // most, the oldest erased.
-import { writable } from 'svelte/store'
+import { get, writable } from 'svelte/store'
 import { run } from './db'
+import { log } from './journal'
 import type { OcrItem, Token } from './protocol'
 import type { Fix } from './scan/fix'
 
@@ -41,10 +42,53 @@ export const scans = writable<ScanEntry[]>([]) // newest first
 export const historyError = writable('')
 const fail = (e: unknown) => historyError.set(`Historique : ${e instanceof Error ? e.message : String(e)}`)
 
+// In Safari, an image read from the database is only a link to its file there.
+// Writing its scan again (page scanned again, filed, corrected) or erasing it
+// removes that file: the image already in hand could no longer be read until
+// the app was closed and opened again (« Image illisible », the user,
+// 2026-12-23), the scan could no longer be written, and « Annuler » lost an
+// erased one for good. So the images of a scan are copied into memory before
+// it is written or erased. Not those made since the launch: already in memory.
+const onDisk = new WeakSet<Blob>()
+const copies = new WeakMap<Blob, Promise<Blob>>()
+function inMemory(b: Blob): Promise<Blob> {
+  if (!onDisk.has(b)) return Promise.resolve(b)
+  let copy = copies.get(b)
+  if (!copy) {
+    copy = b.arrayBuffer().then((data) => new Blob([data], { type: b.type }))
+    copies.set(b, copy)
+    copy.catch(() => copies.delete(b))
+  }
+  return copy
+}
+/** The scan with images that stay readable whatever becomes of its record. */
+async function detached(e: ScanEntry): Promise<ScanEntry> {
+  try {
+    const [image, thumb] = await Promise.all([inMemory(e.image), inMemory(e.thumb)])
+    return image === e.image && thumb === e.thumb ? e : { ...e, image, thumb }
+  } catch (err) {
+    log(`historique : image illisible (${err instanceof Error ? err.message : err})`)
+    return e
+  }
+}
+// One write at a time: « Annuler » touched while scans are still being erased
+// must come after.
+let writes: Promise<unknown> = Promise.resolve()
+function inTurn(f: () => Promise<void>): Promise<void> {
+  const done = writes.then(f).catch(fail)
+  writes = done
+  return done
+}
+/** Can its image still be read? */
+export const readable = (e: ScanEntry) => inMemory(e.image).then(() => true, () => false)
+
 let loaded: Promise<void> | null = null
 export function loadScans(): Promise<void> {
   loaded ??= run<ScanEntry[]>('scans', 'readonly', (s) => s.getAll())
-    .then((all) => scans.set(all.sort((a, b) => b.at - a.at)))
+    .then((all) => {
+      for (const e of all) for (const b of [e.image, e.thumb]) onDisk.add(b)
+      scans.set(all.sort((a, b) => b.at - a.at))
+    })
     .catch((e) => {
       loaded = null
       fail(e)
@@ -58,40 +102,40 @@ export const newScanId = (at = Date.now()) => `${at.toString(36)}-${Math.random(
  *  oldest beyond MAX_SCANS. */
 export async function putScan(e: ScanEntry) {
   await loadScans()
+  e = await detached(e)
   let drop: ScanEntry[] = []
   scans.update((list) => {
     const next = [e, ...list.filter((x) => x.id !== e.id)].sort((a, b) => b.at - a.at)
     drop = next.slice(MAX_SCANS)
     return next.slice(0, MAX_SCANS)
   })
-  try {
+  await inTurn(async () => {
     await run('scans', 'readwrite', (s) => s.put(e))
     for (const d of drop) await run('scans', 'readwrite', (s) => s.delete(d.id))
-  } catch (err) {
-    fail(err)
-  }
+  })
 }
 
 export async function removeScans(ids: string[]) {
-  const gone = new Set(ids)
+  const gone = new Map(get(scans).filter((x) => ids.includes(x.id)).map((x) => [x.id, x]))
   scans.update((list) => list.filter((x) => !gone.has(x.id)))
-  try {
-    for (const id of ids) await run('scans', 'readwrite', (s) => s.delete(id))
-  } catch (err) {
-    fail(err)
-  }
+  await inTurn(async () => {
+    for (const id of ids) {
+      const e = gone.get(id)
+      if (e) await detached(e) // for « Annuler »
+      await run('scans', 'readwrite', (s) => s.delete(id))
+    }
+  })
 }
 
 /** Writes scans as given, over those of the same id: scans just erased (« Annuler »
  *  in Historique), or taken out of a deleted book and back (src/books.ts). */
-export async function restoreScans(list: ScanEntry[]) {
+export async function restoreScans(entries: ScanEntry[]) {
+  const list = await Promise.all(entries.map(detached))
   const back = new Set(list.map((e) => e.id))
   scans.update((l) => [...list, ...l.filter((x) => !back.has(x.id))].sort((a, b) => b.at - a.at))
-  try {
+  await inTurn(async () => {
     await Promise.all(list.map((e) => run('scans', 'readwrite', (s) => s.put(e))))
-  } catch (err) {
-    fail(err)
-  }
+  })
 }
 
 const JA = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/

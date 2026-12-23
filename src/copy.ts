@@ -3,10 +3,12 @@
 // sentence at a time, never a whole page.
 import { writable } from 'svelte/store'
 
-export type Copied = { text: string; ok: boolean }
+/** `said`: any other short message, shown as it is. */
+export type Copied = { text: string; ok: boolean; said?: boolean }
 /** What was just copied, for as long as the message shows. */
 export const copied = writable<Copied | null>(null)
 export const COPIED_MS = 2600
+export const SAID_MS = 7000
 
 let timer: ReturnType<typeof setTimeout> | undefined
 export function hideCopied() {
@@ -22,7 +24,14 @@ export async function copyText(text: string) {
   } catch {
     ok = false
   }
+  show({ text, ok }, COPIED_MS)
+}
+
+/** Another message in the same place, long enough to be read. */
+export const say = (text: string) => show({ text, ok: true, said: true }, SAID_MS)
+
+function show(c: Copied, time: number) {
   clearTimeout(timer)
-  copied.set({ text, ok })
-  timer = setTimeout(() => copied.set(null), COPIED_MS)
+  copied.set(c)
+  timer = setTimeout(() => copied.set(null), time)
 }

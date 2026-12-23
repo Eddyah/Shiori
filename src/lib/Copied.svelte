@@ -1,6 +1,6 @@
 <script lang="ts">
   // « Copié : … », at the bottom of the screen, over the sheets; a touch
-  // takes it away. The status element stays, so that VoiceOver reads each text.
+  // takes it away. So do other short messages (`say` in copy.ts). The status element stays, so that VoiceOver reads each text.
   import { copied, hideCopied } from '../copy'
   import { lift } from './motion'
 </script>
@@ -8,7 +8,7 @@
 <div role="status">
   {#if $copied}
     <button type="button" class="copied" onclick={hideCopied} transition:lift={{ duration: 200 }}>
-      {#if $copied.ok}<span>Copié&nbsp;: <span lang="ja">{$copied.text}</span></span>{:else}La copie n’a pas marché. Réessaie.{/if}
+      {#if $copied.said}{$copied.text}{:else if $copied.ok}<span>Copié&nbsp;: <span lang="ja">{$copied.text}</span></span>{:else}La copie n’a pas marché. Réessaie.{/if}
     </button>
   {/if}
 </div>

@@ -6,6 +6,7 @@
   // book has. As full with 1 scan as with 50. Decoration: what it says is
   // written next to it.
   import Blossom from './Blossom.svelte'
+  import { blankPaper } from './blankPaper'
   import asanoha from '../assets/patterns/asanoha.svg'
 
   // `pages`: thumbnails, the latest first; `front`: a larger image of the latest.
@@ -22,8 +23,8 @@
   {#each out as { at: [x, y, r], url }, i (url)}
     <span class="page paper" style:left="{x}%" style:top="{y}%" style:transform="rotate({r}deg)">
       <!-- The thumbnail first: the larger image comes over it once decoded. -->
-      <img src={url} alt="" />
-      {#if front && i === out.length - 1}<img class="large" src={front} alt="" decoding="async" />{/if}
+      <img src={url} alt="" {@attach blankPaper} />
+      {#if front && i === out.length - 1}<img class="large" src={front} alt="" decoding="async" {@attach blankPaper} />{/if}
     </span>
   {/each}
   <svg class="front" viewBox="0 0 90 120"><path d="M0 52Q0 50 2 50.5L41 68Q45 69.8 49 68L88 50.5Q90 50 90 52V117.5Q90 120 87.5 120H2.5Q0 120 0 117.5Z" /></svg>

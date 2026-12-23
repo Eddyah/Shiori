@@ -9,7 +9,7 @@ import { dictDate, lookupReadings, lookupWords, type Word } from '../dict'
 import { pauseDownload } from '../offline'
 import { measureSkew, rotateBitmap } from '../deskew'
 import { get } from 'svelte/store'
-import { copyText } from '../copy'
+import { copyText, say } from '../copy'
 import { settings as settingsStore, type Settings } from '../lib/settings'
 import { provideScanner, type FixApi, type FixDone, type FixGone, type FixView, type FixWord, type ModelLoad, type PageFind, type PageMark, type ScanMode } from './bridge'
 import { altsFrom, applyCells, applyFixes, applyReadings, readingAs, readingFix, type CharRef, type Fix } from './fix'
@@ -21,7 +21,7 @@ import { loadMyWords, myKanji, myWords, rewriteItems, wordId, type MyKanji, type
 import { wordLevel } from '../jlptWords'
 import { kanjiInfo, kanjiLevel } from '../kanji'
 import { masteredFrom, masteredMask, rubyMastered, signature, type Mastered } from './mastered'
-import { IMAGE_SIDE, THUMB_SIDE, japaneseCount, jpeg, loadScans, newScanId, putScan, samePage, scans, type ScanEntry } from '../history'
+import { IMAGE_SIDE, THUMB_SIDE, japaneseCount, jpeg, loadScans, newScanId, putScan, readable, samePage, scans, type ScanEntry } from '../history'
 import { bookPages, books, rightToLeft } from '../books'
 import { CAMERA_OUT, HOME_IN, moving, ms, PAGE_IN, PAGE_OUT, release, RELEASE } from '../lib/motion'
 
@@ -2670,7 +2670,7 @@ async function storeScan(
     if (!id) {
       await loadScans()
       const same = get(scans).find((e) => samePage(e.text, entry.text))
-      if (same && japaneseCount(same.text) > 1.15 * japaneseCount(entry.text)) {
+      if (same && japaneseCount(same.text) > 1.15 * japaneseCount(entry.text) && (await readable(same))) {
         // The page kept read more: it only moves to the top.
         lastKept = { id: same.id, photo }
         await putScan({ ...same, at: entry.at })
@@ -2754,6 +2754,7 @@ function layScan(e: ScanEntry, bitmap: ImageBitmap) {
 // transition, that work (0.1 s and more) made it jerk. Then the list or the home
 // screen fades out over it while it grows into place, and the panel comes up.
 let entering = false
+let overHome = false // that page was opened from the home screen: ✕ goes back there
 let homeTimer: ReturnType<typeof setTimeout> | undefined
 function homeLeft() {
   clearTimeout(homeTimer)
@@ -2764,21 +2765,25 @@ function homeLeft() {
 const nextFrame = () => new Promise((r) => requestAnimationFrame(r))
 async function openScan(e: ScanEntry, look?: PageMark | PageFind): Promise<boolean> {
   const gen = ++photoGen
-  let bitmap: ImageBitmap | null = null
-  let error = ''
+  let bitmap: ImageBitmap
   try {
     bitmap = await createImageBitmap(e.image)
   } catch (err) {
-    error = `Image illisible (${err instanceof Error ? err.message : err})`
+    // The list or the home screen stays (it used to be a black screen with
+    // Safari's own words). The image comes back with a new launch: src/history.ts.
+    log(`scan illisible : ${err instanceof Error ? err.message : err}`)
+    if (gen === photoGen) say('Cette image ne peut pas être affichée pour le moment. Ferme complètement l\u2019app, puis ouvre-la à nouveau.')
+    return false
   }
   if (gen !== photoGen) {
-    bitmap?.close()
+    bitmap.close()
     return false
   }
   dropGhost()
   const home = $('intro')
-  const overHome = !!bitmap && moving() && !home.hidden && !stageEl_.classList.contains('inactive')
-  if (overHome) home.dataset.leaving = ''
+  overHome = !home.hidden && !stageEl_.classList.contains('inactive')
+  const fades = overHome && moving()
+  if (fades) home.dataset.leaving = ''
   setMode('photo')
   setFromHistory(true)
   dropHold()
@@ -2789,8 +2794,7 @@ async function openScan(e: ScanEntry, look?: PageMark | PageFind): Promise<boole
   draw()
   freezeBtn.textContent = 'Caméra'
   freezeBtn.classList.add('on')
-  setStatus(error)
-  if (!bitmap) return true
+  setStatus('')
   rotateBtn.hidden = true
   entering = moving()
   layScan(e, bitmap)
@@ -2806,7 +2810,7 @@ async function openScan(e: ScanEntry, look?: PageMark | PageFind): Promise<boole
   if (panelIn?.playState === 'paused') panelIn.play()
   setTimeout(() => stageEl_.dataset.paging === 'in' && delete stageEl_.dataset.paging, PAGE_IN)
   for (const c of [still, overlay]) c.animate([{ scale: '0.94' }, { scale: '1' }], { duration: PAGE_IN, easing: 'cubic-bezier(0.25, 0.6, 0.2, 1)' })
-  if (overHome) {
+  if (fades) {
     home.hidden = true // its own fade (Home.svelte), as long as the list's
     clearTimeout(homeTimer)
     homeTimer = setTimeout(homeLeft, PAGE_IN + 50)
@@ -2815,7 +2819,7 @@ async function openScan(e: ScanEntry, look?: PageMark | PageFind): Promise<boole
 }
 
 // ✕ on that page: a picture of it stays under the list that fades back in (it
-// used to turn black first), or fades out over the home screen.
+// used to turn black first). Back to the home screen, it goes dark (`goDark`).
 let ghost: HTMLCanvasElement | null = null
 let ghostTimer: ReturnType<typeof setTimeout> | undefined
 function dropGhost() {
@@ -3066,11 +3070,13 @@ async function endTurn(speed: number) {
 }
 
 let leaveListeners: (() => void)[] = []
-function leaveHistoryScan() {
+/** `picture`: leaves a picture of the page over what comes back. */
+function leaveHistoryScan(picture = true) {
   log('retour à l\u2019historique')
   photoGen++
   setFromHistory(false)
-  leaveGhost()
+  if (picture) leaveGhost()
+  else homeLeft() // closed while the home screen was still fading out
   closeSheet(!!ghost, 0, false)
   releaseStill()
   scene = null
@@ -3407,9 +3413,13 @@ stopBtn.addEventListener('click', () => {
 })
 // The live view goes dark, then the home screen comes up. Stopping the camera
 // makes the iPhone miss frames (black, then the home screen at once, in the
-// user's recording of 2026-12-23): done behind the veil, once it is opaque.
+// user's recording of 2026-12-23): done behind the veil, once it is opaque. A
+// photo or a frozen image closed onto the home screen goes the same way (« ça va
+// trop vite » for the user, the same day: black for two frames, then the home
+// screen).
 let veil: HTMLElement | null = null
 let closing: ReturnType<typeof setTimeout> | null = null
+let behindVeil = () => {} // what is left to do once it is dark
 function dropVeil() {
   veil?.remove()
   veil = null
@@ -3418,20 +3428,23 @@ function switchOff() {
   stopCamera()
   if (mode === 'live') toCamera()
 }
-/** Stops it now, veil or not: also when the tab or the app is left meanwhile
- *  (it would only be parked). */
+/** Does it now, veil or not: also when the tab or the app is left meanwhile (the
+ *  camera would only be parked). */
 function endClosing() {
   if (closing === null) return
   clearTimeout(closing)
   closing = null
-  switchOff()
+  behindVeil()
 }
-function closeCamera() {
+const closeCamera = () => goDark(switchOff)
+/** Covers the screen, does `then`, which leads to the home screen, and shows it. */
+function goDark(then: () => void) {
   if (closing !== null) return
   dropVeil()
   const home = $('intro')
   // Still opening (the home screen is there), or animations off: at once.
-  if (!home.hidden || !moving()) return switchOff()
+  if (!home.hidden || !moving()) return then()
+  behindVeil = then
   const v = (veil = document.createElement('div'))
   v.className = 'camera-veil'
   stageEl_.append(v)
@@ -3833,8 +3846,10 @@ function toCamera() {
 
 // « Fermer » on a frozen image or a photo: back to the camera.
 $('close').addEventListener('click', () => {
-  if (mode === 'photo' && fromHistory) return leaveHistoryScan()
-  if (mode === 'frozen' || mode === 'photo' || mode === 'off') toCamera()
+  if (mode === 'photo' && fromHistory) return overHome ? goDark(() => leaveHistoryScan(false)) : leaveHistoryScan()
+  if (mode !== 'frozen' && mode !== 'photo' && mode !== 'off') return
+  if (cameraLive() || parkedAlive()) toCamera()
+  else goDark(toCamera)
 })
 
 // Leaving the « Scanner » tab: the camera is parked (nothing read or drawn

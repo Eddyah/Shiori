@@ -8,6 +8,7 @@
   import Icon from '../Icon.svelte'
   import Sentence from './Sentence.svelte'
   import { plural } from '../backupText'
+  import { blankPaper } from '../blankPaper'
   import { dayLabel } from '../days'
   import { bookPages, books, loadBooks, type Book } from '../../books'
   import { scans, type ScanEntry } from '../../history'
@@ -83,7 +84,7 @@
     {#each g.rows as { e, page, book, n } (e.id)}
       <li>
         <button type="button" onclick={() => onopen(e, page)}>
-          <span class="photo paper"><img src={thumbUrl(e)} alt="" /></span>
+          <span class="photo paper"><img src={thumbUrl(e)} alt="" {@attach blankPaper} /></span>
           <span class="main">
             <span class="ja" lang="ja"><Sentence {...page.line} tokens={words.get(page) ?? page.line.tokens} /></span>
             <span class="meta">

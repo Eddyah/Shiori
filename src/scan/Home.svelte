@@ -11,6 +11,7 @@
   import BookSpine from '../lib/BookSpine.svelte'
   import Icon from '../lib/Icon.svelte'
   import Ribbon from '../lib/Ribbon.svelte'
+  import { blankPaper } from '../lib/blankPaper'
   import { plural } from '../lib/backupText'
   import { dayLabel } from '../lib/days'
   import { bookPages, books, loadBooks } from '../books'
@@ -132,7 +133,7 @@
       {#if last}
         <button type="button" class="card last" onclick={() => onpage(last)}>
           <span class="pic paper">
-            {#if pic}<img src={pic} alt="" />{/if}
+            {#if pic}<img src={pic} alt="" {@attach blankPaper} />{/if}
             {#if book}<span class="rib"><Ribbon title={book.title} look={book.look} /></span>{/if}
           </span>
           <span class="txt">

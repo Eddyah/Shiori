@@ -100,6 +100,9 @@ This file guides Claude when working in this repo.
   behind it, then the veil goes away in 0.3 s (`HOME_IN`). The two screens are never
   mixed: the camera stops once the fade itself has finished, not after a timer of the
   same length, which ran ahead when frames were late (the test failed at times). Tab or app left meanwhile: stopped at once (`endClosing`), not parked.
+  A photo or a frozen image closed onto the home screen (camera off), and a page
+  opened from the home screen, go the same way (`goDark`; « ça va trop vite » for
+  the user, 2026-12-23: black for two frames, then the home screen).
   Test: `scripts/test/camera.cjs` (counts the `getUserMedia` calls).
 - Home screen (`src/scan/Home.svelte`, `#intro`; the user found the logo with two
   explanations « moche d'avoir ça en permanence », 2026-12-22; mockups
@@ -315,8 +318,8 @@ This file guides Claude when working in this repo.
   the list for two frames (`data-paging='in'` on the stage), and answers; only then
   does App switch: the list fades out in 0.42 s (`PAGE_IN` in `motion.ts`) while
   the page grows from 94 %, then the panel comes up. ✕: a picture of the page
-  (`leaveGhost`) stays under the list, or over the home screen, for 0.34 s
-  (`PAGE_OUT`). Test: `scripts/test/opening.cjs` (both themes).
+  (`leaveGhost`) stays under the list for 0.34 s (`PAGE_OUT`); back to the home
+  screen, it goes dark first (`goDark`, see « Parked camera »). Test: `scripts/test/opening.cjs` (both themes).
 - « Animations » setting (asked by the user on 2026-12-21, Réglages →
   Apparence, on by default, `motion`): off, or when the iPhone asks for
   reduced motion, `src/lib/motion.ts` gives 0 to every transition and puts
@@ -498,6 +501,18 @@ This file guides Claude when working in this repo.
   looked like a button and was removed, the user, 2026-12-23), its image and the saved reading laid out
   again, no new read; ✕ goes back to the list (the camera starts again
   only when the Scanner tab is shown).
+- Images of the history in Safari (« Image illisible », a « ? » on the home
+  screen, the user, 2026-12-23): a Blob read from IndexedDB is only a link to a
+  file, which goes away when its record is written again or deleted. So a page
+  loaded at launch, then scanned again, filed or corrected, could not be shown until the app was closed and opened again (its record
+  was fine), nor written a second time; « Annuler » after erasing lost the scan
+  for good. So `src/history.ts` copies the images into memory (`detached`) before
+  it writes or erases a scan: **always go through `putScan`, `removeScans`,
+  `restoreScans`**, never write a scan another way. An image that cannot be read
+  leaves its paper blank (`src/lib/blankPaper.ts`); touched, the list stays with a
+  message (`say` in `src/copy.ts`). Neither Chromium nor a mere reload shows the
+  bug: test in WebKitGTK, one process per launch, `scripts/test/webkit-images.py`
+  (its header says how to run it).
 - Export and import (`src/backup.ts`): one JSON file
   `yomishiori-YYYY-MM-DD.json` (`shiori-…` before 2026-12-22, still imported)
   (`app: "shiori"`, `format: 1`, settings, words and kanji with their quiz
@@ -1233,7 +1248,7 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     `scripts/test/quizleave.cjs` (both themes). Transitions and swipe down: `scripts/test/motion.cjs`. A page that
     opens and goes back: `scripts/test/opening.cjs` (both themes).
     History, reopening, export and import: `scripts/test/history.cjs`
-    (both themes). Licences screen: `scripts/test/licences.cjs` (both
+    (both themes). Its images in Safari's engine: `scripts/test/webkit-images.py`. Licences screen: `scripts/test/licences.cjs` (both
     themes). Home screen: `scripts/test/home.cjs` (both themes). First-launch
     presentation: `scripts/test/onboarding.cjs`. Hiding
     what is mastered: `scripts/test/mastered.cjs`. Examples on the word

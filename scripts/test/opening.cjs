@@ -4,7 +4,8 @@
 //   node scripts/test/opening.cjs http://localhost:5200/ [dark|light]
 // From Historique and from the home screen: the page is laid out before the list
 // starts to fade, the fade lasts 0.42 s, the panel comes after; ✕ leaves a
-// picture of the page under the list (no black), then nothing is left behind.
+// picture of the page under the list (no black), or goes dark before the home
+// screen, then nothing is left behind.
 // Two pages touched at once, ✕ during the opening, « Animations » off.
 const { chromium } = require('playwright')
 const URL = process.argv[2], theme = process.argv[3] || 'dark'
@@ -49,6 +50,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(66), ok ? 
           page: seen(still) && still.width > 0,
           panel: seen(sheet) ? +getComputedStyle(sheet).opacity : 0,
           ghost: ghost ? +getComputedStyle(ghost).opacity : 0,
+          veil: document.querySelector('.camera-veil') ? +getComputedStyle(document.querySelector('.camera-veil')).opacity : 0,
         })
         requestAnimationFrame(step)
       }
@@ -67,7 +69,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(66), ok ? 
   }
   // Once gone, the list or home screen does not come back.
   const gone = (s) => { const i = s.findIndex((f) => f.list < 0.02); return i > 0 && s.slice(i).every((f) => f.list < 0.02) }
-  const clean = () => p.evaluate(() => !document.querySelector('.page-ghost') && !document.getElementById('stage').dataset.paging && document.getElementById('intro').dataset.leaving === undefined)
+  const clean = () => p.evaluate(() => !document.querySelector('.page-ghost, .camera-veil') && !document.getElementById('stage').dataset.paging && document.getElementById('intro').dataset.leaving === undefined)
   const close = () => p.locator('#topbar button').first().click()
   const mode = () => p.evaluate(() => document.getElementById('stage').dataset.mode)
 
@@ -99,7 +101,10 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(66), ok ? 
   check('home screen: gone for good', gone(s))
   check('home screen: nothing left behind', (await clean()) && !(await p.locator('#intro').isVisible()))
   s = await film('#intro', close)
-  check('back to the home screen: the page fades out over it', s.some((f) => f.ghost > 0.3 && f.ghost < 0.95 && f.list > 0))
+  // Goes dark over the page, then the home screen comes up (`goDark`), whole, with nothing else over it.
+  const dark = s.findIndex((f) => f.list > 0)
+  check('back to the home screen: goes dark over the page', s.slice(0, dark).filter((f) => f.veil > 0.05 && f.veil < 0.95 && f.page).length >= 4)
+  check('back to the home screen: shown only once dark, whole', dark > 0 && s[dark].veil > 0.98 && s.slice(dark).every((f) => f.list === 1 && !f.ghost && f.panel < 0.01))
   check('back to the home screen: nothing left behind', (await clean()) && (await p.locator('#intro').isVisible()))
   // ✕ while it is still opening.
   await last.click()
