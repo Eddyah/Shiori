@@ -151,6 +151,7 @@ const TITLES = ['山田くんと夏', '雪国', 'こころ', '銀河鉄道の夜
     }))
     const steps = new Set(film.map((s) => `${s[1]},${s[2]}`)).size
     check(`${tag}the covers left ${motion ? 'slide' : 'go at once'} to their places`, motion ? steps > 6 : steps <= 2, JSON.stringify(film))
+    for (let i = 0; i < 20 && ['b0', 'b2', 'b3'].some((id) => inBook(now, id)); i++) { await p.waitForTimeout(150); now = await all() }
     now = await all()
     check(`${tag}3 books deleted, every scan, word and kanji still there`, now.books.length === 2 && ['b0', 'b2', 'b3'].every((id) => !inBook(now, id)) && now.scans.length === 18 && now.words.length === 18 && now.kanji.length === 5 && (await names()) === '雪国 2,Tsubasa,Sans livre', await names())
     check(`${tag}no longer selecting, « 3 livres supprimés »`, (await p.locator('.erase').count()) === 0 && (await p.locator('.books .check').count()) === 0 && /3 livres supprimés/.test(await p.locator('.undo').innerText()))
@@ -201,7 +202,8 @@ const TITLES = ['山田くんと夏', '雪国', 'こころ', '銀河鉄道の夜
     check(`${tag}nothing wider than the screen`, !(await wide()))
     await ctx.close()
   }
-  await Promise.all([run(true), run(false), run(true, 375, 667), run(true, 320, 568)])
+  await Promise.all([run(true), run(false)])
+  await Promise.all([run(true, 375, 667), run(true, 320, 568)])
   await b.close()
   console.log(bad ? `${bad} FAIL` : 'all ok')
   process.exit(bad ? 1 : 0)
