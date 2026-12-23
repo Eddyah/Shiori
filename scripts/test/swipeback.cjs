@@ -6,7 +6,8 @@
 // nothing that moves at the end. A scan under the finger does not open. Up and
 // down scrolls, to the left does nothing. From the bottom of a long page: the
 // books from their top, the title over them all along. Not while selecting
-// pages or typing a title, nor in « Par jour ». Animations off: same end.
+// pages or typing a title, nor in « Par jour ». From anywhere on the screen, a
+// thumb a little askew too; « ‹ Livres » slides the page away the same way. Animations off: same end.
 // Screenshots in /tmp/shots/swipeback-*.png.
 const { chromium } = require('playwright')
 const URL = process.argv[2]
@@ -38,7 +39,7 @@ const check = (what, ok, more = '') => { if (!ok) bad++; console.log(what.padEnd
       for (let i = 0; i < 7; i++) tx.objectStore('books').put({ id: `b${i}`, title: ['山田', '雪国', '坊っちゃん', 'こころ', '羅生門', '銀河', '猫'][i], created: 1000 - i, look: i % 6 })
       for (let i = 0; i < 16; i++) {
         const at = Date.now() - i * 60000, text = `雨が降ってきたね${i}`
-        tx.objectStore('scans').put({ id: `${at.toString(36)}-t${i}`, at, source: 'photo', kind: 'texte', count: 1, text, image: pic, thumb: pic, w: 180, h: 240, readW: 180, readH: 240, items: [{ text, box: { x: 80, y: 20, width: 20, height: 200 }, confidence: 0.99 }], tokens: [[]], book: i < 12 ? 'b0' : 'b1' })
+        tx.objectStore('scans').put({ id: `${at.toString(36)}-t${i}`, at, source: 'photo', kind: 'texte', count: 1, text, image: pic, thumb: pic, w: 180, h: 240, readW: 180, readH: 240, items: [{ text, box: { x: 80, y: 20, width: 20, height: 200 }, confidence: 0.99 }], tokens: [[]], book: i < 12 ? 'b0' : i < 15 ? 'b1' : 'b2' })
       }
       await new Promise((r) => (tx.oncomplete = r))
       db.close()
@@ -58,7 +59,7 @@ const check = (what, ok, more = '') => { if (!ok) bad++; console.log(what.padEnd
       const y = (e) => (e ? Math.round(e.getBoundingClientRect().top) : null)
       const x = (e) => (e ? Math.round(e.getBoundingClientRect().left) : null)
       return {
-        page: x(q('.page.swipes')), under: !!q('.under'), ghost: !!q('.ghost'), books: document.querySelectorAll('.view section.screen .books li').length,
+        page: x(q('.page.swipes')), under: !!document.querySelector('.view section.screen.peek'), ghost: !!q('.ghost'), books: q('.under') && !document.querySelector('.view section.screen.peek') ? 0 : document.querySelectorAll('.view section.screen .books li').length,
         first: y(q('.books li')), title: y(q('.ghost h2') ?? q('#history-title')), top: Math.round(q('').scrollTop),
         wide: q('').scrollLeft !== 0 || document.documentElement.scrollWidth > innerWidth,
       }
@@ -80,6 +81,42 @@ const check = (what, ok, more = '') => { if (!ok) bad++; console.log(what.padEnd
       await touch('touchMove', 160, 646); await p.waitForTimeout(120); await touch('touchEnd'); await settled()
       s = await at()
       check('let go early: the page of the book is back in place', s.page === 18 && !s.under && s.books === 0, JSON.stringify(s))
+    }
+    // What went wrong on the iPhone (2026-12-23): the empty lower half of a short
+    // page, a thumb that starts a little up or down, the books not ready in time.
+    if (motion) {
+      await p.getByRole('button', { name: 'Livres', exact: true }).click(); await settled()
+      await enter('坊っちゃん')
+      await p.evaluate(() => (document.querySelector('.view .under').dataset.same = '1'))
+      const empty = await p.evaluate(() => { const l = [...document.querySelectorAll('.view .page .list')].pop().getBoundingClientRect(); return { y: l.bottom + 40, bar: document.querySelector('.tabbar').getBoundingClientRect().top } })
+      check('the books under a short page do not make it scroll', await p.evaluate(() => { const e = document.querySelector('.view section.screen'); return e.scrollHeight <= e.clientHeight }))
+      check('the short page leaves an empty part', empty.y < empty.bar, JSON.stringify(empty))
+      await swipe(60, empty.y, 230, 6, { up: false })
+      const e = await at()
+      await touch('touchEnd'); await settled()
+      check('swiped from the empty part below: the books', e.page > 180 && (await at()).books === 7, JSON.stringify(e))
+      check('the books were ready beforehand', await p.evaluate(() => document.querySelector('.books').parentElement.dataset.same === '1'))
+      await enter('雪国')
+      // 6 pt up first, then to the right.
+      await touch('touchStart', 80, 600)
+      for (const [x, y] of [[81, 595], [83, 593], [90, 590], [115, 588], [160, 588], [220, 590], [290, 592]]) { await touch('touchMove', x, y); await p.waitForTimeout(16) }
+      await touch('touchEnd'); await settled()
+      check('a thumb that starts upwards: the books', (await at()).books === 7, JSON.stringify(await at()))
+      await enter('雪国')
+      // « ‹ Livres » slides the page away too, never an empty screen.
+      const seen = p.evaluate(() => new Promise((res) => {
+        const out = []; const t0 = performance.now()
+        const step = () => {
+          const page = document.querySelector('.view .page.swipes'), books = document.querySelector('.view .books')?.parentElement
+          out.push([page ? Math.round(page.getBoundingClientRect().left) : null, books ? +getComputedStyle(books).opacity : 0])
+          if (performance.now() - t0 < 700) requestAnimationFrame(step); else res(out)
+        }
+        document.querySelector('.view .back').click(); step()
+      }))
+      const f = await seen
+      check('« ‹ Livres »: the page slides away', f.some(([x]) => x > 60 && x < 400) && f[f.length - 1][0] === null, JSON.stringify(f))
+      check('« ‹ Livres »: the books show all along', f.every(([, o]) => o >= 0.3), JSON.stringify(f))
+      await settled(); await enter('雪国')
     }
     await swipe(60, 640, 230, 10, { up: false }) // starts on a scan
     const mid = await at()

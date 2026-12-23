@@ -124,6 +124,7 @@
   }
   function enterBook(id: string) {
     openBook = id
+    creating = false
     renaming = false
     confirmDelete = false
     menu = false
@@ -138,12 +139,26 @@
   }
 
   // A book's page swiped to the right goes back to the books, as « ‹ Livres »
-  // (asked by the user on 2026-12-23). They show under it meanwhile, at the
-  // place they will have: nothing moves once the page is gone.
+  // (asked by the user on 2026-12-23), which slides the page away too. They show
+  // under it meanwhile, at the place they will have: nothing moves once the page
+  // is gone. They are kept there, unseen, all along: put in place when the finger
+  // started, the page only followed it from the middle of the screen on her
+  // iPhone. Swiped from anywhere on the screen: a book with one page leaves its
+  // lower half empty, and nothing answered there.
   let area = $state<HTMLElement>()
   let pageEl = $state<HTMLElement>()
   let shelfEl = $state<HTMLElement>()
-  let peek = $state(false) // the books are under the page
+  let peek = $state(false) // the books show under the page
+  let shelved = $state(false) // the books are in place, shown or not
+  // Opened on a book's page (home screen, back from a scan): once it is still.
+  $effect(() => {
+    if (view !== 'books') shelved = false
+    else if (onShelf) shelved = true
+    else if (!shelved) {
+      const t = setTimeout(() => (shelved = true), 1500)
+      return () => clearTimeout(t)
+    }
+  })
   let shift = 0 // how far the books are scrolled down with the page
   let settling = 0
   onDestroy(() => clearTimeout(settling))
@@ -155,10 +170,17 @@
     shelfEl.style.transform = `translate(${(t - 1) * 70}px, ${shift}px)`
     shelfEl.style.opacity = String(0.35 + 0.65 * t)
   }
+  function back() {
+    if (peek) return
+    editing = erasing = renaming = false
+    startSwipe()
+    slide(0)
+    endSwipe(true, 0, 0)
+  }
   function startSwipe() {
     flushSync(() => {
       menu = false
-      peek = true
+      shelved = peek = true
     })
     // Page scrolled past the title and the tabs: back at the top, with a copy
     // of them over the books. Else they are on screen, and stay.
@@ -181,7 +203,7 @@
   }
   function endSwipe(back: boolean, x: number, speed: number) {
     const to = back ? innerWidth + 30 : 0 // 30: its shadow too
-    const d = ms(back ? Math.min(260, Math.max(130, (to - x) / Math.max(speed, 0.1))) : 220)
+    const d = ms(back ? Math.min(340, Math.max(230, (to - x) / Math.max(speed, 0.1))) : 220)
     // Few books: the list may be too short to stay scrolled that far.
     const el = screenEl!, most = area!.offsetTop + shelfEl!.offsetHeight + parseFloat(getComputedStyle(el).paddingBottom) - el.clientHeight
     if (back && !shift && el.scrollTop > most) el.scrollTo({ top: Math.max(0, most), behavior: d ? 'smooth' : 'auto' })
@@ -200,7 +222,7 @@
     }, d)
   }
   $effect(() => {
-    if (pageEl) return swipeBack(pageEl, { enabled: () => view === 'books' && !peek && !editing && !renaming, start: startSwipe, drag: slide, end: endSwipe })
+    if (screenEl) return swipeBack(screenEl, { enabled: () => view === 'books' && !onShelf && !peek && !editing && !renaming, start: startSwipe, drag: slide, end: endSwipe })
   })
   // The field takes the focus during the tap itself: iOS only opens the
   // keyboard then.
@@ -224,6 +246,7 @@
     await removeBook(b.id)
     openBook = null
     confirmDelete = false
+    shelfEl?.animate([{ opacity: 0, transform: 'translateY(10px)' }, {}], { duration: ms(300), easing: 'ease-out' })
   }
   // Scans erased or moved out of the list close up; those a search leaves out
   // go at once.
@@ -372,7 +395,7 @@
 
 <svelte:window onclick={(e) => { if (menu && !(e.target as Element).closest('.more')) menu = false }} onkeydown={(e) => { if (e.key === 'Escape') menu = false }} />
 
-<section class={['screen', { editing, peek }]} aria-labelledby="history-title" bind:this={screenEl} onscroll={() => (top = screenEl?.scrollTop ?? 0)}>
+<section class={['screen', { editing, peek, inbook: view === 'books' && !onShelf }]} aria-labelledby="history-title" bind:this={screenEl} onscroll={() => (top = screenEl?.scrollTop ?? 0)}>
   <div class="asanoha" aria-hidden="true"></div>
   <div class="screen-head">
     <div>
@@ -396,13 +419,13 @@
   {#if $scans.length || $books.length}
     <div class="tabs" role="tablist">
       <button type="button" role="tab" aria-selected={view === 'days'} onclick={() => ((view = 'days'), (openBook = null))}>Par jour</button>
-      <button type="button" role="tab" aria-selected={view === 'books'} onclick={() => ((view = 'books'), (openBook = null), (editing = false), (picked = new Set()))}>Par livre · {$books.length}</button>
+      <button type="button" role="tab" aria-selected={view === 'books'} onclick={() => (view === 'books' ? !onShelf && back() : (view = 'books'))}>Par livre · {$books.length}</button>
     </div>
   {/if}
 
   <div class="area" bind:this={area}>
-  {#if onShelf || peek}
-    <div class={{ under: !onShelf }} inert={!onShelf} aria-hidden={!onShelf || undefined} bind:this={shelfEl}>
+  {#if onShelf || (shelved && view === 'books')}
+    <div class={['shelved', { under: !onShelf }]} inert={!onShelf} aria-hidden={!onShelf || undefined} bind:this={shelfEl}>
     {#if creating}
       <form class="new" onsubmit={createBook}>
         <!-- svelte-ignore a11y_autofocus -->
@@ -419,7 +442,7 @@
         <p>Crée un livre, puis touche « Ajouter des pages » dans ce livre. Tu peux aussi ranger une page juste après l’avoir scannée, avec « Ranger » en haut de l’écran.</p>
       </div>
     {:else}
-      <ul class="books" in:viewIn|global={{ duration: peek ? 0 : 300 }}>
+      <ul class="books" in:viewIn|global={{ duration: onShelf ? 300 : 0 }}>
         {#each shelf as s (s.b.id)}
           <li>
             <button type="button" onclick={() => enterBook(s.b.id)}>
@@ -443,11 +466,11 @@
     </div>
   {/if}
   {#if !onShelf}
-    <div class={['page', { swipes: view === 'books', sliding: peek }]} bind:this={pageEl}>
+    <div class={['page', { swipes: view === 'books' }]} bind:this={pageEl}>
     {#if view === 'books'}
       <div class="bookhead" in:viewIn|global={{ duration: still ? 0 : 300 }}>
         <div class="bookbar">
-          <button type="button" class="back" onclick={leaveBook}><Icon name="back" size={18} />Livres</button>
+          <button type="button" class="back" onclick={back}><Icon name="back" size={18} />Livres</button>
           {#if book}
             <div class="more">
               <button type="button" class="round" aria-label="Renommer ou supprimer le livre" aria-expanded={menu} onclick={() => (menu = !menu)}><Icon name="more" size={24} /></button>
@@ -569,12 +592,17 @@
   .screen { transition: padding-bottom 0.34s ease; }
   .screen.editing { padding-bottom: calc(var(--tabbar-h) + 146px); }
   /* A book's page swiped to the right, over the books (startSwipe). */
-  .screen.peek { overflow-x: hidden; }
+  .screen.inbook { touch-action: pan-y; }
+  .screen.peek { overflow: hidden; }
   .area { position: relative; isolation: isolate; }
-  .page.swipes { touch-action: pan-y; }
-  .page.sliding { position: relative; clip-path: inset(0 -60px -100vh -60px); will-change: transform; }
-  .page.sliding::before { content: ''; position: absolute; z-index: -1; inset: 0 -18px -100vh; background: var(--bg); box-shadow: 0 0 26px rgba(0, 0, 0, 0.45); }
-  .under { position: absolute; z-index: -1; top: 0; left: 0; right: 0; will-change: transform; }
+  .peek .page { position: relative; clip-path: inset(0 -60px -100vh -60px); will-change: transform; }
+  .peek .page::before { content: ''; position: absolute; z-index: -1; inset: 0 -18px -100vh; background: var(--bg); box-shadow: 0 0 26px rgba(0, 0, 0, 0.45); }
+  /* The books keep one layer, shown or not: changing it as the page left blanked
+     them for a moment in WebKit. */
+  .shelved { will-change: transform, opacity; }
+  /* Not quite 0: drawn beforehand, ready for the finger. */
+  .under { position: absolute; z-index: -1; top: 0; left: 0; right: 0; opacity: 0.001; }
+  .screen:not(.peek) .under { bottom: 0; overflow: hidden; } /* they may be taller than the page */
   .under :global(.ghost) { position: absolute; z-index: -1; left: -18px; right: -18px; bottom: 100%; padding: max(20px, env(safe-area-inset-top)) 18px 0; }
   .erase .btn { padding: 0 8px; font-size: 18px; }
   .erase .file { grid-column: 1 / -1; }

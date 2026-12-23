@@ -547,11 +547,21 @@ This file guides Claude when working in this repo.
   and after each import. Test: `scripts/test/books.cjs`.
 - A book's page swiped to the right goes back to the books, as « ‹ Livres »
   (asked by the user on 2026-12-23): `src/lib/swipeBack.ts`, from anywhere on the
-  page (`touch-action: pan-y`), past a third of the width or flicked. The books
-  show under it meanwhile, at the place they keep afterwards (`startSwipe` in
+  screen, past a third of the width or flicked. The books show under it
+  meanwhile, at the place they keep afterwards (`startSwipe` in
   `History.svelte`; with a copy of the title and tabs when the page is scrolled
-  past them). Not while selecting pages or typing a title. Test:
-  `scripts/test/swipeback.cjs` (both themes, animations off too).
+  past them). « ‹ Livres » and « Par livre » slide the page away the same way
+  (`back`). Not while selecting pages or typing a title. The first version did
+  not work well on her iPhone (« Ça ne marche pas très bien », the same day, with
+  a video): the empty lower half of a book with one page did not answer, a thumb
+  starting a little askew was refused, and the books, put in place when the
+  finger started, made the page jump to the middle. So they stay under the page
+  all along, unseen (`shelved`), always on the same layer and cut by their own
+  `overflow`: in WebKit, `overflow: clip` on their parent left the page half
+  drawn, and changing their layer at the end blanked them (WebKitGTK shows both,
+  Chromium neither; see « Home screen »). A test that looks for a book must
+  therefore leave out `.under`. Test: `scripts/test/swipeback.cjs` (both themes,
+  animations off too).
 - Going back to one's pages (asked by the user on 2026-12-22, built without a
   mockup at her request):
   - « Voir la page » / « Vu dans 3 pages » (`src/lib/sheets/SeePage.svelte`) on
