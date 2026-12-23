@@ -16,7 +16,9 @@
 // screen offers « Ouvrir la caméra », and neither another tab nor coming back to
 // the app opens it again; on a frozen image the image stays and the camera
 // parked behind it stops; tapped while the camera opens, that start is dropped
-// and the next one works.
+// and the next one works. It goes dark, then the home screen comes up (2026-12-23):
+// the camera stops behind the opaque veil, also when the tab is left meanwhile;
+// at once with « Animations » off.
 const { chromium } = require('playwright')
 const URL = process.argv[2]
 let bad = 0
@@ -128,8 +130,30 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   let calls = await gum()
   check('live: « Éteindre » shown', await p.isVisible('#stop-camera'))
   await p.screenshot({ path: '/tmp/shots/stop-live.png' })
-  await p.click('#stop-camera')
-  await p.waitForTimeout(500)
+  // Each frame from the tap on.
+  const film = async (ms) => {
+    await p.evaluate(() => {
+      const s = (window.__film = [])
+      const t0 = performance.now()
+      const step = () => {
+        if (window.__film !== s) return
+        const v = document.querySelector('.camera-veil'), h = document.getElementById('intro')
+        s.push({ t: performance.now() - t0, veil: v ? +getComputedStyle(v).opacity : 0, home: getComputedStyle(h).display === 'none' ? 0 : +getComputedStyle(h).opacity, on: window.__tracks.some((t) => t.readyState === 'live') })
+        requestAnimationFrame(step)
+      }
+      document.getElementById('stop-camera').click()
+      step()
+    })
+    await p.waitForTimeout(ms)
+    return p.evaluate(() => { const s = window.__film; window.__film = null; return s })
+  }
+  let f = await film(900)
+  const shown = f.findIndex((x) => x.home > 0)
+  check('« Éteindre »: goes dark over the running camera', f.slice(0, shown).filter((x) => x.veil > 0.05 && x.veil < 0.95 && x.on).length >= 4)
+  check('« Éteindre »: home screen only once dark, whole at once', shown > 0 && f[shown].veil > 0.99 && f.slice(shown).every((x) => x.home === 1 && !x.on))
+  check('« Éteindre »: home screen comes up gently', f.slice(shown).filter((x) => x.veil > 0.05 && x.veil < 0.95).length >= 4)
+  check(`« Éteindre »: done in ${Math.round(f.findLast((x) => x.veil > 0).t)} ms`, f.findLast((x) => x.veil > 0).t < 750)
+  check('« Éteindre »: nothing left behind', (await p.locator('.camera-veil').count()) === 0 && (await p.evaluate(() => !document.getElementById('intro').style.transition)))
   check('« Éteindre »: camera stopped for real', await lastEnded())
   check('« Éteindre »: « Ouvrir la caméra » shown, « Éteindre » gone', (await off()) && !(await p.isVisible('#stop-camera')))
   await p.screenshot({ path: '/tmp/shots/stop-off.png' })
@@ -178,6 +202,26 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   await p.evaluate(() => { document.getElementById("start").click(); document.getElementById('stop-camera').click(); document.getElementById("start").click() })
   check('opened again at once: camera plays', (await playing()) && (await mode()) === 'live' && (await sameTrack()))
   check('opened again at once: a single camera runs', await p.evaluate(() => window.__tracks.filter((t) => t.readyState === 'live').length === 1))
+
+  // Another tab touched while it goes dark: off, not parked.
+  await p.evaluate(() => document.getElementById('stop-camera').click())
+  await p.waitForTimeout(60)
+  await p.evaluate(() => [...document.querySelectorAll('.tabbar .tab')].find((t) => /Carnet/.test(t.innerText)).click())
+  await p.waitForTimeout(700)
+  check('tab left meanwhile: camera stopped, not parked', (await lastEnded()) && (await p.locator('.camera-veil').count()) === 0)
+  await tab('Scanner')
+  await p.waitForTimeout(700)
+  check('tab left meanwhile: home screen on return', await off())
+
+  // « Animations » off: at once.
+  await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('shiori1.settings')); window.__off = JSON.stringify({ ...s, motion: false }) })
+  await p.addInitScript((v) => localStorage.setItem('shiori1.settings', v), await p.evaluate(() => window.__off))
+  await p.reload()
+  await p.click('#start')
+  check('« Animations » off: camera opens', await playing())
+  await p.waitForTimeout(500)
+  f = await film(300)
+  check('« Animations » off: home screen at once, camera stopped', f.every((x) => x.veil === 0 && x.home === 1) && (await lastEnded()) && (await off()))
 
   console.log(bad ? `${bad} FAIL` : 'ALL OK')
   await b.close()

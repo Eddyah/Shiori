@@ -23,7 +23,7 @@ import { kanjiInfo, kanjiLevel } from '../kanji'
 import { masteredFrom, masteredMask, rubyMastered, signature, type Mastered } from './mastered'
 import { IMAGE_SIDE, THUMB_SIDE, japaneseCount, jpeg, loadScans, newScanId, putScan, samePage, scans, type ScanEntry } from '../history'
 import { bookPages, books, rightToLeft } from '../books'
-import { moving, ms, PAGE_IN, PAGE_OUT, release, RELEASE } from '../lib/motion'
+import { CAMERA_OUT, HOME_IN, moving, ms, PAGE_IN, PAGE_OUT, release, RELEASE } from '../lib/motion'
 
 // First of all: report of the previous crash, if there was one.
 const crash = startJournal()
@@ -3401,9 +3401,54 @@ function syncStop() {
 stopBtn.addEventListener('click', () => {
   if (mode !== 'live' && mode !== 'frozen') return
   log('caméra éteinte à la demande')
+  if (mode === 'live') return closeCamera()
+  stopCamera()
+  setStatus('Caméra éteinte')
+})
+// The live view goes dark, then the home screen comes up. Stopping the camera
+// makes the iPhone miss frames (black, then the home screen at once, in the
+// user's recording of 2026-12-23): done behind the veil, once it is opaque.
+let veil: HTMLElement | null = null
+let closing: ReturnType<typeof setTimeout> | null = null
+function dropVeil() {
+  veil?.remove()
+  veil = null
+}
+/** Stops it now, veil or not: also when the tab or the app is left meanwhile
+ *  (it would only be parked). */
+function endClosing() {
+  if (closing === null) return
+  clearTimeout(closing)
+  closing = null
   stopCamera()
   if (mode === 'live') toCamera()
-  else setStatus('Caméra éteinte')
+}
+function closeCamera() {
+  if (closing !== null) return
+  dropVeil()
+  const home = $('intro')
+  closing = setTimeout(async () => {
+    // The veil goes away from the home screen: no fade of its own on top.
+    home.style.transition = 'none'
+    endClosing()
+    await nextFrame()
+    await nextFrame()
+    home.style.transition = ''
+    if (veil !== v) return
+    v.style.pointerEvents = 'none'
+    v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: HOME_IN, easing: 'ease-in-out', fill: 'forwards' }).onfinish = () => veil === v && dropVeil()
+  }, CAMERA_OUT)
+  // Still opening (the home screen is there), or animations off: at once.
+  if (!home.hidden || !moving()) return endClosing()
+  const v = (veil = document.createElement('div'))
+  v.className = 'camera-veil'
+  stageEl_.append(v)
+  v.animate([{ opacity: 0 }, { opacity: 1 }], { duration: CAMERA_OUT, easing: 'ease-in-out', fill: 'forwards' })
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'hidden' || closing === null) return
+  endClosing()
+  dropVeil()
 })
 function unpark() {
   const p = parked
@@ -3783,6 +3828,9 @@ $('close').addEventListener('click', () => {
 // Leaving the « Scanner » tab: the camera is parked (nothing read or drawn
 // while another screen is shown, see parkCamera). A frozen image or a photo stays.
 function pause() {
+  // « Éteindre » just touched: really off, not parked.
+  endClosing()
+  dropVeil()
   if (mode !== 'live') return
   log('onglet quitté')
   pausedByTab = true
