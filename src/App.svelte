@@ -21,6 +21,14 @@
   import { moving, PAGE_IN, PAGE_OUT, viewIn, viewOut } from './lib/motion'
 
   let tab = $state<Tab>('scan')
+  // Another tab in the middle of a quiz: the quiz asks first (Quiz.svelte).
+  let quiz = $state<Quiz>()
+  function goTo(t: Tab) {
+    if (t === tab) return
+    const go = () => (tab = t)
+    if (tab === 'quiz' && quiz) quiz.leave(go)
+    else go()
+  }
   let settingsOpen = $state(false)
   // A screen left for the scanner fades out over the camera (lib/motion.ts).
   const onScan = $derived(tab === 'scan')
@@ -146,7 +154,7 @@
   </div>
 {:else if tab === 'quiz'}
   <div class="view" in:viewIn out:viewOut={goes}>
-    <Quiz onwords={() => (tab = 'words')} />
+    <Quiz bind:this={quiz} onwords={() => (tab = 'words')} />
   </div>
 {:else if tab === 'history'}
   <div class="view" in:viewIn={flying ? { duration: 0 } : paging ? back : {}} out:viewOut={goes}>
@@ -159,7 +167,7 @@
 {/if}
 
 {#if !immersive && !settingsOpen}
-  <TabBar bind:tab slow={paging || undefined} />
+  <TabBar {tab} ongo={goTo} slow={paging || undefined} />
 {/if}
 
 {#if flying}

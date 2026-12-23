@@ -5,12 +5,14 @@
   // choices. After each answer the card turns over (flip kept from the
   // reviews) and shows the whole word or kanji. Each answer updates the
   // item's mastery right away (src/quiz.ts).
+  import BottomSheet from '../lib/BottomSheet.svelte'
   import Icon from '../lib/Icon.svelte'
   import Bookmark from '../lib/sheets/Bookmark.svelte'
   import Seal from '../lib/sheets/Seal.svelte'
   import ScoreRing from '../lib/ScoreRing.svelte'
   import { settings } from '../lib/settings'
   import { moving } from '../lib/motion'
+  import { quizSession } from '../lib/nav'
   import { canSpeak, speak } from '../lib/speak'
   import { loadMyWords, myKanji, myWords, setKanjiQuiz, setWordQuiz, soloKanji, storeError, wordsOfKanji, type MyKanji } from '../mywords'
   import { checkTyped, chooseItems, isWeak, itemKey, kunLabel, makeQuestion, mastery, record, withWords, wordType, type AnswerMode, type Item, type Question, type QType } from '../quiz'
@@ -56,6 +58,7 @@
   let error = $state('')
   const q = $derived<Question | undefined>(questions[index])
   const last = $derived<Done | undefined>(results[index])
+  const answered = $derived(results.filter(Boolean))
 
   // Current state of an item (its results change during the quiz).
   function fresh(it: Item): Item {
@@ -93,7 +96,11 @@
     )
   }
 
+  // Turns the card over after an answer. Dropped at the next question: a quick
+  // « Suivant » would otherwise show that one's answer.
+  let flipTimer: ReturnType<typeof setTimeout> | undefined
   function reset() {
+    clearTimeout(flipTimer)
     picked = null
     typed = ''
     flipped = false
@@ -115,7 +122,7 @@
     }
     results[index] = { q, ok, before, after: mastery(fresh(q.item)) }
     // Let the colour of the choice show, then turn the card over.
-    setTimeout(() => (flipped = true), ok ? 250 : 450)
+    flipTimer = setTimeout(() => (flipped = true), ok ? 250 : 450)
   }
   function choose(c: string) {
     if (last || !q) return
@@ -145,7 +152,32 @@
     else index++
   }
   const stop = () => {
-    phase = results.filter(Boolean).length ? 'end' : 'home'
+    phase = answered.length ? 'end' : 'home'
+  }
+
+  // Leaving with questions left, by ✕ or another tab: asked first (the user,
+  // 2026-12-23). Once every question is answered there is nothing to lose.
+  const running = $derived(phase === 'quiz' && answered.length < questions.length)
+  $effect(() => {
+    quizSession.running = running
+    return () => (quizSession.running = false)
+  })
+  let leaving = $state.raw<(() => void) | null>(null)
+  export function leave(go: () => void) {
+    if (!running) return go()
+    // The keyboard would cover the sheet (on the iPhone, a tap on a button
+    // leaves the field focused).
+    session?.querySelector<HTMLInputElement>('.typed input')?.blur()
+    leaving = go
+  }
+  function stay() {
+    leaving = null
+    session?.querySelector<HTMLInputElement>('.typed input:not([readonly])')?.focus()
+  }
+  function quit() {
+    const go = leaving
+    leaving = null
+    go?.()
   }
 
   // The keyboard covers the bottom of the screen: the session follows the
@@ -188,7 +220,6 @@
   const pct = (m: number | null) => (m === null ? '—' : `${Math.round(m * 100)} %`)
   const say = (it: Item) => speak(it.kind === 'word' ? it.w.reading || it.w.word : [...it.k.on, ...it.k.kun.map((r) => r.replace(/[.-]/g, ''))].join('、'))
   const score = $derived(results.filter((r) => r?.ok).length)
-  const answered = $derived(results.filter(Boolean))
   const wrongCount = $derived(answered.filter((r) => !r.ok).length)
   const long = (x: Question) => x.type === 'meaning'
 </script>
@@ -263,7 +294,7 @@
   <section bind:this={session} aria-label="Quiz" style:top={vv ? `${vv.top}px` : undefined} style:height={vv ? `${vv.h}px` : undefined} style:bottom={vv ? 'auto' : undefined} class={['session', { kb: !!vv }]}>
     <div class="asanoha" aria-hidden="true"></div>
     <div class="top">
-      <button type="button" class="round" aria-label="Arrêter le quiz" onclick={stop}><Icon name="close" /></button>
+      <button type="button" class="round" aria-label="Arrêter le quiz" onclick={() => leave(stop)}><Icon name="close" /></button>
       <div class="bar"><div style:width="{Math.round((answered.length / questions.length) * 100)}%"></div></div>
       <span class="n">{index + 1} / {questions.length}</span>
     </div>
@@ -402,6 +433,25 @@
   </section>
 {/if}
 
+{#if leaving}
+  <BottomSheet title="Quitter le quiz ?" onclose={stay}>
+    <p class="leave">
+      {#if answered.length}
+        Il reste {questions.length - answered.length} question{questions.length - answered.length > 1 ? 's' : ''} sur {questions.length}.
+        {answered.length > 1 ? `Tes ${answered.length} réponses sont déjà comptées` : 'Ta réponse est déjà comptée'} dans ta maîtrise.
+      {:else}
+        Tu n’as encore répondu à aucune question.
+      {/if}
+    </p>
+    {#snippet foot()}
+      <div class="leave-btns">
+        <button type="button" class="btn seal" onclick={stay}>Continuer le quiz</button>
+        <button type="button" class="btn ghost" onclick={quit}>Quitter</button>
+      </div>
+    {/snippet}
+  </BottomSheet>
+{/if}
+
 <!-- JLPT level, slipped into the card like on the kanji sheet. -->
 {#snippet level(it: Item)}
   {#if levelOf(it)}<div class="lvl"><Bookmark level={levelOf(it) ?? 1} /></div>{/if}
@@ -523,5 +573,7 @@
   .meter { width: 56px; height: 6px; border-radius: 3px; background: var(--deep); overflow: hidden; }
   .meter span { display: block; height: 100%; background: var(--ink); animation: fill 0.3s ease-out both; }
   @keyframes fill { from { width: 0; } }
+  .leave { margin: 2px 2px 6px; color: var(--ink2); font: 400 17px/1.46 var(--ui); }
+  .leave-btns { display: flex; flex-direction: column; gap: 10px; }
   .ends { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
 </style>

@@ -15,6 +15,7 @@ import { provideScanner, type FixApi, type FixDone, type FixGone, type FixView, 
 import { altsFrom, applyCells, applyFixes, applyReadings, readingAs, readingFix, type CharRef, type Fix } from './fix'
 import { findText } from '../find'
 import { placesOf, type Passage } from '../occurrences'
+import { quizSession } from '../lib/nav'
 import { openWordSheet, sheets } from '../lib/sheets'
 import { loadMyWords, myKanji, myWords, rewriteItems, wordId, type MyKanji, type MyWord } from '../mywords'
 import { wordLevel } from '../jlptWords'
@@ -59,6 +60,8 @@ async function checkForUpdate() {
     if (version === __APP_VERSION__) return
     // No reload during a photo or a frozen image: we will wait.
     if (mode === 'photo' || mode === 'picking' || mode === 'frozen') return
+    // Nor in the middle of a quiz, which would be lost without a word.
+    if (quizSession.running) return
     const key = 'shiori1.reloaded-for'
     if (sessionStorage.getItem(key) === version) return
     sessionStorage.setItem(key, version)

@@ -253,6 +253,13 @@ This file guides Claude when working in this repo.
   (`.foot`, sticky) and the card comes back in sight after each answer. Where
   everything fits, as on the test iPhone, nothing changes. Test:
   `scripts/test/quizfit.cjs` (10 sizes).
+  Leaving a quiz asks first (asked by the user on 2026-12-23): « Quitter le
+  quiz ? » (`BottomSheet`) for ✕ and for another tab (`leave` in `Quiz.svelte`,
+  called by `goTo` in `App.svelte`: any new way out of the Quiz tab goes through
+  it). Not once every question is answered, nor on the start and result screens.
+  ✕ then « Quitter » shows the result so far, as before. A new version does not
+  reload the app meanwhile (`quizSession` in `src/lib/nav.ts`). Test:
+  `scripts/test/quizleave.cjs` (both themes).
 - Smooth transitions (asked by the user on 2026-12-21: switching tabs and
   closing a sheet were abrupt), `src/lib/motion.ts`, all shortened to 0
   with « reduce motion »: a tab's screen fades in while rising 10 pt over the
@@ -1143,7 +1150,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     Carnet: `scripts/test/mywords.cjs` (add, bookmark in the panel, kept
     after a reload, search, filters, remove). Touched word:
     `scripts/test/touched.cjs`. Quiz: `scripts/test/quiz.cjs` (both
-    themes). Quiz on short screens: `scripts/test/quizfit.cjs`. Transitions and swipe down: `scripts/test/motion.cjs`. A page that
+    themes). Quiz on short screens: `scripts/test/quizfit.cjs`. Leaving a quiz:
+    `scripts/test/quizleave.cjs` (both themes). Transitions and swipe down: `scripts/test/motion.cjs`. A page that
     opens and goes back: `scripts/test/opening.cjs` (both themes).
     History, reopening, export and import: `scripts/test/history.cjs`
     (both themes). Licences screen: `scripts/test/licences.cjs` (both
