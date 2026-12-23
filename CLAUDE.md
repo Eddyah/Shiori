@@ -294,6 +294,13 @@ This file guides Claude when working in this repo.
   inside these pages (Exporter's choices, mastery thresholds, messages, « Revenir
   aux valeurs conseillées ») used to jump: `fold`, 0.34 s. Test:
   `scripts/test/push.cjs` (both themes, and « Animations » off).
+  Swiped to the right, each of these pages goes back one level (asked by the user
+  on 2026-12-23, as a book's page in Historique): `swipeOff` in
+  `src/lib/swipeBack.ts`, same finger rules, times and curve as there (`swipeTime`,
+  `swipeEase`), the screen below in step. On the presentation, only from its first
+  screen and when opened from Réglages: elsewhere a swipe turns its screens. A new
+  page over Réglages takes it too (`{@attach swipeOff(…)}`, class `swipe-off`). Test:
+  `scripts/test/swipeoff.cjs` (both themes, animations off too).
 - A page opened from Historique, the Carnet or the home screen (« pas très smooth
   … trop rapide » for the user, 2026-12-23): the list used to fade out in 0.2 s
   while the page was still being decoded and laid out, hence a jerk, and ✕ went
@@ -1221,7 +1228,7 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     books: `scripts/test/swipeback.cjs` (both themes). « Par jour » / « Par livre »:
     `scripts/test/viewturn.cjs` (both themes). Word and kanji merged in the Carnet:
     `scripts/test/merge.cjs`. Launch screen and « Animations »:
-    `scripts/test/launch.cjs`. Réglages: `scripts/test/settings.cjs`, its transitions: `scripts/test/push.cjs`. Micro-animations: `scripts/test/anim.cjs`.
+    `scripts/test/launch.cjs`. Réglages: `scripts/test/settings.cjs`, its transitions: `scripts/test/push.cjs`, swiped back: `scripts/test/swipeoff.cjs`. Micro-animations: `scripts/test/anim.cjs`.
     Offline dictionary: `scripts/test/offline.cjs`. Look (JLPT colours,
     paper, seal, bookmark, filled tab icon): `scripts/test/look.cjs`. Title font and
     text font each in their place: `scripts/test/fonts.cjs` (both themes).

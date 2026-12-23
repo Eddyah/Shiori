@@ -5,8 +5,10 @@
   // while it is shown: the iOS permission request comes after, with a tap on
   // « Ouvrir la caméra ».
   import { fade, ms, push } from '../lib/motion'
+  import { swipeOff } from '../lib/swipeBack'
 
-  // slides: opened from Réglages, it slides over it as its other pages do.
+  // slides: opened from Réglages, it slides over it as its other pages do, and
+  // off it when its first screen is swiped to the right.
   let { onclose, slides = false }: { onclose: () => void; slides?: boolean } = $props()
   const come = (node: Element) => (slides ? push(node) : fade(node, { duration: 250 }))
 
@@ -72,6 +74,7 @@
     if (!horizontal) return
     dragging = true
     // Resist past the first and the last screen.
+    if (slides && step === 0 && dx > 0) return void (drag = 0) // the whole page goes back
     const edge = (step === 0 && dx > 0) || (last && dx < 0)
     drag = edge ? dx / 3 : dx
   }
@@ -108,7 +111,7 @@
   </div>
 {/snippet}
 
-<div class="onboarding" role="dialog" aria-modal="true" aria-label="Présentation de Yomishiori" transition:come|global>
+<div class="onboarding swipe-off" role="dialog" aria-modal="true" aria-label="Présentation de Yomishiori" transition:come|global {@attach swipeOff({ below: '.settings', onback: () => onclose(), enabled: () => slides && step === 0 })}>
   <div class="top">
     <span class="count" aria-hidden="true">{step + 1} / {STEPS.length}</span>
     {#if !last}
@@ -183,7 +186,7 @@
   .track { flex: 1; display: flex; min-height: 0; touch-action: pan-y; }
   .slide {
     flex: 0 0 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 8px 28px; text-align: center; min-height: 0; overflow-y: auto;
+    padding: 8px 28px; text-align: center; min-height: 0; overflow-y: auto; touch-action: pan-y;
   }
   h2 { margin: 26px 0 10px; font: 400 37px/1.05 var(--head); }
   .text { margin: 0; max-width: 360px; color: var(--ink); font: 400 17.5px/1.46 var(--ui); text-wrap: balance; }

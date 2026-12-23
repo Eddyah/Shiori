@@ -7,6 +7,7 @@
   import { onMount } from 'svelte'
   import Icon from '../lib/Icon.svelte'
   import { push } from '../lib/motion'
+  import { swipeOff } from '../lib/swipeBack'
   import { scanner } from '../scan/bridge'
   import { kanjiDate, kanjiVgVersion } from '../kanji'
 
@@ -114,7 +115,7 @@
   }
 </script>
 
-<section class="screen licences" aria-labelledby="licences-title" transition:push|global>
+<section class="screen licences swipe-off" aria-labelledby="licences-title" transition:push|global {@attach swipeOff({ below: '.settings', onback: () => onclose() })}>
   <div class="top">
     <button type="button" class="round" aria-label="Retour aux réglages" onclick={onclose}><Icon name="back" /></button>
     <h2 id="licences-title">Licences</h2>

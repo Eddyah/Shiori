@@ -31,7 +31,7 @@
   import { plural } from '../lib/backupText'
   import { dayLabel } from '../lib/days'
   import { inLines } from '../find'
-  import { BOOK_IN, BOOK_OUT, fade, fold, lift, moving, ms, VIEW_TURN, viewIn, widen } from '../lib/motion'
+  import { BOOK_IN, fade, fold, lift, moving, ms, swipeEase, swipeTime, VIEW_TURN, viewIn, widen } from '../lib/motion'
   import { swipeBack } from '../lib/swipeBack'
   import AddPages from '../lib/AddPages.svelte'
   import BookCover from '../lib/BookCover.svelte'
@@ -138,7 +138,7 @@
     shift = -at
     slide(innerWidth - 1) // a line of it shows: drawn now, not on its way
     // From further down the books: they come back up with the title meanwhile.
-    const rise = at ? heads().map((e) => e.animate([{ transform: `translateY(${-at}px)` }, {}], { duration: d, easing: ease(0) })) : []
+    const rise = at ? heads().map((e) => e.animate([{ transform: `translateY(${-at}px)` }, {}], { duration: d, easing: swipeEase(0) })) : []
     for (const a of rise) a.pause()
     drawn(() => {
       shift = 0
@@ -190,13 +190,11 @@
   onDestroy(() => clearTimeout(settling))
   /** What is above the books: title, search, tabs. */
   const heads = () => [...screenEl!.children].slice(0, [...screenEl!.children].indexOf(area!))
-  // From the finger's speed (`v`, of the whole way in the whole time) to still.
-  const ease = (v: number) => `cubic-bezier(0.35, ${Math.min(0.9, 0.35 * Math.max(0, v)).toFixed(3)}, 0.3, 1)`
   // The page at `x`, the books under it to match; in `d` ms.
   const slide = (x: number, d = 0, v = 0) => {
     if (!pageEl || !shelfEl) return
     const t = Math.min(1, x / innerWidth)
-    pageEl.style.transition = shelfEl.style.transition = d ? `transform ${d}ms ${ease(v)}, opacity ${d}ms ${ease(v)}` : ''
+    pageEl.style.transition = shelfEl.style.transition = d ? `transform ${d}ms ${swipeEase(v)}, opacity ${d}ms ${swipeEase(v)}` : ''
     pageEl.style.transform = `translateX(${x}px)`
     shelfEl.style.transform = `translate(${(t - 1) * 70}px, ${shift}px)`
     shelfEl.style.opacity = String(0.35 + 0.65 * t)
@@ -241,7 +239,7 @@
       // The list that comes may be too short to stay scrolled that far.
       const el = screenEl!, most = area!.offsetTop + tall + parseFloat(getComputedStyle(el).paddingBottom) - el.clientHeight
       if (el.scrollTop > most) el.scrollTo({ top: Math.max(0, most), behavior: 'smooth' })
-      const t = `transform ${d}ms ${ease(0)}`
+      const t = `transform ${d}ms ${swipeEase(0)}`
       tab = v
       put(come, 0, t)
       put(go, -w, t)
@@ -286,8 +284,7 @@
   function endSwipe(back: boolean, x: number, speed: number) {
     const to = back ? innerWidth + 30 : 0 // 30: its shadow too
     const dist = Math.abs(to - x), v = back ? speed : -speed
-    // Tapped or let go still: BOOK_OUT; flicked: a little faster.
-    const d = ms(back ? Math.min(BOOK_OUT, Math.max(380, (1.8 * dist) / Math.max(v, 0.1))) : 320)
+    const d = swipeTime(back, dist, v)
     // Few books: the list may be too short to stay scrolled that far.
     const el = screenEl!, most = area!.offsetTop + shelfEl!.offsetHeight + parseFloat(getComputedStyle(el).paddingBottom) - el.clientHeight
     if (back && !shift && el.scrollTop > most) el.scrollTo({ top: Math.max(0, most), behavior: d ? 'smooth' : 'auto' })

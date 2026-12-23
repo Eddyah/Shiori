@@ -117,6 +117,8 @@ a { color: var(--shu); }
    too, in step (same times, same curve). */
 .pushed { transition: transform 0.5s cubic-bezier(0.35, 0, 0.3, 1); }
 .pushed.under { transform: translateX(-70px); transition: transform 0.54s cubic-bezier(0.35, 0, 0.3, 1) 0.11s; } /* a little later: never a gap beside the page */
+/* A page that a swipe to the right takes away (`swipeOff` in lib/swipeBack.ts). */
+.swipe-off { touch-action: pan-y; }
 .screen-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 8px 0 18px; }
 .screen-head h2 { margin: 0; font: 400 37px/1.05 var(--head); }
 @media (max-width: 400px) { .screen-head h2 { font-size: 31px; } }
