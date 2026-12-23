@@ -83,6 +83,18 @@ const check = (what, ok, more = '') => { if (!ok) bad++; console.log(what.padEnd
       check(`${tab}: « Sélectionner » moves with its list`, f.every((s) => s.days === null ? s.button === null : s.button - s.days > 200), JSON.stringify(f.map((s) => [s.days, s.button])))
     }
 
+    // The tab not selected has a thin frame, the label covers the other exactly.
+    for (const tab of ['Par livre', 'Par jour']) {
+      await p.locator('.tabs [role=tab]', { hasText: tab }).click(); await p.waitForTimeout(800)
+      const l = await p.evaluate(() => {
+        const box = document.querySelector('.view .tabs'), on = box.querySelector('[aria-selected=true]'), off = box.querySelector('[aria-selected=false]')
+        const c = getComputedStyle(box, '::before'), left = box.getBoundingClientRect().left + (c.transform === 'none' ? 0 : new DOMMatrix(c.transform).e), r = on.getBoundingClientRect()
+        const frame = (e) => +getComputedStyle(e, '::before').opacity
+        return { at: Math.abs(left - r.left) + Math.abs(parseFloat(c.width) - r.width), on: frame(on), off: frame(off) }
+      })
+      check(`${tag}${tab}: label on its tab, a frame around the other only`, l.at < 1 && l.on === 0 && l.off > 0.4, JSON.stringify(l))
+    }
+
     // From far down the list by day: the books, without a jump.
     await p.evaluate(() => document.querySelector('.view section.screen').scrollTo(0, 900)); await p.waitForTimeout(150)
     const f = await film('Par livre'), end = f[f.length - 1]

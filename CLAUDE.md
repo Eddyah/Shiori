@@ -595,7 +595,8 @@ This file guides Claude when working in this repo.
   list replaced the other at once, or after an empty screen): the two lists slide
   side by side, by day on the left, `VIEW_TURN` 0.46 s (`showView` in
   `History.svelte`), and the paper label of the tabs goes with them (`.tabs` in
-  `app.css`: one label for both tabs, so the Carnet's Mots / Kanji too).
+  `app.css`: one label for both tabs, so the Carnet's Mots / Kanji too; the tab not selected has
+  a thin frame of the same shape, paler than the search field's, asked the same day).
   « Sélectionner » left the title: it is at the right of the first day, with the
   list it selects from (by day, and on a book's page), and comes and goes with
   it. While they move, the lists are cut to what the screen shows: whole, WebKitGTK

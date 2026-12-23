@@ -152,11 +152,16 @@ a { color: var(--shu); }
 .edge::before { content: ''; position: absolute; z-index: -1; inset: 0; background: var(--edge); -webkit-mask-box-image: var(--m-edge); pointer-events: none; }
 .edge.on::before { background: var(--strong); -webkit-mask-box-image: var(--m-label); }
 .edge.on { color: var(--on-strong); }
-.tabs, .seg { display: flex; box-shadow: inset 0 -1px 0 var(--line); }
-.tabs { margin-bottom: 14px; }
-/* Two tabs, one paper label that slides from one to the other. */
-.tabs::before, .tabs::after { right: 50%; transition: transform 0.46s cubic-bezier(0.35, 0, 0.3, 1); }
-.tabs:has(> :last-child[aria-selected='true'])::before, .tabs:has(> :last-child[aria-selected='true'])::after { transform: translateX(100%); }
+.tabs, .seg { display: flex; }
+.seg { box-shadow: inset 0 -1px 0 var(--line); }
+/* Two tabs, each in a thin frame (asked by the user on 2026-12-23: the one not
+   selected had none), and one paper label that slides from frame to frame. */
+.tabs { gap: 10px; margin-bottom: 14px; }
+.tabs button { position: relative; }
+.tabs button::before { content: ''; position: absolute; z-index: -3; inset: 0; background: var(--mute); opacity: 0.6; -webkit-mask-box-image: var(--m-edge); pointer-events: none; transition: opacity 0.12s; }
+.tabs button[aria-selected='true']::before { opacity: 0; transition-delay: 0.36s; } /* its corners showed around the label, once there */
+.tabs::before, .tabs::after { right: calc(50% + 5px); transition: transform 0.46s cubic-bezier(0.35, 0, 0.3, 1); }
+.tabs:has(> :last-child[aria-selected='true'])::before, .tabs:has(> :last-child[aria-selected='true'])::after { transform: translateX(calc(100% + 10px)); }
 .tabs button, .seg button {
   flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 4px; border: 0; background: none; color: var(--ink2);
 }
