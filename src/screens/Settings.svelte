@@ -5,6 +5,7 @@
   // Setting keys and defaults are those of src/lib/settings.ts.
   import Icon from '../lib/Icon.svelte'
   import { fold, push } from '../lib/motion'
+  import { swipeOff } from '../lib/swipeBack'
   import { settings, type Settings, type Theme } from '../lib/settings'
   import { exportSize } from '../backup'
   import { mb, runExport, runImport } from '../lib/backupText'
@@ -107,7 +108,7 @@
   let licencesOpen = $state(false)
 </script>
 
-<section class={['screen', 'settings', 'pushed', { under: advancedOpen || licencesOpen || covered }]} aria-labelledby="settings-title" transition:push|global>
+<section class={['screen', 'settings', 'pushed', 'swipe-off', { under: advancedOpen || licencesOpen || covered }]} aria-labelledby="settings-title" transition:push|global {@attach swipeOff({ below: '.view', onback: () => onclose() })}>
   <div class="asanoha" aria-hidden="true"></div>
   <header class="top">
     <button type="button" class="round" aria-label="Retour" onclick={onclose}><Icon name="back" /></button>

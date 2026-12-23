@@ -6,6 +6,7 @@
   import { onMount } from 'svelte'
   import Icon from '../lib/Icon.svelte'
   import { fold, push } from '../lib/motion'
+  import { swipeOff } from '../lib/swipeBack'
   import { DEFAULTS, settings, type Settings } from '../lib/settings'
   import { scanner } from '../scan/bridge'
 
@@ -83,7 +84,7 @@
   }
 </script>
 
-<section class="screen advanced" aria-labelledby="advanced-title" transition:push|global>
+<section class="screen advanced swipe-off" aria-labelledby="advanced-title" transition:push|global {@attach swipeOff({ below: '.settings', onback: () => onclose() })}>
   <header class="top">
     <button type="button" class="round" aria-label="Retour aux réglages" onclick={onclose}><Icon name="back" /></button>
     <h2 id="advanced-title">Avancé</h2>

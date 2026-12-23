@@ -4,6 +4,10 @@
 // finger; let go past a third of the width, or flicked, it goes back, else it
 // comes back into place. Up and down still scrolls: the first points decide.
 // `el` needs `touch-action: pan-y`, so that iOS leaves sideways moves here.
+import { flushSync } from 'svelte'
+import type { Attachment } from 'svelte/attachments'
+import { swipeEase, swipeTime } from './motion'
+
 type Handlers = {
   enabled: () => boolean
   /** The finger goes to the right: get what is under the page ready. */
@@ -70,5 +74,58 @@ export function swipeBack(el: HTMLElement, h: Handlers): () => void {
     el.removeEventListener('touchmove', move)
     el.removeEventListener('touchend', end)
     el.removeEventListener('touchcancel', cancel)
+  }
+}
+
+/** Réglages, and Avancé, Licences and the presentation over it: swiped to the
+ *  right, the page goes back one level, as its back button (asked by the user on
+ *  2026-12-23, « comme la mécanique dans l'historique »). `below` is the screen it
+ *  slid over (`push` in lib/motion.ts, `.pushed` in app.css): it comes back in step.
+ *  The page has class `swipe-off` (app.css). */
+type Off = { below: string; onback: () => void; enabled?: () => boolean }
+export const swipeOff = (o: Off): Attachment<HTMLElement> => (page) => {
+  let under: HTMLElement | null = null, settling = 0
+  const place = (x: number, d = 0, v = 0) => {
+    const t = Math.min(1, x / innerWidth), move = d ? `transform ${d}ms ${swipeEase(v)}` : 'none'
+    page.style.transition = move
+    page.style.transform = `translateX(${x}px)`
+    if (!under) return
+    under.style.transition = move
+    under.style.transform = `translateX(${(t - 1) * 70}px)`
+  }
+  const still = (e: Element | null) => !e?.getAnimations().length
+  const off = swipeBack(page, {
+    // Not while it slides in, or comes back into place.
+    enabled: () => !settling && (o.enabled?.() ?? true) && still(page) && still(document.querySelector(o.below)),
+    start: () => {
+      under = document.querySelector<HTMLElement>(o.below)
+      page.style.boxShadow = '0 0 26px rgba(0, 0, 0, 0.45)'
+      page.style.willChange = 'transform'
+    },
+    drag: place,
+    end: (back, x, speed) => {
+      const to = back ? innerWidth + 30 : 0 // 30: its shadow too
+      const dist = Math.abs(to - x), v = back ? speed : -speed, d = swipeTime(back, dist, v)
+      page.style.pointerEvents = 'none' // no tap on what is leaving
+      void page.offsetWidth // the transition starts from where the finger left
+      place(to, d, (v * d) / Math.max(1, dist))
+      settling = window.setTimeout(() => {
+        settling = 0
+        if (back) {
+          page.dataset.swiped = '1' // no second way out
+          flushSync(o.onback)
+        } else for (const k of ['transition', 'transform', 'box-shadow', 'will-change', 'pointer-events']) page.style.removeProperty(k)
+        release()
+      }, d)
+    },
+  })
+  const release = () => {
+    for (const k of ['transition', 'transform']) under?.style.removeProperty(k)
+    under = null
+  }
+  return () => {
+    off()
+    clearTimeout(settling)
+    release()
   }
 }

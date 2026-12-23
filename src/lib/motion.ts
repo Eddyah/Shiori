@@ -66,6 +66,12 @@ export const HOME_IN = 300
  *  0.34 s for the way out were « trop rapides » for the user (2026-12-23). */
 export const BOOK_IN = 540
 export const BOOK_OUT = 500
+/** A page let go after a swipe to the right (lib/swipeBack.ts), or slid away by a
+ *  tap: from the finger's speed (`v`, of the whole way in the whole time) to still. */
+export const swipeEase = (v: number) => `cubic-bezier(0.35, ${Math.min(0.9, 0.35 * Math.max(0, v)).toFixed(3)}, 0.3, 1)`
+/** … and its time for `dist` px at `v` px per ms. Tapped or let go still:
+ *  BOOK_OUT; flicked: a little faster. */
+export const swipeTime = (back: boolean, dist: number, v: number) => ms(back ? Math.min(BOOK_OUT, Math.max(380, (1.8 * dist) / Math.max(v, 0.1))) : 320)
 /** « Par jour » / « Par livre »: the two lists slide side by side, with the
  *  label of the tab (`.tabs` in app.css has the same time and easing). */
 export const VIEW_TURN = 460
@@ -98,7 +104,7 @@ export function tabOut(_: Element, { to = -1, off = false } = {}): TransitionCon
   return { duration: ms(TAB), easing: gentle, css: (_t, u) => `pointer-events:none;z-index:${off ? 10 : 9};transform:translateX(${to * u * (off ? 100 : 30)}%);will-change:transform` }
 }
 
-/** cubic-bezier(0.35, 0, 0.3, 1), as `ease(0)` in History.svelte and
+/** cubic-bezier(0.35, 0, 0.3, 1), as `swipeEase(0)` in History.svelte and
  *  `.settings` below its pages: starts and ends gently. */
 function gentle(x: number) {
   if (x <= 0 || x >= 1) return Math.min(1, Math.max(0, x))
@@ -116,9 +122,9 @@ function gentle(x: number) {
  *  back: Réglages, and Avancé, Licences and the presentation over Réglages. The
  *  page stays opaque: faded over a short way, the texts of both screens were
  *  mixed up for a moment (« pas naturel » for the user, 2026-12-23). Same speed
- *  as a book's page. */
-export function push(_: Element) {
-  return (o?: { direction: 'in' | 'out' }): TransitionConfig => ({
+ *  as a book's page. Swiped away (swipeOff in lib/swipeBack.ts), it is gone already. */
+export function push(node: Element) {
+  return (o?: { direction: 'in' | 'out' }): TransitionConfig => (node as HTMLElement).dataset.swiped ? { duration: 0 } : ({
     // In: drawn first (a line of it shows), else WebKit loses the start of the way.
     delay: o?.direction === 'in' ? ms(PUSH_WAIT) : 0,
     duration: ms(o?.direction === 'in' ? BOOK_IN : BOOK_OUT),
