@@ -106,11 +106,15 @@ This file guides Claude when working in this repo.
   their edge, thicker with more pages (`src/lib/BookSpine.svelte`; mockup
   « Accueil v3 », option B, chosen by the user on 2026-12-22; not chosen: a
   sliding row of covers). A book touched there opens (`src/lib/BookFlight.svelte`,
-  her idea; mockups « Accueil v4 », option A, and « v5 », 1.6 s, `OPEN_BOOK` in
-  `motion.ts`: 0.8 s was too fast, 3.2 s a little too slow): it leaves the shelf,
-  turns to face her, comes to the middle, opens on its last page, and its page of
-  Historique fades in over it. A tap skips it; no animation, no flight. Not
-  chosen: the pages sliding into the list; « N à travailler », the Carnet's own
+  her idea; mockups « Accueil v4 », option A, « v5 » for the speed, « v6 »,
+  option A, for the end, 2026-12-23): it leaves the shelf, turns to face her,
+  comes to the middle and opens on its last page (`OPEN_BOOK` in `motion.ts`,
+  1.2 s: twice as fast was too fast, twice as slow a little too slow), then
+  closes while going to its place at the top of its page of Historique
+  (`CLOSE_BOOK`, 0.7 s), where it is the cover; the page comes in around it.
+  Before, the open book faded while Historique came in over it: both were mixed
+  for a moment. A tap skips it; no animation, no flight. Not chosen: its page
+  growing into the screen, its page landing on its line of the list, the pages sliding into the list; « N à travailler », the Carnet's own
   count (`toWorkOn` in `src/quiz.ts`), → Quiz. Each part only if it has
   something to show; without any scan, a blank page « Ta première page ».
   « Photo » and « Ouvrir la caméra » (`#start`) on one line, same height and

@@ -97,7 +97,6 @@
   // From the home screen: a book's page in Historique, or all of them. A book
   // touched there (`el`) opens first (lib/BookFlight.svelte).
   let flying = $state.raw<{ id: string; el: HTMLElement; title: string; look?: number; pages: number; page?: ScanEntry } | null>(null)
-  let arrival = $state(220) // how long Historique takes to come in
   function openBooks(id: string | null, el?: HTMLElement) {
     const b = id && el && moving() ? $books.find((b) => b.id === id) : undefined
     if (b && el) {
@@ -107,10 +106,6 @@
     }
     openAt(id)
     resumed = tab = 'history'
-  }
-  function arriveBook(duration: number) {
-    arrival = duration
-    if (flying) openBooks(flying.id)
   }
   function openScan(e: ScanEntry, look?: PageMark | PageFind) {
     from = { tab, stack: $sheets }
@@ -141,8 +136,8 @@
     <Quiz onwords={() => (tab = 'words')} />
   </div>
 {:else if tab === 'history'}
-  <div class="view" in:viewIn={{ duration: arrival }} out:viewOut={{ fade: onScan }} onintroend={() => ((flying = null), (arrival = 220))}>
-    <History onsettings={openSettings} onopen={(e, find) => openScan(e, find ? { find } : undefined)} resume={resumed === 'history'} />
+  <div class="view" in:viewIn={{ duration: flying ? 0 : 220 }} out:viewOut={{ fade: onScan }}>
+    <History onsettings={openSettings} onopen={(e, find) => openScan(e, find ? { find } : undefined)} resume={resumed === 'history'} still={!!flying} />
   </div>
 {/if}
 
@@ -155,7 +150,7 @@
 {/if}
 
 {#if flying}
-  <BookFlight {...flying} onarrive={arriveBook} />
+  <BookFlight {...flying} onarrive={() => flying && openBooks(flying.id)} onend={() => (flying = null)} />
 {/if}
 
 <Sheets onpage={onScan ? undefined : openScan} />

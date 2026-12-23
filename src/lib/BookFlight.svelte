@@ -1,30 +1,32 @@
 <script lang="ts">
   // A book touched on the home screen opens (mockups « Accueil v4 », option A,
-  // and « v5 », chosen by the user on 2026-12-22): it leaves the shelf, turns to
-  // face her and comes to the middle, its cover opens (hinge on the right, like
-  // the Japanese-bound covers) on its last page, then its page of Historique
-  // comes in. OPEN_BOOK in motion.ts is the only duration. Everything is worked
-  // out ahead as keyframes, so that the browser goes on smoothly while
-  // Historique is being built. It lies between the home screen and Historique,
-  // which fades in over it; App takes it away once that is done, however long
-  // Historique took to appear. A tap skips to the page. With animations off, App
-  // opens the page at once and this is never shown.
-  import { onDestroy, onMount } from 'svelte'
+  // « v5 » and « v6 », option A, chosen by the user on 2026-12-22 and 23): it
+  // leaves the shelf, turns to face her and comes to the middle, its cover opens
+  // (hinge on the right, like the Japanese-bound covers) on its last page
+  // (OPEN_BOOK), then it closes while going to its place at the top of its page
+  // of Historique (CLOSE_BOOK): the cover there is this very book. Everything is
+  // worked out ahead as keyframes, so that the browser goes on smoothly while
+  // Historique is being built, hidden, a little before the book has to know
+  // where to go; if that takes longer, the book stays open meanwhile. A tap skips
+  // to the page. With animations off, App opens the page at once and this is
+  // never shown.
+  import { flushSync, onDestroy, onMount } from 'svelte'
   import { cubicInOut, cubicOut } from 'svelte/easing'
   import BookCover from './BookCover.svelte'
   import BookSpine from './BookSpine.svelte'
-  import { OPEN_BOOK } from './motion'
+  import { CLOSE_BOOK, OPEN_BOOK } from './motion'
   import { jpeg, type ScanEntry } from '../history'
 
   // el: the cover or the edge touched; page: its last page, if any.
-  // onarrive: Historique may come in, for that many ms.
-  let { el, title, look, pages, page, onarrive }: {
+  // onarrive: Historique must be there, on this book's page; onend: it is over.
+  let { el, title, look, pages, page, onarrive, onend }: {
     el: HTMLElement
     title: string
     look?: number
     pages: number
     page?: ScanEntry
-    onarrive: (duration: number) => void
+    onarrive: () => void
+    onend: () => void
   } = $props()
 
   // svelte-ignore state_referenced_locally
@@ -38,30 +40,77 @@
   const thick = edge ? from.width / s0 : 9
 
   // Parts of the movement, from 0 to 1.
-  const TURN = [0.04, 0.45]
-  const GO = 0.45
-  const OPEN = [0.325, 0.75]
-  const LEAVE = [0.675, 0.85]
-  const PAGE = 0.7
+  const TURN = [0.05, 0.6]
+  const GO = 0.6
+  const OPEN = [0.43, 1]
+  const BUILD = 0.8 // Historique is built, hidden
+  // … and of the way to its place.
+  const BACK = [0.03, 1]
+  const SHUT = [0, 0.8]
+  const PAGE = [0.14, 0.76] // Historique comes in
   const part = (t: number, a: number, b: number) => Math.min(1, Math.max(0, (t - a) / (b - a)))
   const mix = (a: number, b: number, x: number) => a + (b - a) * x
 
   let book: HTMLElement
   let lid: HTMLElement
+  let sheet: HTMLElement
   let veil: HTMLElement
 
   let pic = $state('')
   const urls: string[] = []
   const show = (b: Blob) => urls.push((pic = URL.createObjectURL(b)))
 
-  let arrived = $state(false)
+  let there = $state(0) // width of its cover in Historique, once known
   let gone = false
   let timer = 0
-  function arrive(duration: number) {
+  let arrived = false
+  function arrive() {
     if (arrived) return
     arrived = true
     clearTimeout(timer)
-    onarrive(duration)
+    // Built and measured before anything is drawn.
+    flushSync(onarrive)
+  }
+  function skip() {
+    arrive()
+    onend()
+  }
+
+  const steps = Array.from({ length: 49 }, (_, i) => i / 48)
+  const cx = innerWidth / 2 - W / 2 // opened, both pages are centred
+  const cy = innerHeight * 0.44
+  // The perspective is centred on the book: no jump when it leaves the shelf.
+  const at = (x: number, y: number, s: number, turn = 0) => {
+    const side = Math.sin((-turn * Math.PI) / 180) // 1 seen from the edge, 0 from the front
+    return `translate(${x - W / 2}px, ${y - H / 2}px) perspective(1200px) translate3d(${(-thick * s * side) / 2}px, 0px, ${(-W * s * side) / 2}px) scale3d(${s}, ${s}, ${s}) rotateY(${turn}deg)`
+  }
+  let undo = () => {}
+  // Its place at the top of its page, and the page around it.
+  function goBack(left: number) {
+    const cover = document.querySelector<HTMLElement>('.view .bookcover > *')
+    const view = cover?.closest<HTMLElement>('.view')
+    if (!cover || !view) return onend()
+    const to = cover.getBoundingClientRect()
+    there = to.width
+    cover.style.visibility = 'hidden'
+    const time = { delay: Math.max(0, left), duration: CLOSE_BOOK }
+    const run = (node: HTMLElement, frame: (t: number) => Keyframe, fill: FillMode = 'forwards') => node.animate(steps.map(frame), { ...time, fill })
+    const shut = (t: number) => cubicInOut(part(t, SHUT[0], SHUT[1]))
+    const go = (t: number) => cubicInOut(part(t, BACK[0], BACK[1]))
+    const whole = run(book, (t) => {
+      const g = go(t)
+      const s = mix(1, there / W, g)
+      return { transform: at(mix(innerWidth / 2, to.left + to.width / 2, g) - (W / 2) * s * (1 - shut(t)), mix(cy, to.top + to.height / 2, g), s) }
+    })
+    run(lid, (t) => ({ transform: `rotateY(${174 * (1 - shut(t))}deg)` }))
+    // Shut, only the cover casts a shadow, like the one it takes the place of.
+    run(sheet, (t) => ({ opacity: 1 - part(t, SHUT[1], 1) }))
+    const fade = run(view, (t) => ({ opacity: cubicInOut(part(t, PAGE[0], PAGE[1])) }), 'both')
+    undo = () => {
+      fade.cancel()
+      cover.style.visibility = ''
+    }
+    whole.onfinish = () => onend()
   }
 
   onMount(() => {
@@ -77,49 +126,45 @@
         })
         .catch(() => {})
     }
-    const steps = Array.from({ length: 49 }, (_, i) => i / 48)
     const x0 = from.left + from.width / 2
     const y0 = from.top + from.height / 2
     const run = (node: HTMLElement, frame: (t: number) => Keyframe) => node.animate(steps.map(frame), { duration: OPEN_BOOK, fill: 'both' })
     const opened = (t: number) => cubicInOut(part(t, OPEN[0], OPEN[1]))
-    run(book, (t) => {
+    const whole = run(book, (t) => {
       const go = part(t, 0, GO)
       const turn = edge ? -90 * (1 - cubicInOut(part(t, TURN[0], TURN[1]))) : 0
-      const side = Math.sin((-turn * Math.PI) / 180) // 1 seen from the edge, 0 from the front
-      const s = mix(s0, 1, cubicInOut(go)) * (1 + 0.1 * part(t, 0.7, 1))
-      // Up out of the row first, then towards the middle; opened, both pages are centred.
-      const x = mix(x0, innerWidth / 2, cubicInOut(go)) - (W / 2) * opened(t)
-      const y = mix(y0, innerHeight * 0.44, cubicOut(go))
-      return {
-        // The perspective is centred on the book: no jump when it leaves the shelf.
-        transform: `translate(${x - W / 2}px, ${y - H / 2}px) perspective(1200px) translate3d(${(-thick * s * side) / 2}px, 0px, ${(-W * s * side) / 2}px) scale3d(${s}, ${s}, ${s}) rotateY(${turn}deg)`,
-      }
+      // Up out of the row first, then towards the middle.
+      return { transform: at(mix(x0, innerWidth / 2, cubicInOut(go)) - (W / 2) * opened(t), mix(y0, cy, cubicOut(go)), mix(s0, 1, cubicInOut(go)), turn) }
     })
     run(lid, (t) => ({ transform: `rotateY(${174 * opened(t)}deg)` }))
-    run(book.parentElement!, (t) => ({ opacity: 1 - part(t, LEAVE[0], LEAVE[1]) }))
-    run(veil, (t) => ({ opacity: 0.75 * part(t, 0, 0.375) }))
-    timer = window.setTimeout(() => arrive(OPEN_BOOK * (1 - PAGE)), OPEN_BOOK * PAGE)
+    // The home screen is gone when Historique comes in: never both at once.
+    run(veil, (t) => ({ opacity: 0.75 * part(t, 0, 0.5) + 0.25 * part(t, 0.8, 1) }))
+    timer = window.setTimeout(() => {
+      arrive()
+      goBack(OPEN_BOOK - Number(whole.currentTime))
+    }, OPEN_BOOK * BUILD)
   })
   onDestroy(() => {
     gone = true
     clearTimeout(timer)
+    undo()
     urls.forEach((u) => URL.revokeObjectURL(u))
     el.style.visibility = ''
   })
 </script>
 
-{#if !arrived}
-  <!-- Over everything, tab bar included. -->
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="tap" aria-hidden="true" onclick={() => arrive(1)}></div>
-{/if}
+<!-- Over everything, tab bar included. -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="tap" aria-hidden="true" onclick={skip}></div>
+<div class="veil" aria-hidden="true" bind:this={veil}></div>
 <div class="flight" aria-hidden="true">
-  <div class="veil" bind:this={veil}></div>
   <div class="stage">
     <div class="book" bind:this={book} style:width={`${W}px`} style:height={`${H}px`}>
-      <div class="page paper">{#if pic}<img src={pic} alt="" />{/if}</div>
+      <div class="page paper" bind:this={sheet}>{#if pic}<img src={pic} alt="" />{/if}</div>
       <div class="lid" bind:this={lid}>
-        <div class="face"><div class="big" style:zoom={W / wide} style:width={`${wide}px`}><BookCover {title} {look} /></div></div>
+        <!-- Drawn at the size it has where it comes from, then where it goes: its
+             title is not enlarged with it. Changed while it faces away. -->
+        <div class="face"><div class="big" style:zoom={W / (there || wide)} style:width={`${there || wide}px`}><BookCover {title} {look} /></div></div>
         <div class="face inside paper"></div>
       </div>
       {#if edge}
@@ -131,9 +176,9 @@
 
 <style>
   .tap { position: fixed; inset: 0; z-index: 40; touch-action: none; }
-  /* Under the screens (.view, 10). */
-  .flight { position: fixed; inset: 0; z-index: 9; overflow: hidden; pointer-events: none; }
-  .veil { position: absolute; inset: 0 0 var(--tabbar-h); background: var(--bg); opacity: 0; }
+  /* The screens (.view, 10) come in between: over the home screen, under the book. */
+  .veil { position: fixed; inset: 0 0 var(--tabbar-h); z-index: 9; background: var(--bg); opacity: 0; pointer-events: none; }
+  .flight { position: fixed; inset: 0; z-index: 11; overflow: hidden; pointer-events: none; }
   .stage { position: absolute; inset: 0; }
   .book { position: absolute; left: 0; top: 0; transform-style: preserve-3d; -webkit-transform-style: preserve-3d; will-change: transform; }
   .page, .lid, .edge-face { position: absolute; top: 0; height: 100%; }

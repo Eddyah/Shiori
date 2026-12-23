@@ -38,7 +38,7 @@
   import Undo from '../lib/Undo.svelte'
   import { addBook, books, comesFrom, loadBooks, removeBook, renameBook, setScansBook, type Book } from '../books'
 
-  let { onsettings, onopen, resume = false }: { onsettings: () => void; onopen: (e: ScanEntry, find?: string) => void; resume?: boolean } = $props()
+  let { onsettings, onopen, resume = false, still = false }: { onsettings: () => void; onopen: (e: ScanEntry, find?: string) => void; resume?: boolean; still?: boolean } = $props()
   void loadScans()
   void loadMyWords()
   void loadBooks()
@@ -340,7 +340,7 @@
     {/if}
   {:else}
     {#if view === 'books'}
-      <div class="bookhead" in:viewIn|global={{ duration: 300 }}>
+      <div class="bookhead" in:viewIn|global={{ duration: still ? 0 : 300 }}>
         <div class="bookbar">
           <button type="button" class="back" onclick={() => (openBook = null)}><Icon name="back" size={18} />Livres</button>
           {#if book}
