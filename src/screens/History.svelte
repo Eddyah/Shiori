@@ -21,7 +21,8 @@
   // (src/lib/BookCover.svelte). Filing scans made visible the same day (she had
   // not found « Modifier » → « Ranger »; mockup validated): a ribbon at the
   // right of each scan (src/lib/Ribbon.svelte), its book's or empty, opens the books; a
-  // book's page has « Ajouter des pages » (src/lib/AddPages.svelte).
+  // book's page has « Ajouter des pages » (src/lib/AddPages.svelte). « Sans livre » is
+  // a paper pocket (src/lib/Pocket.svelte, 2026-12-23), and its page has « Ranger ces pages ».
   import { flushSync, onDestroy, onMount, tick, untrack } from 'svelte'
   import Icon from '../lib/Icon.svelte'
   import SearchField from '../lib/SearchField.svelte'
@@ -35,6 +36,7 @@
   import AddPages from '../lib/AddPages.svelte'
   import BookCover from '../lib/BookCover.svelte'
   import BookPicker from '../lib/BookPicker.svelte'
+  import Pocket from '../lib/Pocket.svelte'
   import Ribbon from '../lib/Ribbon.svelte'
   import Undo from '../lib/Undo.svelte'
   import { addBook, books, comesFrom, loadBooks, removeBook, renameBook, setScansBook, type Book } from '../books'
@@ -81,6 +83,17 @@
     return u
   }
   onDestroy(() => urls.forEach((u) => URL.revokeObjectURL(u)))
+  // The front page of the « Sans livre » pocket is shown larger than a
+  // thumbnail: the kept image, one at a time.
+  let large: { id: string; url: string } | undefined
+  const largeUrl = (e: ScanEntry) => {
+    if (large?.id !== e.id) {
+      if (large) URL.revokeObjectURL(large.url)
+      large = { id: e.id, url: URL.createObjectURL(e.image) }
+    }
+    return large.url
+  }
+  onDestroy(() => large && URL.revokeObjectURL(large.url))
 
   const found = $derived(query.trim() ? $scans.filter((e) => inLines(e.items, query)) : $scans)
   const inBook = (e: ScanEntry, id: string) => (id ? e.book === id : !e.book || !$books.some((b) => b.id === e.book))
@@ -285,8 +298,19 @@
     else next.add(e.id)
     picked = next
   }
+  // « Ranger ces pages » of « Sans livre »: all ticked, she takes off those she
+  // does not want, then picks the book. Nothing is erased from there.
+  let sorting = $state(false)
+  function sortLoose() {
+    const ids = shown.map((e) => e.id)
+    if (ids.length === 1) return pickBook(ids)
+    toggleEdit()
+    sorting = true
+    picked = new Set(ids)
+  }
   function toggleEdit() {
     editing = !editing
+    sorting = false
     erasing = false
     done = ''
     picked = new Set()
@@ -329,6 +353,9 @@
   <span class="photo paper">
     <img class="thumb" src={thumbUrl(e)} alt="" />
   </span>
+{/snippet}
+{#snippet pocket()}
+  <Pocket pages={loose.slice(0, 5).map(thumbUrl)} front={loose[0] && largeUrl(loose[0])} count={loose.length} />
 {/snippet}
 {#snippet mark(e: ScanEntry, b: Book | undefined)}
   <button type="button" transition:widen class={['mark', { has: b }]} aria-label={b ? `Livre : ${b.title}. Changer de livre` : 'Ranger dans un livre'} onclick={() => pickBook([e.id])}>
@@ -405,7 +432,7 @@
         {#if loose.length}
           <li>
             <button type="button" onclick={() => enterBook('')}>
-              <span class="loose" aria-hidden="true">{#each loose.slice(0, 2).reverse() as e (e.id)}{@render photo(e)}{/each}</span>
+              {@render pocket()}
               <span class="bt">Sans livre</span>
               <span class="m">{plural(loose.length, 'scan')}</span>
             </button>
@@ -460,7 +487,16 @@
           {/if}
           {#if done}<p class="note" role="status" transition:fold>{done}</p>{/if}
         {:else}
-          <h3 class="booktitle dim">Sans livre</h3>
+          <div class="bookrow">
+            <div class="bookcover">{@render pocket()}</div>
+            <div class="bookinfo">
+              <h3 class="booktitle">Sans livre</h3>
+              {#if loose.length}<p class="m">{plural(loose.length, 'scan')} à ranger</p>{/if}
+            </div>
+          </div>
+          {#if loose.length && !editing}
+            <button type="button" class="btn seal addpages" transition:fold onclick={sortLoose}><Icon name="bookmark" size={18} />{loose.length > 1 ? 'Ranger ces pages' : 'Ranger cette page'}</button>
+          {/if}
         {/if}
       </div>
     {/if}
@@ -471,7 +507,7 @@
         <p>Chaque lecture (photo, image figée, ou caméra immobile sur une page) est gardée ici avec une image réduite. La toucher la rouvre avec ses furigana et ses mots, sans relire la page. Les 200 dernières sont gardées.</p>
       </div>
     {:else if !shown.length}
-      <p class="none">{query.trim() ? `Aucun scan ne contient « ${query.trim()} ».` : 'Aucun scan dans ce livre pour l’instant.'}</p>
+      <p class="none">{query.trim() ? `Aucun scan ne contient « ${query.trim()} ».` : openBook ? 'Aucun scan dans ce livre pour l’instant.' : 'Toutes tes pages sont dans un livre.'}</p>
     {:else}
       {#each days as d (d.key)}
         <div transition:leave|global>
@@ -504,6 +540,9 @@
       <p>Effacer {shown.length > 1 ? `ces ${shown.length} scans` : 'ce scan'} de l’historique ? Tes mots restent dans le carnet.</p>
       <button type="button" class="btn ghost" onclick={() => (erasing = false)}>Annuler</button>
       <button type="button" class="btn seal" onclick={() => eraseSoftly(shown.map((e) => e.id))}>Tout effacer</button>
+    {:else if sorting}
+      <button type="button" class="btn seal file" disabled={!picked.size} onclick={() => pickBook([...picked])}><Icon name="bookmark" size={18} />{picked.size ? `Ranger ${plural(picked.size, 'page')} dans un livre` : 'Ranger dans un livre'}</button>
+      <button type="button" class="btn ghost file" onclick={() => (picked = new Set(picked.size ? [] : shown.map((e) => e.id)))}>{picked.size ? 'Tout décocher' : 'Tout cocher'}</button>
     {:else if view === 'books' && openBook}
       <button type="button" class="btn seal file" disabled={!picked.size} onclick={() => takeOut([...picked])}><Icon name="close" size={18} />{picked.size ? `Retirer ${plural(picked.size, 'page')} du livre` : 'Retirer du livre'}</button>
       <button type="button" class="btn ghost file" disabled={!picked.size} onclick={() => pickBook([...picked])}>Ranger dans un autre livre</button>
@@ -550,15 +589,10 @@
   .new { display: flex; gap: 8px; margin-bottom: 12px; }
   .new input { flex: 1; min-width: 0; height: 46px; padding: 0 14px; }
   .new .btn { min-height: 46px; padding: 0 14px; font-size: 18px; }
-  .dim { color: var(--ink2); font-weight: 600; }
   .books { list-style: none; margin: 20px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 24px 20px; }
   .books button { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
   .bt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; margin: 10px 2px 0; overflow: hidden; overflow-wrap: anywhere; font: 400 18px/1.25 var(--head); }
   .books .m { margin: 0 2px; }
-  .loose { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 3 / 4; border: 1.5px dashed var(--line); border-radius: 5px; }
-  .loose .photo { position: absolute; transform: rotate(5deg) translate(12px, -4px); }
-  .loose .photo + .photo { transform: rotate(-7deg) translate(-12px, 6px); }
-  .loose .photo:only-child { transform: rotate(-3deg); }
   .bookhead { margin-bottom: 6px; }
   .bookbar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
   .more { position: relative; z-index: 3; }

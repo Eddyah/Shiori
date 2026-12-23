@@ -344,8 +344,8 @@ This file guides Claude when working in this repo.
   - Historique (mockup validated 2026-12-22): asanoha behind the title; each
     scan is mounted on cream paper, laid a little askew; « Par livre » shows the books as
     Japanese-bound covers in two columns (`src/lib/BookCover.svelte`: 6
-    colours `--c0` to `--c5`, one motif each, title on a paper slip), and « Sans livre » as a dashed tile
-    with two of its scans; a book's page has its cover, « Ajouter des pages » as its main button, and
+    colours `--c0` to `--c5`, one motif each, title on a paper slip), and « Sans livre » as a paper
+    pocket (below); a book's page has its cover, « Ajouter des pages » as its main button, and
     Renommer / Supprimer le livre in a « … » menu. A book keeps its cover: `look` (0 to 5) in the database, the
     least used one when it is created, given at load to older books. Local
     screenshots: the fallback font of the cloud machine (WenQuanYi) stacks
@@ -358,6 +358,16 @@ This file guides Claude when working in this repo.
     and motif, the first sign of its title, « + » without a book. On every cover
     of « Par livre »: cream paper, the number of pages in the book's colour
     (option D of v3, her mix of A's shape and B's blossom).
+  - « Sans livre » (`src/lib/Pocket.svelte`; the dashed tile with two small scans
+    looked empty; mockup « Historique v4 », option B, chosen by the user on
+    2026-12-23): a raw paper pocket the size of a cover, its last scans sticking
+    out (1, 3 or 5 of them; the front one is the kept image, the others
+    thumbnails), their number in a vermilion plum blossom (`Blossom.svelte`,
+    shared with the ribbons), a colour no book has. Its page has the pocket at the
+    top and « Ranger ces pages »: all of them ticked, « Tout décocher », then the
+    books; no « Effacer » there, « Sélectionner » has it. Only one scan: straight
+    to the books. Not chosen: a sheaf tied with a cord (A), a book not sewn yet
+    (C). Test: `scripts/test/pocket.cjs` (both themes).
   Motifs and fibres are SVG tiles written by `scripts/gen-patterns.py` into
   `src/assets/patterns/` (no bitmap: images are banned from the repo), used as
   CSS masks. The scan screen, the panel and the page are unchanged. Not
@@ -1160,7 +1170,7 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     what is mastered: `scripts/test/mastered.cjs`. Examples on the word
     sheet: `scripts/test/examples.cjs` (both themes). Carnet and
     dictionary search: `scripts/test/search.cjs`. Books:
-    `scripts/test/books.cjs`. « Voir la page », pages of a book swiped, « Annuler »
+    `scripts/test/books.cjs`. « Sans livre » and its page: `scripts/test/pocket.cjs` (both themes). « Voir la page », pages of a book swiped, « Annuler »
     in the Carnet: `scripts/test/pages.cjs`; « Vu dans 3 pages »: `scripts/test/seen.cjs` (both themes).
     Correcting a misread character: `scripts/test/correct.cjs` (both themes, and `live`).
     Copying: `scripts/test/copy.cjs` (both themes). Search in Historique

@@ -5,18 +5,13 @@
   // sign of the title in the blossom, or « + » without a book. On a cover
   // (`pages`): cream paper, the number of pages in a blossom of the book's
   // colour. Decoration: what it says is written or labelled next to it.
+  import Blossom from './Blossom.svelte'
   import { MOTIFS } from './motifs'
 
   let { title, look = 0, pages }: { title?: string; look?: number; pages?: number } = $props()
   const i = $derived(look % MOTIFS.length)
   const sign = $derived(pages !== undefined ? String(pages) : title ? ([...title.trim()][0] ?? '').toUpperCase() : '+')
   const kind = $derived(pages !== undefined ? 'count' : title ? 'has' : 'no')
-  // A plum blossom: 5 petals and a heart. A fine line follows its edge.
-  const petals = Array.from({ length: 5 }, (_, k) => {
-    const a = -Math.PI / 2 + (k * Math.PI * 2) / 5
-    return { x: 7.4 * Math.cos(a), y: 7.4 * Math.sin(a) }
-  })
-  const LAYERS = [['var(--petal)', 1.04], ['var(--edge)', 0.88], ['var(--petal)', 0.835]] as const
   const TILE = [22, 20, 11, 14, 14, 12] // width of each motif, in points
 </script>
 
@@ -27,12 +22,7 @@
     {#if kind === 'no'}
       <circle class="empty" cx="17" cy="36" r="12" />
     {:else}
-      {#each LAYERS as [fill, k]}
-        <g style:fill={fill} transform="translate(17 36) scale({k})">
-          {#each petals as p}<circle cx={p.x} cy={p.y} r="7.1" />{/each}
-          <circle r="9" />
-        </g>
-      {/each}
+      <g transform="translate(17 36)"><Blossom /></g>
     {/if}
   </svg>
   <span class={['sign', { l: sign.length === 3, xl: sign.length > 3 }]} lang="ja">{sign}</span>
