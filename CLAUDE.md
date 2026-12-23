@@ -262,10 +262,13 @@ This file guides Claude when working in this repo.
   `scripts/test/quizleave.cjs` (both themes).
 - Smooth transitions (asked by the user on 2026-12-21: switching tabs and
   closing a sheet were abrupt), `src/lib/motion.ts`, all shortened to 0
-  with « reduce motion »: a tab's screen fades in while rising 10 pt over the
-  previous one (which stays still under it; towards the scanner it fades
-  out over the camera, and the scanner is hidden only once the next screen
-  is in); Réglages and its pages slide over the previous screen (`push`, below); the tab bar slides down for a
+  with « reduce motion »: a tab's screen slides in from its side, in the
+  order of the tab bar, opaque, in 0.3 s (`TAB`, `tabIn` / `tabOut`; agreed with
+  the user on 2026-12-23, who saw two screens mixed up in the 0.22 s cross-fade
+  used before). The previous one moves 30 % aside under it; towards the scanner
+  it slides off over the camera, which does not move, and the scanner is hidden
+  only once the next screen is in. Pages opened from a list keep their own fade
+  (below); Réglages and its pages slide over the previous screen (`push`, below); the tab bar slides down for a
   frozen image or a photo and back; sheets slide up in 0.29 s (the user's
   own figure, 2026-12-22, after trying 0.3, 0.48, 0.4, 0.35 and 0.27 s), and down in 0.21 s;
   moving to another sheet of the stack (word → kanji) slides its content

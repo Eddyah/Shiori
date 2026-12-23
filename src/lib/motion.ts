@@ -64,20 +64,32 @@ export const BOOK_OUT = 500
  *  label of the tab (`.tabs` in app.css has the same time and easing). */
 export const VIEW_TURN = 460
 
-/** A tab's screen comes in: fades in while rising a few points. */
+/** A block or a screen comes in: fades in while rising a few points. */
 export function viewIn(_: Element, { y = 10, duration = 220 } = {}): TransitionConfig {
   return { duration: ms(duration), easing: cubicOut, css: (t, u) => `opacity:${t};transform:translateY(${u * y}px)` }
 }
 
-/** A tab's screen goes away. Towards the scanner it fades out over the
- *  camera; towards another screen it stays still under the new one, which
- *  fades in on top (two screens fading together would flash the background). */
+/** A list goes away as a page opens from it: it fades out over the page. */
 export function viewOut(_: Element, { fade = true, duration = 200, soft = false } = {}): TransitionConfig {
   return {
     duration: ms(duration),
     easing: soft ? cubicInOut : cubicIn, // soft: a page opens under it
     css: (t) => `pointer-events:none;z-index:9;opacity:${fade ? t : 1}`,
   }
+}
+
+/** From tab to tab: short, they are touched often (0.3 s without mixing the
+ *  screens up, agreed with the user on 2026-12-23; a 0.22 s cross-fade before). */
+export const TAB = 300
+/** A tab's screen comes in from its side, `from` 1 = right, -1 = left, 0 = not
+ *  at all (its page goes away over it). It stays opaque. */
+export function tabIn(_: Element, { from = 1 } = {}): TransitionConfig {
+  return { duration: from ? ms(TAB) : 0, easing: gentle, css: (_t, u) => `transform:translateX(${from * u * 100}%);will-change:transform` }
+}
+/** … and leaves on the other side: a little way under the next one, or, towards
+ *  the scanner (`off`), all the way over it, since the camera does not move. */
+export function tabOut(_: Element, { to = -1, off = false } = {}): TransitionConfig {
+  return { duration: ms(TAB), easing: gentle, css: (_t, u) => `pointer-events:none;z-index:${off ? 10 : 9};transform:translateX(${to * u * (off ? 100 : 30)}%);will-change:transform` }
 }
 
 /** cubic-bezier(0.35, 0, 0.3, 1), as `ease(0)` in History.svelte and

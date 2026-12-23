@@ -18,7 +18,7 @@
   import Sheets from './lib/sheets/Sheets.svelte'
   import BookFlight from './lib/BookFlight.svelte'
   import { books } from './books'
-  import { moving, PAGE_IN, PAGE_OUT, viewIn, viewOut } from './lib/motion'
+  import { moving, PAGE_IN, PAGE_OUT, tabIn, tabOut, viewIn, viewOut } from './lib/motion'
 
   let tab = $state<Tab>('scan')
   // Another tab in the middle of a quiz: the quiz asks first (Quiz.svelte).
@@ -30,7 +30,6 @@
     else go()
   }
   let settingsOpen = $state(false)
-  // A screen left for the scanner fades out over the camera (lib/motion.ts).
   const onScan = $derived(tab === 'scan')
   let scanMode = $state<ScanMode>('intro')
   // Frozen image or photo: full screen, without the tab bar.
@@ -98,7 +97,18 @@
     pagingTimer = setTimeout(() => (paging = 0), duration + 100)
   }
   const back = { duration: PAGE_OUT, y: 0 }
-  const goes = $derived({ fade: onScan, duration: paging || 200, soft: !!paging })
+  // From tab to tab, the screens slide the way the tabs are laid out; a page
+  // opened or left fades (lib/motion.ts).
+  const ORDER: Tab[] = ['scan', 'words', 'quiz', 'history']
+  let was: Tab = 'scan' // the tab before this one
+  $effect.pre(() => {
+    const t = tab
+    return () => (was = t)
+  })
+  const comes = (node: Element, { own }: { own: Tab }) =>
+    flying ? { duration: 0 } : paging ? viewIn(node, back) : tabIn(node, { from: Math.sign(ORDER.indexOf(own) - ORDER.indexOf(was)) })
+  const goes = (node: Element, { own }: { own: Tab }) =>
+    paging ? viewOut(node, { fade: onScan, duration: paging, soft: true }) : tabOut(node, { to: Math.sign(ORDER.indexOf(own) - ORDER.indexOf(tab)), off: onScan })
   void scanner.then((api) =>
     api.onLeave(() => {
       page(PAGE_OUT)
@@ -147,17 +157,17 @@
   onquiz={() => (tab = 'quiz')}
 />
 
-<!-- Each tab's screen fades in over the previous one (see lib/motion.ts). -->
+<!-- Each tab's screen slides in beside the previous one (see lib/motion.ts). -->
 {#if tab === 'words'}
-  <div class={["view", "pushed", { under: settingsOpen }]} in:viewIn={paging ? back : {}} out:viewOut={goes}>
+  <div class={["view", "pushed", { under: settingsOpen }]} in:comes={{ own: 'words' }} out:goes={{ own: 'words' }}>
     <Words onsettings={openSettings} onquiz={() => (tab = 'quiz')} resume={resumed === 'words'} />
   </div>
 {:else if tab === 'quiz'}
-  <div class={["view", "pushed", { under: settingsOpen }]} in:viewIn out:viewOut={goes}>
+  <div class={["view", "pushed", { under: settingsOpen }]} in:comes={{ own: 'quiz' }} out:goes={{ own: 'quiz' }}>
     <Quiz bind:this={quiz} onwords={() => (tab = 'words')} />
   </div>
 {:else if tab === 'history'}
-  <div class={["view", "pushed", { under: settingsOpen }]} in:viewIn={flying ? { duration: 0 } : paging ? back : {}} out:viewOut={goes}>
+  <div class={["view", "pushed", { under: settingsOpen }]} in:comes={{ own: 'history' }} out:goes={{ own: 'history' }}>
     <History onsettings={openSettings} onopen={(e, find) => openScan(e, find ? { find } : undefined)} resume={resumed === 'history'} still={!!flying} />
   </div>
 {/if}
