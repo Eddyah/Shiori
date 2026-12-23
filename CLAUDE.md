@@ -10,6 +10,15 @@ This file guides Claude when working in this repo.
 - The app's user interface stays in French.
 - Replies to the user (chat) are in French, and say « repo », never « dépôt ».
 
+## Nothing added without telling the user first
+
+Rule set by the user on 2026-12-23 (« Si tu rajoutes qqch, préviens-moi avant de
+le faire »), after a number of pages under the books of the home screen that she
+had not asked for. Anything visible in the app that she did not ask for (a text, a
+number, an icon, a button, a setting, an animation): tell her and wait for her
+answer **before** adding it, in a mockup as in the app. A mockup she validates
+does not count as her asking for a detail nobody pointed out to her.
+
 ## Branches
 
 - Each task works on its own branch (`claude/…`), so a fix can be tested
@@ -115,7 +124,8 @@ This file guides Claude when working in this repo.
   that slides sideways with all of them, the latest one as a cover, the others on
   their edge, thicker with more pages (`src/lib/BookSpine.svelte`; mockup
   « Accueil v3 », option B, chosen by the user on 2026-12-22; not chosen: a
-  sliding row of covers). A book touched there opens (`src/lib/BookFlight.svelte`,
+  sliding row of covers). No number of pages under the books: Claude had added
+  it, the user had it removed (« trop chargé », 2026-12-23). A book touched there opens (`src/lib/BookFlight.svelte`,
   her idea; mockups « Accueil v4 », option A, « v5 » for the speed, « v6 »,
   option A, for the end, 2026-12-23): it leaves the shelf, turns to face her,
   comes to the middle and opens on its last page (`OPEN_BOOK` in `motion.ts`,

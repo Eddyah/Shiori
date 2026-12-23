@@ -105,6 +105,8 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(74), ok ? 
   check('its sharp image (640 px)', await p.locator('#intro .pic img').evaluate((i) => i.complete && i.naturalHeight === 640))
   const names = await p.locator('#intro .shelf button').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label')))
   check(`4 books, latest first (${names.join(' · ')})`, names.join('|') === '夏の雲, 3 pages|夜の海辺, 2 pages|駅前の猫, 0 page|Vieux livre, 0 page')
+  const under = await p.locator('#intro .shelf button').evaluateAll((l) => l.filter((e) => /\d|page/.test(e.innerText)).length)
+  check('no number of pages under them', under === 0)
   check('the latest one shows its cover, the others stand on their edge', (await p.locator('#intro .shelf .cover').count()) === 1 && (await p.locator('#intro .shelf .spine').count()) === 3)
   check(`${await txt('#intro .work h2')}`, (await txt('#intro .work h2')) === '3 à travailler')
   await aligned(p, 'every day')
