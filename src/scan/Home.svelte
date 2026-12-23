@@ -222,6 +222,8 @@
     transition: opacity 0.22s ease, display 0.22s allow-discrete;
   }
   :global(#intro[hidden]) { opacity: 0; pointer-events: none; }
+  /* Over a page that opens: as long as PAGE_IN (lib/motion.ts). */
+  :global(#intro[data-leaving]) { pointer-events: none; transition-duration: 0.42s; transition-timing-function: ease-in-out; }
   @starting-style { #intro { opacity: 0; } }
   .page {
     position: relative; isolation: isolate; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;

@@ -22,7 +22,7 @@ import { kanjiInfo, kanjiLevel } from '../kanji'
 import { masteredFrom, masteredMask, rubyMastered, signature, type Mastered } from './mastered'
 import { IMAGE_SIDE, THUMB_SIDE, japaneseCount, jpeg, loadScans, newScanId, putScan, samePage, scans, type ScanEntry } from '../history'
 import { bookPages, books, rightToLeft } from '../books'
-import { moving, ms, release, RELEASE } from '../lib/motion'
+import { moving, ms, PAGE_IN, PAGE_OUT, release, RELEASE } from '../lib/motion'
 
 // First of all: report of the previous crash, if there was one.
 const crash = startJournal()
@@ -435,7 +435,8 @@ let openingFromHome = false
 let pausedByTab = false // camera parked while another tab is shown
 function syncHome() {
   const home = mode === 'intro' || (mode === 'off' && !pausedByTab) || (mode === 'live' && openingFromHome)
-  $('intro').hidden = !home
+  // Fading out over a page that opens (`openScan`): hidden once that is done.
+  if ($('intro').dataset.leaving === undefined) $('intro').hidden = !home
   bar.hidden = home
 }
 const modeListeners: ((m: ScanMode) => void)[] = []
@@ -1685,6 +1686,7 @@ function updateAutoSheet() {
   }
 }
 
+let panelIn: Animation | null = null // the panel coming up
 function refreshSheet() {
   if (!sheetMode) return
   const list = sheetMode === 'auto' ? tightBubbles : [focusedBubble()].filter((b): b is Bubble => !!b)
@@ -1692,8 +1694,14 @@ function refreshSheet() {
   const key = list.map((b) => `${b.num}:${b.text}`).join('|') + `#${settings.known}#${masteredSig}`
   // Opening: slides up, without a bounce (removed at the user's request on
   // 2026-12-21).
-  if (sheet.hidden && moving())
-    sheet.animate([{ transform: 'translateY(48px)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }], { duration: 190, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' })
+  if (sheet.hidden && moving()) {
+    panelIn = sheet.animate([{ transform: 'translateY(48px)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }], {
+      // With a page that opens: once it is nearly in place.
+      ...(entering ? { duration: 300, delay: PAGE_IN * 0.5, fill: 'backwards' as const } : { duration: 190 }),
+      easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)',
+    })
+    if (entering) panelIn.pause() // until the page starts to move, with it
+  }
   stopLeaving()
   sheet.hidden = false
   sheet.classList.toggle('peek', peeking())
@@ -2398,7 +2406,7 @@ function slideOut(speed: number) {
 // dismiss: it does not open again by itself for these bubbles.
 function closeSheet(byUser = true, speed = 0, dismiss = byUser) {
   if (byUser) slideOut(speed)
-  else stopLeaving()
+  else if (!ghost) stopLeaving()
   dragDy = 0
   if (dismiss && sheetMode === 'auto') for (const b of tightBubbles) dismissed.add(b.text)
   sheetSeq++
@@ -2739,8 +2747,35 @@ function layScan(e: ScanEntry, bitmap: ImageBitmap) {
   draw()
   lastText = e.text
 }
-async function openScan(e: ScanEntry, look?: PageMark | PageFind) {
+// The page is decoded and laid out before anything moves: done during the
+// transition, that work (0.1 s and more) made it jerk. Then the list or the home
+// screen fades out over it while it grows into place, and the panel comes up.
+let entering = false
+let homeTimer: ReturnType<typeof setTimeout> | undefined
+function homeLeft() {
+  clearTimeout(homeTimer)
+  if ($('intro').dataset.leaving === undefined) return
+  delete $('intro').dataset.leaving
+  syncHome()
+}
+const nextFrame = () => new Promise((r) => requestAnimationFrame(r))
+async function openScan(e: ScanEntry, look?: PageMark | PageFind): Promise<boolean> {
   const gen = ++photoGen
+  let bitmap: ImageBitmap | null = null
+  let error = ''
+  try {
+    bitmap = await createImageBitmap(e.image)
+  } catch (err) {
+    error = `Image illisible (${err instanceof Error ? err.message : err})`
+  }
+  if (gen !== photoGen) {
+    bitmap?.close()
+    return false
+  }
+  dropGhost()
+  const home = $('intro')
+  const overHome = !!bitmap && moving() && !home.hidden && !stageEl_.classList.contains('inactive')
+  if (overHome) home.dataset.leaving = ''
   setMode('photo')
   setFromHistory(true)
   dropHold()
@@ -2751,19 +2786,59 @@ async function openScan(e: ScanEntry, look?: PageMark | PageFind) {
   draw()
   freezeBtn.textContent = 'Caméra'
   freezeBtn.classList.add('on')
-  setStatus('')
-  let bitmap: ImageBitmap
-  try {
-    bitmap = await createImageBitmap(e.image)
-  } catch (err) {
-    if (gen === photoGen) setStatus(`Image illisible (${err instanceof Error ? err.message : err})`)
-    return
-  }
-  if (gen !== photoGen) return bitmap.close()
+  setStatus(error)
+  if (!bitmap) return true
   rotateBtn.hidden = true
+  entering = moving()
   layScan(e, bitmap)
   if (look) 'find' in look ? showFound(look.find) : markWord(look)
   log('scan rouvert depuis l\u2019historique')
+  if (!entering) return true
+  // Two frames for that work, shown under the list or the home screen, before
+  // anything moves. (Data attributes: Svelte rewrites the stage's classes.)
+  stageEl_.dataset.paging = 'in'
+  await nextFrame()
+  await nextFrame()
+  entering = false
+  if (panelIn?.playState === 'paused') panelIn.play()
+  setTimeout(() => stageEl_.dataset.paging === 'in' && delete stageEl_.dataset.paging, PAGE_IN)
+  for (const c of [still, overlay]) c.animate([{ scale: '0.94' }, { scale: '1' }], { duration: PAGE_IN, easing: 'cubic-bezier(0.25, 0.6, 0.2, 1)' })
+  if (overHome) {
+    home.hidden = true // its own fade (Home.svelte), as long as the list's
+    clearTimeout(homeTimer)
+    homeTimer = setTimeout(homeLeft, PAGE_IN + 50)
+  }
+  return true
+}
+
+// ✕ on that page: a picture of it stays under the list that fades back in (it
+// used to turn black first), or fades out over the home screen.
+let ghost: HTMLCanvasElement | null = null
+let ghostTimer: ReturnType<typeof setTimeout> | undefined
+function dropGhost() {
+  clearTimeout(ghostTimer)
+  delete stageEl_.dataset.paging
+  if (!ghost) return
+  ghost.remove()
+  ghost.width = ghost.height = 0 // iOS frees its memory at once
+  ghost = null
+}
+function leaveGhost() {
+  dropGhost()
+  homeLeft() // closed while the home screen was still fading out
+  if (!moving() || still.hidden || !still.width) return
+  const g = document.createElement('canvas')
+  g.className = 'page-ghost'
+  g.width = still.width
+  g.height = still.height
+  const ctx = g.getContext('2d')!
+  for (const c of [still, overlay]) if (c.width) ctx.drawImage(c, 0, 0, g.width, g.height)
+  g.style.transform = still.style.transform
+  stageEl_.append(g)
+  stageEl_.dataset.paging = 'out'
+  ghost = g
+  g.animate([{ scale: '1', opacity: 1 }, { scale: '0.96', opacity: 0 }], { duration: PAGE_OUT, easing: 'ease-in-out', fill: 'forwards' })
+  ghostTimer = setTimeout(dropGhost, PAGE_OUT + 60)
 }
 
 /** Pieces of lines a bubble or a sentence is made of. */
@@ -2992,7 +3067,8 @@ function leaveHistoryScan() {
   log('retour à l\u2019historique')
   photoGen++
   setFromHistory(false)
-  closeSheet(false)
+  leaveGhost()
+  closeSheet(!!ghost, 0, false)
   releaseStill()
   scene = null
   draw()
@@ -4368,7 +4444,7 @@ provideScanner({
   report,
   lastText: () => lastText,
   jmdictDate: dictDate,
-  openScan: (e, look) => void openScan(e, look),
+  openScan,
   onOrigin: (f) => {
     originListeners.push(f)
     f(fromHistory)

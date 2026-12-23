@@ -45,6 +45,13 @@ export const SHEET_NEXT = 280
  *  little too slow (2026-12-22). */
 export const OPEN_BOOK = 1600
 
+/** A page of the history opens over the list it was touched in, and goes back:
+ *  the list fades out while the page settles into place. 0.2 s, with the page
+ *  still being laid out meanwhile, was « pas très smooth, trop rapide » for the
+ *  user (2026-12-23). */
+export const PAGE_IN = 420
+export const PAGE_OUT = 340
+
 /** A tab's screen comes in: fades in while rising a few points. */
 export function viewIn(_: Element, { y = 10, duration = 220 } = {}): TransitionConfig {
   return { duration: ms(duration), easing: cubicOut, css: (t, u) => `opacity:${t};transform:translateY(${u * y}px)` }
@@ -53,10 +60,10 @@ export function viewIn(_: Element, { y = 10, duration = 220 } = {}): TransitionC
 /** A tab's screen goes away. Towards the scanner it fades out over the
  *  camera; towards another screen it stays still under the new one, which
  *  fades in on top (two screens fading together would flash the background). */
-export function viewOut(_: Element, { fade = true, duration = 200 } = {}): TransitionConfig {
+export function viewOut(_: Element, { fade = true, duration = 200, soft = false } = {}): TransitionConfig {
   return {
     duration: ms(duration),
-    easing: cubicIn,
+    easing: soft ? cubicInOut : cubicIn, // soft: a page opens under it
     css: (t) => `pointer-events:none;z-index:9;opacity:${fade ? t : 1}`,
   }
 }

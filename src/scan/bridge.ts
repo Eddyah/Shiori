@@ -56,7 +56,8 @@ export type ScannerApi = {
   // History: reopen a scan (its image and reading, no new read); whether the
   // image shown comes from the history; ✕ on such a scan (back
   // to where it was opened). `look`: a word to mark on it, or a text to find.
-  openScan: (e: ScanEntry, look?: PageMark | PageFind) => void
+  // Answers once the page is ready to be seen; false: another one was asked for.
+  openScan: (e: ScanEntry, look?: PageMark | PageFind) => Promise<boolean>
   onOrigin: (f: (fromHistory: boolean) => void) => void
   // Scan of the history shown, new or reopened (null: none, or not kept yet).
   onShown: (f: (id: string | null) => void) => void

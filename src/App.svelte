@@ -18,7 +18,7 @@
   import Sheets from './lib/sheets/Sheets.svelte'
   import BookFlight from './lib/BookFlight.svelte'
   import { books } from './books'
-  import { moving, viewIn, viewOut } from './lib/motion'
+  import { moving, PAGE_IN, PAGE_OUT, viewIn, viewOut } from './lib/motion'
 
   let tab = $state<Tab>('scan')
   let settingsOpen = $state(false)
@@ -81,8 +81,19 @@
   $effect(() => {
     if (tab !== resumed) resumed = null
   })
+  // A page opens or goes back: slower than from tab to tab (lib/motion.ts).
+  let paging = $state(0)
+  let pagingTimer: ReturnType<typeof setTimeout> | undefined
+  function page(duration: number) {
+    clearTimeout(pagingTimer)
+    paging = duration
+    pagingTimer = setTimeout(() => (paging = 0), duration + 100)
+  }
+  const back = { duration: PAGE_OUT, y: 0 }
+  const goes = $derived({ fade: onScan, duration: paging || 200, soft: !!paging })
   void scanner.then((api) =>
     api.onLeave(() => {
+      page(PAGE_OUT)
       resumed = tab = from.tab
       // Opened from the home screen: the Scanner tab has not been left.
       if (tab === 'scan') api.resume()
@@ -115,8 +126,10 @@
   function openScan(e: ScanEntry, look?: PageMark | PageFind) {
     from = { tab, stack: $sheets }
     closeSheets()
-    void scanner.then((api) => {
-      api.openScan(e, look)
+    // The list stays until the page is ready under it.
+    void scanner.then(async (api) => {
+      if (!(await api.openScan(e, look))) return
+      page(PAGE_IN)
       tab = 'scan'
     })
   }
@@ -133,15 +146,15 @@
 
 <!-- Each tab's screen fades in over the previous one (see lib/motion.ts). -->
 {#if tab === 'words'}
-  <div class="view" in:viewIn out:viewOut={{ fade: onScan }}>
+  <div class="view" in:viewIn={paging ? back : {}} out:viewOut={goes}>
     <Words onsettings={openSettings} onquiz={() => (tab = 'quiz')} resume={resumed === 'words'} />
   </div>
 {:else if tab === 'quiz'}
-  <div class="view" in:viewIn out:viewOut={{ fade: onScan }}>
+  <div class="view" in:viewIn out:viewOut={goes}>
     <Quiz onwords={() => (tab = 'words')} />
   </div>
 {:else if tab === 'history'}
-  <div class="view" in:viewIn={{ duration: arrival }} out:viewOut={{ fade: onScan }} onintroend={() => ((flying = null), (arrival = 220))}>
+  <div class="view" in:viewIn={paging ? back : { duration: arrival }} out:viewOut={goes} onintroend={() => ((flying = null), (arrival = 220))}>
     <History onsettings={openSettings} onopen={(e, find) => openScan(e, find ? { find } : undefined)} resume={resumed === 'history'} />
   </div>
 {/if}
@@ -151,7 +164,7 @@
 {/if}
 
 {#if !immersive && !settingsOpen}
-  <TabBar bind:tab />
+  <TabBar bind:tab slow={paging || undefined} />
 {/if}
 
 {#if flying}

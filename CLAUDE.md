@@ -264,6 +264,15 @@ This file guides Claude when working in this repo.
   closed by the user slides out the same way (class `leaving`; it used to
   vanish at once). 0.11 s was too fast for her, but she does not want it
   jerky either (2026-12-22). Test: `scripts/test/motion.cjs`.
+- A page opened from Historique, the Carnet or the home screen (« pas très smooth
+  … trop rapide » for the user, 2026-12-23): the list used to fade out in 0.2 s
+  while the page was still being decoded and laid out, hence a jerk, and ✕ went
+  through black. Now `openScan` in `scanner.ts` prepares the page first, shown under
+  the list for two frames (`data-paging='in'` on the stage), and answers; only then
+  does App switch: the list fades out in 0.42 s (`PAGE_IN` in `motion.ts`) while
+  the page grows from 94 %, then the panel comes up. ✕: a picture of the page
+  (`leaveGhost`) stays under the list, or over the home screen, for 0.34 s
+  (`PAGE_OUT`). Test: `scripts/test/opening.cjs` (both themes).
 - « Animations » setting (asked by the user on 2026-12-21, Réglages →
   Apparence, on by default, `motion`): off, or when the iPhone asks for
   reduced motion, `src/lib/motion.ts` gives 0 to every transition and puts
@@ -1117,7 +1126,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
     Carnet: `scripts/test/mywords.cjs` (add, bookmark in the panel, kept
     after a reload, search, filters, remove). Touched word:
     `scripts/test/touched.cjs`. Quiz: `scripts/test/quiz.cjs` (both
-    themes). Quiz on short screens: `scripts/test/quizfit.cjs`. Transitions and swipe down: `scripts/test/motion.cjs`.
+    themes). Quiz on short screens: `scripts/test/quizfit.cjs`. Transitions and swipe down: `scripts/test/motion.cjs`. A page that
+    opens and goes back: `scripts/test/opening.cjs` (both themes).
     History, reopening, export and import: `scripts/test/history.cjs`
     (both themes). Licences screen: `scripts/test/licences.cjs` (both
     themes). Home screen: `scripts/test/home.cjs` (both themes). First-launch

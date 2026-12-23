@@ -5,7 +5,8 @@
   import Icon from './Icon.svelte'
   import { bar } from './motion'
   import type { Tab } from './nav'
-  let { tab = $bindable() }: { tab: Tab } = $props()
+  // slow: how long it takes to slide away or back, when a page opens or closes.
+  let { tab = $bindable(), slow }: { tab: Tab; slow?: number } = $props()
   const TABS: { id: Tab; label: string; icon: string }[] = [
     { id: 'scan', label: 'Scanner', icon: 'scan' },
     { id: 'words', label: 'Carnet', icon: 'bookmark' },
@@ -14,7 +15,7 @@
   ]
 </script>
 
-<nav class="tabbar" aria-label="Onglets" transition:bar|global>
+<nav class="tabbar" aria-label="Onglets" transition:bar|global={{ duration: slow }}>
   {#each TABS as t (t.id)}
     <button type="button" class="tab" aria-current={tab === t.id ? 'page' : undefined} onclick={() => (tab = t.id)}>
       <Icon name={t.icon} filled={t.id !== 'scan' && tab === t.id} size={24} />

@@ -4,12 +4,18 @@
 /* Over the camera image, the buttons stay dark and plain. */
 #stage .round { background: var(--card); color: var(--ink); box-shadow: none; }
 /* Hidden once the next screen has faded in over it (lib/motion.ts). */
-#stage.inactive { visibility: hidden; transition: visibility 0s linear 0.24s; }
+#stage.inactive { visibility: hidden; transition: visibility 0s linear 0.4s; }
 #video, #still, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform 0.25s ease; }
 #video { object-fit: cover; background: #000; transition: transform 0.25s ease, opacity 0.25s ease; }
 #overlay { pointer-events: none; }
 /* The next or previous page of the book, while it is swiped in (scanner.ts). */
 #turn { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* A page of the history that goes back to its list or to the home screen
+   (scanner.ts, `leaveGhost`): over the home screen, under the panel. */
+#stage .page-ghost { position: absolute; z-index: 4; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#stage[data-paging='out'] #bar { visibility: hidden; }
+/* One that opens is drawn under the list before the list fades out. */
+#stage[data-paging='in'] { visibility: visible; transition: none; }
 /* No flash when the page freezes and no glow while it is read (both removed
    at the user's request, 2026-12-21 and 2026-12-22). */
 /* Pinch and drag on the image: handled by the app (camera or photo zoom), never by the page. */
@@ -79,7 +85,7 @@
   border-radius: 26px 26px 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.4); transition: transform 0.15s ease;
 }
 #stage[data-mode='live'] #sheet { bottom: calc(var(--tabbar-h) + 88px); border-radius: 22px; margin: 0 10px; }
-#stage[data-mode='frozen'] #sheet, #stage[data-mode='photo'] #sheet {
+#stage[data-mode='frozen'] #sheet, #stage[data-mode='photo'] #sheet, #stage[data-paging='out'] #sheet {
   bottom: calc(max(8px, var(--safe-bottom)) + 78px); border-radius: 22px; margin: 0 10px; padding-bottom: 12px;
 }
 #sheet.leaving { display: flex !important; pointer-events: none; will-change: transform, opacity; }
