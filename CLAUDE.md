@@ -260,7 +260,7 @@ does not count as her asking for a detail nobody pointed out to her.
   Wrong choices: the user's other words and kanji, plausible variants of the
   reading (voiced, long vowel, small つ), the common words of the kanji
   data and kanji of the same data shard (same JLPT level first). After an
-  answer: the right choice turns green (`--ok`, wakatake), a wrong one
+  answer: the right choice turns green (`--ok-fill`, a deep wakatake: white text reads on it in both themes), a wrong one
   vermilion, then the card flips (kept from the reviews; 0.6 s, 0.5 was a little
   too fast for the user, 2026-12-22) to the whole word
   or kanji with Écouter and the mastery before → after. The session follows
@@ -301,7 +301,7 @@ does not count as her asking for a detail nobody pointed out to her.
   too fast for the user, then 0.38 and 0.32 s a little too slow, 2026-12-22). In Historique, what used
   to jump takes 0.34 s (`SOFT`, asked the same day): the ticks, bookmarks and
   buttons of « Sélectionner » open and close, erased or moved scans fold up
-  (not those a search leaves out), so does the « Supprimer » confirmation. Swipe a
+  (not those a search leaves out). Swipe a
   sheet down to close it (asked 2026-12-21): from its top bar, or from its
   content once scrolled to the top; past 70 pt (like the bottom panel) or
   flicked, it closes from where the finger left it, at the finger's speed
@@ -367,8 +367,8 @@ does not count as her asking for a detail nobody pointed out to her.
     `--l1` for text, in `app.css`: asagi, yamabuki, wakatake, fuji, suo) on
     the stamps, the Carnet's level chips and Réglages' N5–N1 buttons. The
     vermilion is left to readings, buttons and the seal;
-  - cream washi paper (`.paper`, always dark ink on it, both themes): kanji
-    tiles of the Carnet, stroke frames, card of the kanji sheet, quiz card,
+  - cream washi paper (`.paper`, always dark ink on it, both themes): every kanji
+    tile (`KanjiTile.svelte`), stroke frames, card of the kanji sheet, quiz card,
     foot of Réglages; the sheets have faint fibres (`--washi`);
   - asanoha filigree (`.asanoha`) behind the titles of the Carnet, the quiz
     and Réglages;
@@ -391,7 +391,7 @@ does not count as her asking for a detail nobody pointed out to her.
     Japanese-bound covers in two columns (`src/lib/BookCover.svelte`: 6
     colours `--c0` to `--c5`, one motif each, title on a paper slip), and « Sans livre » as a paper
     pocket (below); a book's page has its cover, « Ajouter des pages » as its main button, and
-    Renommer / Supprimer le livre in a « … » menu. A book keeps its cover: `look` (0 to 5) in the database, the
+    Renommer / Supprimer le livre behind « … » (the sheet of a held cover, `BookSheet`). A book keeps its cover: `look` (0 to 5) in the database, the
     least used one when it is created, given at load to older books. Local
     screenshots: the fallback font of the cloud machine (WenQuanYi) stacks
     vertical kanji on top of each other; the iPhone's Hiragino does not.
@@ -410,7 +410,7 @@ does not count as her asking for a detail nobody pointed out to her.
     thumbnails), their number in a vermilion plum blossom (`Blossom.svelte`,
     shared with the ribbons), a colour no book has. Its page has the pocket at the
     top and « Ranger ces pages »: all of them ticked, « Tout décocher », then the
-    books; no « Effacer » there, « Sélectionner » has it. Only one scan: straight
+    books; no « Supprimer » there, « Sélectionner » has it. Only one scan: straight
     to the books. Not chosen: a sheaf tied with a cord (A), a book not sewn yet
     (C). Test: `scripts/test/pocket.cjs` (both themes).
   Motifs and fibres are SVG tiles written by `scripts/gen-patterns.py` into
@@ -426,7 +426,7 @@ does not count as her asking for a detail nobody pointed out to her.
   classes in `app.css`, used by every screen: `.btn` (paper label, inward
   corners, double line; `.seal` = vermilion, the main action), `.label` (the same
   shape for other buttons), `.edge` (a single line: fields, filters, light
-  buttons; `.on` filled), `.round`, `.tabs`, `.seg`, `.search`, `.field`, `.card`
+  buttons; `.on` filled), `.round`, `.link`, `.tabs`, `.seg`, `.duo`, `.search`, `.field`, `.card`
   (nearly square corners, faint fibres; plain in Réglages, which stays sober).
   The shapes are border masks (`-webkit-mask-box-image`, `label*.svg` from
   `scripts/gen-patterns.py`) on `::before` / `::after`: a button that uses them
@@ -452,6 +452,33 @@ does not count as her asking for a detail nobody pointed out to her.
   Stamps and Japanese keep their own fonts. A new text follows this rule. Test:
   `scripts/test/fonts.cjs` (goes through every screen and lists the texts in the
   wrong font; screenshots in `/tmp/shots/f-*.png`).
+- Buttons (« Il faut quand même que les boutons soient cohérents », the user,
+  2026-12-23; page « Design system v1 », https://claude.ai/artifact/UbJiUkSUHZWdPjUVySGdDY,
+  sources in `/mnt/project-files/design/design-system/v1/`: 23 inconsistencies
+  listed there, « Corrige tout oui », 2026-12-24). **Same role, same look,
+  everywhere**; a new button takes one of these, never a look of its own:
+  - main action: `.btn.seal`, plain vermilion (no pattern on it), 50 px high, text
+    21 px; one per screen or sheet;
+  - other action: `.btn`, cream, 50 px. Two on one line (`.pair`, `.btn.half`):
+    19 px, the red one included;
+  - small action within a list or a card: `.label`, 44 px (« Sélectionner », « OK »);
+  - light action or option (« Nouveau livre », « Animer », − / +, a
+    filter): `.edge`, a thin line;
+  - leads elsewhere, or « Tout cocher », « Annuler » of the 7 s message: `.link`,
+    red text 19 px, 44 px to touch, with an arrow when it opens a page;
+  - an icon alone (copy, Écouter, close, back, « … »): `.round`, cream, 44 px;
+    `.round.tight`, drawn 36 px, at the top of the scan panel and of the word
+    sheets only; the scanner's own dark ones, 48 px. Écouter has its name only on
+    the word sheet;
+  - a choice between a few: `.seg`; « Manga / Texte », one button that switches:
+    `.duo`; two lists: `.tabs`, the search field always under them;
+  - ticks: `.check` in a row with class `picked`.
+  Deleting is always called « Supprimer », and always asked in a sheet from the
+  bottom, « Annuler » then a red « Supprimer » (`src/lib/Confirm.svelte`;
+  `BookSheet` for one book). « Effacer » is only left in the correction of a
+  character. Headings of a part: `.lbl` (`--f-part`, 20 px). Usual texts:
+  `--f-small`, `--f-help`, `--f-text`, `--f-row`. Marks drawn on the page: `RED`
+  in `scanner.ts`, the seal's own red.
 - Launch screen « Le marque-page » (chosen by the user on 2026-12-21 among
   three filmed mockups, `/mnt/project-files/design/ouverture/`, sumi
   background in both themes; since 2026-12-22 dark washi with visible fibres,
@@ -508,8 +535,8 @@ does not count as her asking for a detail nobody pointed out to her.
   text, scans by day (thumbnail, first line with
   Japanese, « Manga · 3 bulles · 1 ajouté · 08:06 », « ajouté » = saved
   words whose sentence is in that scan), « Sélectionner »
-  (« Modifier » until 2026-12-22) to file or erase some, or erase all (« Tout effacer » asks
-  first, and « Annuler » shows for 7 s after any erasing, asked by the user on
+  (« Modifier » until 2026-12-22) to file or delete some, or all (« Supprimer (2) », « Tout supprimer »: both ask
+  first since 2026-12-24, and « Annuler » shows for 7 s after any erasing, asked by the user on
   2026-12-22: `eraseSoftly`, `restoreScans`).
   Touching a scan reopens it on the Scanner (`openScan` through the bridge):
   photo mode, nothing beside ✕ but « Page 3 / 12 » in a book (« Historique » there
@@ -581,7 +608,7 @@ does not count as her asking for a detail nobody pointed out to her.
   `/mnt/project-files/design/ranger/`), four ways: in « Par jour » (and « Sans livre ») a ribbon at the
   right of each scan, « + » without a book, else in its book's colour, opens
   the books; « Sélectionner » → tick → « Ranger N pages dans un livre », the
-  main button, above Effacer / Tout effacer (on a book's page « Retirer N pages
+  main button, above Supprimer / Tout supprimer (on a book's page « Retirer N pages
   du livre » and « Ranger dans un autre livre » instead: a page is never erased
   from a book, asked on 2026-12-22; its words stay in the Carnet); on a book's page, « Ajouter des
   pages » (`src/lib/AddPages.svelte`: the scans without a book, by day, « Tout
@@ -642,7 +669,8 @@ does not count as her asking for a detail nobody pointed out to her.
 - Deleting books from « Par livre » (asked by the user on 2026-12-23: « Il manque
   un bouton pour supprimer un livre », it was only behind « … » on the book's
   page, which stays): a finger held 0.45 s on a cover (`src/lib/longPress.ts`)
-  opens a sheet, Renommer / Supprimer le livre (`src/lib/BookSheet.svelte`);
+  opens a sheet, Renommer / Supprimer le livre (`src/lib/BookSheet.svelte`; « … »
+  opens the same one since 2026-12-24);
   « Sélectionner », beside « Nouveau livre », ticks several books, « Supprimer N
   livres » asks, then deletes them at once. « Sans livre » has neither. Always
   only the books: their scans and words stay, without a book. The three ways then
@@ -746,7 +774,7 @@ does not count as her asking for a detail nobody pointed out to her.
   « Scanner » (aim, keep still, furigana appear; photo too), « Toucher »
   (tap a word or bubble, panel, word sheet, kanji sheet), « Garder »
   (Carnet, quiz, mastery, all on the phone), each with a small mock-up in
-  the app's colours (pages drawn character by character, not with vertical
+  the app's own look, redrawn on 2026-12-24 (pages drawn character by character, not with vertical
   `<ruby>`, which browsers draw differently). « Suivant », swipe or dots
   between screens, « Passer » (not on the last one), « Commencer ». Shown
   once: localStorage `shiori1.onboarded` (not in the settings, so a

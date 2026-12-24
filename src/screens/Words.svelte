@@ -276,7 +276,7 @@
             {#each g.items as k (k.ch)}
               <li>
                 <button type="button" onclick={() => openKanji(k)}>
-                  <KanjiTile ch={k.ch} size={56} look="paper" />
+                  <KanjiTile ch={k.ch} size={56} />
                   <span class="main">
                     <span class="r" lang="ja">{[...k.on.slice(0, 2), ...k.kun.slice(0, 2).map((r) => r.replace(/[.-]/g, ''))].join('、')}</span>
                     <span class="s" lang="en">{k.meanings.slice(0, 3).join(', ')}</span>
@@ -298,7 +298,7 @@
         {#each typedKanji as ch (ch)}
           <li>
             <button type="button" onclick={() => sheets.set([{ kind: 'kanji', ch }])}>
-              <KanjiTile {ch} size={56} look="paper" />
+              <KanjiTile {ch} size={56} />
               <span class="main">
                 {#if kinfo[ch]}
                   <span class="r" lang="ja">{[...(kinfo[ch]!.on ?? []).slice(0, 2), ...(kinfo[ch]!.kun ?? []).slice(0, 2).map((r) => r.replace(/[.-]/g, ''))].join('、')}</span>
@@ -361,9 +361,9 @@
   }
   .active span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .active button :global(svg) { flex: none; }
-  .gh { display: flex; align-items: baseline; gap: 10px; margin: 18px 2px 8px; font: 400 20px/1.2 var(--head); }
-  .gh small { color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
-  .reset { display: block; min-height: 46px; margin: 0 auto; padding: 0 20px; }
+  .gh { display: flex; align-items: baseline; gap: 10px; margin: 18px 2px 8px; font: var(--f-part); }
+  .gh small { color: var(--mute); font: var(--f-help); }
+  .reset { display: block; margin: 0 auto; padding: 0 20px; }
   .list { list-style: none; margin: 0; padding: 0; }
   .list li + li { border-top: 1px solid var(--line); }
   .list button {
@@ -375,20 +375,20 @@
   .w { font: 800 23px/1.2 var(--jp); }
   .r { font: 700 16px var(--jp); color: var(--shu); }
   .s { font-size: 15px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .as-word { color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
+  .as-word { color: var(--mute); font: var(--f-help); }
   .as-word span { color: var(--shu); }
   .side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
   .side.done { flex-direction: row; align-items: center; gap: 8px; }
-  .st { display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); font: 400 15.5px/1.38 var(--ui); }
+  .st { display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); font: var(--f-help); }
   .meter { width: 38px; height: 6px; border-radius: 3px; background: var(--deep); overflow: hidden; }
   .meter span { display: block; height: 100%; background: var(--ink); }
   .empty { padding: 18px; color: var(--ink2); font: 400 16px/1.46 var(--ui); }
   .empty p { margin: 0 0 8px; }
-  .empty b { color: var(--ink); font: 400 20px/1.3 var(--head); }
-  .none { margin: 18px 0; text-align: center; color: var(--mute); font: 400 16px/1.38 var(--ui); }
+  .empty b { color: var(--ink); font: var(--f-part); }
+  .none { margin: 18px 0; text-align: center; color: var(--mute); font: var(--f-text); }
   .sec { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; }
   .sec:first-of-type { margin-top: 4px; }
   .sec .line { flex: 1; height: 1px; background: var(--line); }
-  .hint { margin: -2px 0 10px; color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
+  .hint { margin: -2px 0 10px; color: var(--mute); font: var(--f-help); }
   .dict button :global(svg) { flex: none; color: var(--mute); }
 </style>

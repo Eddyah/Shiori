@@ -105,7 +105,7 @@ elif launch == 2:
     r = js("const li = (await until(() => has('.view .scans li', '猫'))); li.querySelector('.mark').click(); await wait(700); await tap('.picker button', 'Livre'); await wait(500); return (await db('readonly', (t) => t.objectStore('scans').getAll())).filter((e) => e.book).length")
     check('page filed into a book', r == 1, r)
     check('  it opens', js("return opens('猫')") is True)
-    js("await tap('.view .label', 'Sélectionner'); await tap('.view .scans li button', '電車'); await tap('.erase button', 'Effacer (1)'); await wait(600)")
+    js("await tap('.view .label', 'Sélectionner'); await tap('.view .scans li button', '電車'); await tap('.erase button', 'Supprimer (1)'); await wait(450); await tap('.bottom .btn.seal', 'Supprimer'); await wait(600)")
     check('page erased', js("return (await db('readonly', (t) => t.objectStore('scans').getAll())).length") == 2)
     js("await tap('button', 'Annuler'); await wait(800)")
     check('« Annuler »: written again', js("return (await db('readonly', (t) => t.objectStore('scans').getAll())).length") == 3)

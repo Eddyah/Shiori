@@ -71,7 +71,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
     await p.getByRole('button', { name: `Ajouter ${ch} au carnet` }).click(); await p.waitForTimeout(300)
     if (!related) return void (await close())
     // A word of the kanji's sheet: from that page too, but not in its text.
-    await p.locator('.sheet .more').first().click(); await p.waitForTimeout(1200)
+    await p.locator('.sheet .kanji .link').first().click(); await p.waitForTimeout(1200)
     await p.locator('.sheet .words button', { hasText: related }).first().click(); await p.waitForTimeout(1000)
     await p.getByRole('button', { name: 'Ajouter au carnet' }).click(); await p.waitForTimeout(300)
     await close()
@@ -134,14 +134,15 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
   await p.locator('.books li').first().click(); await p.waitForTimeout(400)
   check('its page: 2 scans', (await p.locator('section.screen ul.list:not(.books) li').count()) === 2)
   check('no more « livre en cours »', (await p.getByText(/livre en cours/i).count()) === 0)
-  // Renommer and Supprimer are behind « … », which closes on a tap elsewhere.
+  // Renommer and Supprimer are behind « … », in the same sheet as a cover held (a small menu
+  // until 2026-12-24), which closes on a tap elsewhere.
   const more = p.getByRole('button', { name: 'Renommer ou supprimer le livre' })
-  check('Renommer and Supprimer only in the menu', (await p.locator('.menu').count()) === 0 && (await p.getByText(/^(Renommer|Supprimer)/).count()) === 0)
+  check('Renommer and Supprimer only in the sheet', (await p.locator('.booksheet').count()) === 0 && (await p.getByText(/^(Renommer|Supprimer)/).count()) === 0)
   await more.click(); await p.waitForTimeout(300)
   await p.screenshot({ path: `/tmp/shots/books-menu-${theme}.png` })
-  check('« … »: Renommer, Supprimer le livre', (await p.locator('.menu button').allInnerTexts()).map((t) => t.trim()).join() === 'Renommer,Supprimer le livre')
-  await p.locator('#history-title').click(); await p.waitForTimeout(300)
-  check('a tap elsewhere closes it', (await p.locator('.menu').count()) === 0)
+  check('« … »: Renommer, Supprimer le livre', (await p.locator('.booksheet .card button').allInnerTexts()).map((t) => t.trim()).join() === 'Renommer,Supprimer le livre')
+  await p.mouse.click(200, 60); await p.waitForTimeout(500)
+  check('a tap elsewhere closes it', (await p.locator('.booksheet').count()) === 0)
   await more.click()
   await p.getByRole('button', { name: 'Renommer', exact: true }).click()
   // Renommer did nothing on the iPhone (2026-12-22): no keyboard, and the field
@@ -151,13 +152,13 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
   const old = (await title.inputValue()).length
   for (let i = 0; i < old; i++) await p.keyboard.press('Backspace')
   check('emptied, the field stays', (await title.count()) === 1 && (await title.inputValue()) === '')
-  await p.getByRole('button', { name: 'OK', exact: true }).click(); await p.waitForTimeout(200)
+  await p.getByRole('button', { name: 'OK', exact: true }).click(); await p.waitForTimeout(500)
   check('OK with no title: the book keeps its own', (await title.count()) === 0 && (await p.locator('.booktitle').innerText()).length === old)
   await more.click()
   await p.getByRole('button', { name: 'Renommer', exact: true }).click()
   for (let i = 0; i < old; i++) await p.keyboard.press('Backspace')
   await p.keyboard.type('Tsubasa 1')
-  await p.getByRole('button', { name: 'OK', exact: true }).click(); await p.waitForTimeout(300)
+  await p.getByRole('button', { name: 'OK', exact: true }).click(); await p.waitForTimeout(500)
   check('renamed', /Tsubasa 1/.test(await p.locator('.booktitle').innerText()))
   await p.screenshot({ path: `/tmp/shots/books-page-${theme}.png` })
 
@@ -250,7 +251,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
   }, [q, prop, click])
   const opens = await film('.list .check', 'width', 'Sélectionner')
   check(`« Sélectionner » opens softly (${opens} ms)`, opens > 250 && opens < 550)
-  check('no « Effacer » on the page of a book', (await p.getByRole('button', { name: /[Ee]ffacer/ }).count()) === 0 && (await p.getByRole('button', { name: 'Ranger dans un autre livre' }).count()) === 1)
+  check('no « Supprimer » on the page of a book', (await p.getByRole('button', { name: /^(Tout s|S)upprimer/ }).count()) === 0 && (await p.getByRole('button', { name: 'Ranger dans un autre livre' }).count()) === 1)
   await rows.first().click(); await p.waitForTimeout(300)
   await p.screenshot({ path: `/tmp/shots/books-takeout-${theme}.png` })
   const folds = await film('section.screen ul.list', 'height', 'Retirer 1 page du livre')
@@ -326,7 +327,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(70), ok ? 
   await more.click()
   await p.getByRole('button', { name: 'Supprimer le livre', exact: true }).click(); await p.waitForTimeout(500)
   await p.screenshot({ path: `/tmp/shots/books-delete-${theme}.png` })
-  await p.locator('.confirm').getByRole('button', { name: 'Supprimer' }).click(); await p.waitForTimeout(600)
+  await p.locator('.bottom').getByRole('button', { name: 'Supprimer', exact: true }).click(); await p.waitForTimeout(600)
   sc = await all('scans')
   check('book deleted: scans and word stay, without a book', (await all('books')).length === 0 && sc.length === 3 && sc.every((e) => !e.book) && both(await letter(), null) && both(await school(), null))
   const said = await importFile(file, /Importé/)

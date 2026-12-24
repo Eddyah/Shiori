@@ -1,8 +1,8 @@
 <script lang="ts">
   // A sheet from the bottom of the screen, with its title and ✕: choosing a
   // book (BookPicker.svelte), adding pages to a book (AddPages.svelte),
-  // correcting a misread character (scan/FixSheet.svelte). It
-  // moves like the word sheet: slides up, swiped down or ✕ or a tap outside to
+  // correcting a misread character (scan/FixSheet.svelte),
+  // asking before something is deleted (Confirm.svelte). It moves like the word sheet: slides up, swiped down or ✕ or a tap outside to
   // close. Moved to <body>: a screen is a layer below the tab bar, which would
   // otherwise cover the bottom of the sheet.
   import type { Snippet } from 'svelte'
@@ -122,8 +122,7 @@
   .grip { position: absolute; top: 6px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: var(--line); }
   .titles { flex: 1; min-width: 0; }
   h2 { margin: 0; overflow-wrap: anywhere; font: 400 26px/1.15 var(--head); }
-  .titles p { margin: 0; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 400 15.5px/1.38 var(--ui); }
-  .round { width: 40px; height: 40px; }
+  .titles p { margin: 0; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: var(--f-help); }
   .scroll { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 14px; }
   .scroll.last { padding-bottom: max(16px, var(--safe-bottom)); }
   .foot { flex: none; padding: 12px 16px max(16px, var(--safe-bottom)); border-top: 1px solid var(--line); }

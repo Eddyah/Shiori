@@ -24,7 +24,7 @@
 </script>
 
 {#if pages.length}
-  <button type="button" class="btn ghost page" onclick={() => onpages(pages)}>
+  <button type="button" class="btn page" onclick={() => onpages(pages)}>
     <Icon name="openbook" size={20} /> {pages.length > 1 ? `Vu dans ${pages.length} pages` : 'Voir la page'}
   </button>
 {/if}

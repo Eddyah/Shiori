@@ -60,6 +60,6 @@
   .crease { fill: none; stroke: #5f4d2a; stroke-opacity: 0.5; stroke-width: 0.8; }
   .rim { fill: none; stroke: #fff; stroke-opacity: 0.35; stroke-width: 0.7; }
   .count { --petal: var(--seal); --edge: #e9e0cd; inset: auto; left: 35.5%; top: 61%; width: 29%; height: auto; aspect-ratio: 1; filter: drop-shadow(0 1.5px 2px rgba(0, 0, 0, 0.35)); }
-  text { font: 800 14px var(--title); letter-spacing: -0.02em; fill: #f6efe0; text-anchor: middle; }
+  text { font: 800 14px var(--title); letter-spacing: -0.02em; fill: var(--on-seal); text-anchor: middle; }
   text.l { font-size: 11px; }
 </style>

@@ -154,7 +154,7 @@
       {#if shelf.length}
         <div class="lbl">
           <h2>Tes livres</h2>
-          <button type="button" class="all" onclick={() => onbook(null)}>Tout voir</button>
+          <button type="button" class="link all" onclick={() => onbook(null)}>Tout voir <Icon name="chevron" size={17} /></button>
         </div>
         {#if shelf.length <= 3}
           <div class="shelf">
@@ -199,7 +199,7 @@
     <p id="intro-error" class="error card" hidden></p>
     <div id="crash" class="card" hidden>
       <p id="crash-text" class="error"></p>
-      <button id="crash-copy" type="button" class="btn ghost">Copier le rapport</button>
+      <button id="crash-copy" type="button" class="btn">Copier le rapport</button>
     </div>
     {#if loading}
       <!-- First launch: the camera can be opened meanwhile. -->
@@ -209,8 +209,8 @@
       </div>
     {/if}
     <div class="row">
-      <label class="btn"><Icon name="photo" /> Photo<input id="photo-intro" type="file" accept="image/*" hidden /></label>
-      <button id="start" type="button" class="btn seal">Ouvrir la caméra</button>
+      <label class="btn half"><Icon name="photo" /> Photo<input id="photo-intro" type="file" accept="image/*" hidden /></label>
+      <button id="start" type="button" class="btn seal half">Ouvrir la caméra</button>
     </div>
   </div>
 </section>
@@ -243,7 +243,7 @@
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
     font: 700 23px/1.25 var(--jp); overflow-wrap: anywhere;
   }
-  .meta { display: block; margin: 4px 0 14px; color: var(--mute); font: 400 15.5px/1.4 var(--ui); }
+  .meta { display: block; margin: 4px 0 14px; color: var(--mute); font: var(--f-help); }
   .go { display: flex; align-items: center; gap: 5px; color: var(--shu); font: 400 19px/1.2 var(--head); }
 
   .first { display: flex; flex-direction: column; align-items: center; padding: 34px 0 10px; text-align: center; }
@@ -254,8 +254,7 @@
 
   .lbl { display: flex; align-items: center; justify-content: space-between; margin: 20px 2px 10px; }
   .lbl h2 { font: inherit; }
-  .all { position: relative; padding: 0; border: 0; background: none; color: var(--shu); font: 400 18px/1.2 var(--head); }
-  .all::after { content: ''; position: absolute; inset: -12px -8px; }
+  .all { margin: -10px -4px -10px 0; } /* easy to touch, without a taller line */
   .shelf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
   .shelf button { padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
 
@@ -274,7 +273,7 @@
   .board button:first-child { width: var(--wide); margin-right: 10px; text-align: left; }
 
   .work { display: flex; align-items: center; gap: 14px; margin-top: 20px; padding: 12px 14px; }
-  .work h2 { flex: 1; font: 400 20px/1.2 var(--head); }
+  .work h2 { flex: 1; font: var(--f-part); }
   .work .label { flex: none; min-height: 44px; padding: 0 15px; font-size: 18px; }
   .fan { position: relative; flex: none; width: 98px; height: 54px; }
   .fan span { position: absolute; left: 2px; top: 3px; width: 36px; height: 46px; display: grid; place-items: center; border-radius: 3px; font: 700 22px/1 var(--jp); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
@@ -288,19 +287,18 @@
   .foot { position: relative; z-index: 1; flex: none; display: flex; flex-direction: column; gap: 12px; padding: 0 18px 12px; background: var(--bg); }
   .foot::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 26px; background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
   .row { display: flex; gap: 12px; }
-  .row .btn { height: 58px; min-height: 58px; margin: 0; font-size: 21px; }
+  .row .btn { height: 50px; margin: 0; }
   .row label { flex: none; gap: 9px; padding: 0 20px; }
   .row button { flex: 1; padding: 0 10px; }
-  .foot :global(.error) { margin: 0; font: 400 15.5px/1.4 var(--ui); }
+  .foot :global(.error) { margin: 0; font: var(--f-help); }
   #intro-error, #crash { padding: 12px 14px; max-height: 34vh; overflow-y: auto; }
   #crash { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-  .load { padding: 0 26px 2px; text-align: center; color: var(--ink2); font: 400 15.5px/1.35 var(--ui); font-variant-numeric: tabular-nums; }
+  .load { padding: 0 26px 2px; text-align: center; color: var(--ink2); font: var(--f-help); font-variant-numeric: tabular-nums; }
   .track { display: block; height: 4px; margin-top: 8px; border-radius: 2px; background: #8886; overflow: hidden; }
   .track i { display: block; height: 100%; border-radius: 2px; background: var(--shu); }
   @media (max-width: 400px) {
     .work { gap: 10px; padding: 12px; }
     .work h2 { font-size: 18.5px; }
-    .row .btn { font-size: 20px; }
     .row label { padding: 0 16px; }
   }
 </style>

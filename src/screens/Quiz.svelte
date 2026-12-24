@@ -240,7 +240,7 @@
         <p><b>Rien à demander pour l’instant.</b></p>
         <p>Ajoute des mots ou des kanji depuis leur fiche, puis reviens ici : le quiz te demande leur lecture ou leur sens, et garde ton pourcentage de maîtrise pour chacun.</p>
       </div>
-      <button type="button" class="link" onclick={onwords}>Voir mon carnet</button>
+      <button type="button" class="link" onclick={onwords}>Voir mon carnet <Icon name="chevron" size={18} /></button>
     {:else}
       <h3 class="lbl">Combien de questions ?</h3>
       <div class="card group">
@@ -380,8 +380,8 @@
           {#if last}
             {#if !last.ok}<p class="expected">Réponse : <span lang="ja">{q.answer}</span></p>{/if}
           {:else}
-            <div class="tbtns">
-              <button type="button" class="btn ghost" onclick={giveUp}>Je ne sais pas</button>
+            <div class="pair">
+              <button type="button" class="btn" onclick={giveUp}>Je ne sais pas</button>
               <button type="submit" class="btn seal" disabled={!typed.trim()}>Valider</button>
             </div>
           {/if}
@@ -427,15 +427,15 @@
     </ul>
     <div class="ends">
       {#if wrongCount}<button type="button" class="btn seal" onclick={redo}>Refaire mes erreurs ({wrongCount})</button>{/if}
-      <button type="button" class={['btn', wrongCount ? 'ghost' : 'seal']} onclick={() => (phase = 'home')}>Nouveau quiz</button>
+      <button type="button" class={['btn', { seal: !wrongCount }]} onclick={() => (phase = 'home')}>Nouveau quiz</button>
     </div>
-    <button type="button" class="link" onclick={onwords}>Voir mon carnet</button>
+    <button type="button" class="link" onclick={onwords}>Voir mon carnet <Icon name="chevron" size={18} /></button>
   </section>
 {/if}
 
 {#if leaving}
   <BottomSheet title="Quitter le quiz ?" onclose={stay}>
-    <p class="leave">
+    <p class="asks">
       {#if answered.length}
         Il reste {questions.length - answered.length} question{questions.length - answered.length > 1 ? 's' : ''} sur {questions.length}.
         {answered.length > 1 ? `Tes ${answered.length} réponses sont déjà comptées` : 'Ta réponse est déjà comptée'} dans ta maîtrise.
@@ -446,7 +446,7 @@
     {#snippet foot()}
       <div class="leave-btns">
         <button type="button" class="btn seal" onclick={stay}>Continuer le quiz</button>
-        <button type="button" class="btn ghost" onclick={quit}>Quitter</button>
+        <button type="button" class="btn" onclick={quit}>Quitter</button>
       </div>
     {/snippet}
   </BottomSheet>
@@ -460,26 +460,26 @@
 <style>
   .empty { padding: 18px; color: var(--ink2); font: 400 16px/1.46 var(--ui); }
   .empty p { margin: 0 0 8px; }
-  .empty b { color: var(--ink); font: 400 20px/1.3 var(--head); }
+  .empty b { color: var(--ink); font: var(--f-part); }
   .lbl { margin: 18px 4px 8px; }
   .group { display: flex; flex-direction: column; }
   .row { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
   .row + .row { border-top: 1px solid var(--line); }
   .nb { white-space: nowrap; }
-  .rl { font: 400 20px/1.3 var(--head); }
-  .rl small { margin-left: 6px; color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
-  .hint { margin: 0; color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
+  .rl { font: var(--f-part); }
+  .rl small { margin-left: 6px; color: var(--mute); font: var(--f-help); }
+  .hint { margin: 0; color: var(--mute); font: var(--f-help); }
   .deck { position: relative; isolation: isolate; margin: 30px 6px 8px; }
   .under { position: absolute; z-index: -1; inset: 0; border-radius: 5px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
   .under:nth-child(1) { transform: rotate(-2.6deg) translateY(-7px); filter: brightness(0.8); }
   .under:nth-child(2) { transform: rotate(1.7deg) translateY(-4px); filter: brightness(0.9); }
   .go { padding: 18px; border-radius: 5px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; gap: 4px; }
-  .go p { margin: 0; font: 400 16.5px/1.38 var(--ui); }
+  .go p { margin: 0; font: var(--f-row); }
   .go p.small { font-size: 17px; }
   .go b { font: 800 34px/1.1 var(--title); }
   .go .small { color: var(--p-ink2); }
   .go .btn { margin-top: 12px; }
-  .link { display: block; margin: 18px auto 0; border: 0; background: none; color: var(--shu); font: 400 19px/1.3 var(--head); }
+  .link { display: flex; margin: 10px auto 0; }
 
   .session {
     position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; gap: 14px; background: var(--bg); color: var(--ink);
@@ -490,7 +490,7 @@
   .top { display: flex; align-items: center; gap: 12px; }
   .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--card); overflow: hidden; }
   .bar div { height: 100%; background: var(--seal); transition: width 0.3s ease; }
-  .n { color: var(--ink2); font: 400 16px/1.38 var(--ui); }
+  .n { color: var(--ink2); font: var(--f-text); }
 
   .flip { position: relative; flex: 1 1 auto; min-height: 200px; margin-top: 10px; container-type: size; perspective: 1400px; }
   .kb .flip { min-height: 120px; }
@@ -515,10 +515,10 @@
   .big.one path { fill: none; stroke: var(--p-line); stroke-width: 0.6; stroke-dasharray: 3 3; }
   .big.one span { position: relative; }
   .kb .big:not(.one) { font-size: 48px; }
-  .ask { color: var(--p-ink2); font: 400 17px/1.38 var(--ui); }
+  .ask { color: var(--p-ink2); font: var(--f-row); }
   .verdict { position: absolute; top: 14px; left: 18px; display: inline-flex; align-items: center; gap: 6px; color: var(--p-shu); font: 400 17.5px/1.3 var(--head); }
   .verdict.ok { color: var(--b3); }
-  .moved { position: absolute; top: 38px; left: 20px; color: var(--p-ink2); font: 400 15.5px/1.38 var(--ui); }
+  .moved { position: absolute; top: 38px; left: 20px; color: var(--p-ink2); font: var(--f-help); }
   .moved b { color: var(--p-ink); font-weight: 400; }
   /* Mastery bar: fills from before to after once the card has turned. */
   .gauge { position: absolute; top: 62px; left: 20px; width: 96px; height: 5px; border-radius: 3px; background: #cfc2a8; overflow: hidden; }
@@ -526,10 +526,9 @@
   .back .body { padding-top: 76px; }
   .reading { font: 700 18px var(--jp); color: var(--p-shu); letter-spacing: 0.12em; }
   .mid { font: 800 56px/1.05 var(--jp); word-break: break-all; }
-  .sense { font: 400 17px/1.4 var(--ui); }
+  .sense { font: var(--f-row); }
   .rd { font-size: 16px; color: var(--p-ink2); }
   .rd b { color: var(--p-shu); font-family: var(--jp); }
-  .back .round { flex: none; background: none; color: var(--p-ink); box-shadow: inset 0 0 0 1.5px var(--p-line); }
   .sealed { position: absolute; right: 20px; bottom: 20px; }
   /* Short card (keyboard open, small iPhone): smaller bookmark. */
   @container (max-height: 270px) {
@@ -542,21 +541,19 @@
   .choice { min-height: 58px; padding: 8px 14px; font: 700 20px/1.25 var(--jp); filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.3)); transition: opacity 0.2s ease; }
   .long .choice { min-height: 52px; padding: 10px 18px; font: 600 16px/1.3 var(--ui); text-align: left; }
   .choice:disabled { cursor: default; opacity: 1; }
-  .choice.right { --on: var(--ok); --lines: #fff; color: #fff; }
-  .choice.wrong { --on: var(--label-seal); --lines: #f6efe0; color: #f6efe0; }
+  .choice.right { --on: var(--ok-fill); --lines: #fff; color: #fff; }
+  .choice.wrong { --on: var(--label-seal); --lines: var(--on-seal); color: var(--on-seal); }
   .choice.dim:disabled { opacity: 0.45; }
   .typed { display: flex; flex-direction: column; gap: 10px; }
   .typed input { height: 56px; padding: 0 16px; font: 700 22px var(--jp); text-align: center; }
   .typed input.right { box-shadow: inset 0 0 0 2px var(--ok); color: var(--ok); }
   .typed input.wrong { box-shadow: inset 0 0 0 2px var(--seal); text-decoration: line-through; color: var(--mute); }
-  .tbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .expected { margin: 0; text-align: center; color: var(--ink2); font: 400 16.5px/1.38 var(--ui); }
+  .expected { margin: 0; text-align: center; color: var(--ink2); font: var(--f-row); }
   .expected span { font: 800 20px var(--jp); color: var(--ink); }
 
   /* « Suivant » stays above the tab bar when the choices do not fit (short
      screen: the session scrolls under it); the shadow hides what passes below. */
   .foot { position: sticky; bottom: 0; z-index: 2; flex: none; display: grid; background: var(--bg); box-shadow: 0 -6px var(--bg), 0 14px var(--bg); }
-  .next { min-height: 54px; }
 
   .score { padding: 16px; border-radius: 5px; box-shadow: 0 5px 14px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: 14px; }
   .score .small { color: var(--p-ink2); }
@@ -566,14 +563,13 @@
   .list li { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
   .list li + li { border-top: 1px solid var(--line); }
   .mark { width: 26px; height: 26px; border-radius: 13px; display: flex; align-items: center; justify-content: center; background: var(--seal); color: var(--on-seal); flex: none; }
-  .mark.ok { background: var(--ok); color: #fff; }
+  .mark.ok { background: var(--ok-fill); color: #fff; }
   .g { font: 800 22px var(--jp); }
-  .what { flex: 1; color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
-  .m { display: flex; align-items: center; gap: 8px; min-width: 104px; justify-content: flex-end; font: 400 16px/1.38 var(--ui); }
+  .what { flex: 1; color: var(--mute); font: var(--f-help); }
+  .m { display: flex; align-items: center; gap: 8px; min-width: 104px; justify-content: flex-end; font: var(--f-text); }
   .meter { width: 56px; height: 6px; border-radius: 3px; background: var(--deep); overflow: hidden; }
   .meter span { display: block; height: 100%; background: var(--ink); animation: fill 0.3s ease-out both; }
   @keyframes fill { from { width: 0; } }
-  .leave { margin: 2px 2px 6px; color: var(--ink2); font: 400 17px/1.46 var(--ui); }
   .leave-btns { display: flex; flex-direction: column; gap: 10px; }
   .ends { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
 </style>

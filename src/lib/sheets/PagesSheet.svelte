@@ -113,12 +113,12 @@
   img { display: block; width: 100%; height: 100%; border-radius: 1px; object-fit: cover; background: #e6e0d3; }
   .main { flex: 1 1 auto; min-width: 0; }
   .ja { display: block; overflow-wrap: anywhere; font: 500 19px/1.85 var(--jp); }
-  .meta { display: block; color: var(--mute); font: 400 15px/1.43 var(--ui); overflow-wrap: anywhere; }
+  .meta { display: block; color: var(--mute); font: var(--f-small); overflow-wrap: anywhere; }
   .meta em { color: var(--shu); font-style: normal; }
-  .book { display: flex; align-items: center; gap: 10px; margin: 18px 0 2px; color: var(--ink); font: 400 19px/1.25 var(--head); }
+  .book { display: flex; align-items: center; gap: 10px; margin: 18px 0 2px; color: var(--ink); font: var(--f-part); }
   .book i { flex: none; width: 12px; height: 26px; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%); }
   .book .bt { min-width: 0; overflow-wrap: anywhere; }
   .book .line { flex: 1 0 16px; height: 1px; background: var(--line); }
-  .book small { flex: none; color: var(--mute); font: 400 15px/1.38 var(--ui); }
-  .none { margin: 18px 0; text-align: center; color: var(--mute); font: 400 16px/1.38 var(--ui); }
+  .book small { flex: none; color: var(--mute); font: var(--f-small); }
+  .none { margin: 18px 0; text-align: center; color: var(--mute); font: var(--f-text); }
 </style>

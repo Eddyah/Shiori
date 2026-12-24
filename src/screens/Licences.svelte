@@ -133,7 +133,7 @@
       <p class="use">{d.use}</p>
       <p class="owner">© {d.owner}</p>
       {#if d.note}<p class="note">{d.note}</p>{/if}
-      <a class="site" href={d.site}>Site de la source <Icon name="chevron" size={14} /></a>
+      <a class="link site" href={d.site}>Site de la source <Icon name="chevron" size={17} /></a>
     </article>
   {/each}
 
@@ -165,25 +165,25 @@
   .licences { z-index: 26; padding-bottom: max(32px, var(--safe-bottom)); }
   .top { display: flex; align-items: center; gap: 14px; margin: 4px 0 14px; }
   .top h2 { margin: 0; font: 400 34px/1.05 var(--head); }
-  .intro { margin: 0 2px 6px; color: var(--ink2); font: 400 16px/1.43 var(--ui); }
+  .intro { margin: 0 2px 6px; color: var(--ink2); font: var(--f-text); }
   h3.lbl { margin: 22px 2px 8px; }
   .src { padding: 14px 16px; margin-bottom: 10px; }
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-  h4 { margin: 0; font: 400 20px/1.3 var(--head); }
+  h4 { margin: 0; font: var(--f-part); }
   .tag {
-    flex: none; font-size: 13.5px; font-weight: 700; padding: 3px 8px; border-radius: 8px; background: var(--deep);
+    flex: none; font-size: 15px; font-weight: 700; padding: 3px 8px; border-radius: 8px; background: var(--deep);
     color: var(--ink2); text-decoration: none; white-space: nowrap;
   }
   a.tag { color: var(--shu); }
-  .use { margin: 4px 0 0; color: var(--ink); font: 400 16px/1.38 var(--ui); }
-  .owner { margin: 4px 0 0; color: var(--ink2); font-size: 14px; }
-  .note { margin: 6px 0 0; font-size: 14px; color: var(--mute); }
-  .site { display: inline-flex; align-items: center; gap: 2px; margin-top: 8px; color: var(--shu); text-decoration: none; min-height: 28px; font: 400 18px/1.3 var(--head); }
+  .use { margin: 4px 0 0; color: var(--ink); font: var(--f-text); }
+  .owner { margin: 4px 0 0; color: var(--ink2); font-size: 15px; }
+  .note { margin: 6px 0 0; font-size: 15px; color: var(--mute); }
+  .site { margin: 2px 0 -8px -4px; }
   .group { padding: 4px 16px 12px; }
   .lib { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
   .lib:first-child { border-top: 0; }
-  .lib-name { font-size: 14px; font-weight: 700; word-break: break-word; }
-  .ver { font-weight: 400; color: var(--mute); font-size: 13.5px; }
-  .lib-use { font-size: 13.5px; color: var(--mute); margin-top: 2px; }
+  .lib-name { font-size: 15px; font-weight: 700; word-break: break-word; }
+  .ver { font-weight: 400; color: var(--mute); font-size: 15px; }
+  .lib-use { font-size: 15px; color: var(--mute); margin-top: 2px; }
   .group .note a { color: var(--shu); }
 </style>

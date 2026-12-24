@@ -133,10 +133,10 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(72), ok ? 
   await main.click()
 
   // The Carnet: asked, once for the word and the kanji.
-  await dialog.locator('.pair').first().waitFor(); await p.waitForTimeout(400)
+  await dialog.locator('.swap').first().waitFor(); await p.waitForTimeout(400)
   await shot('carnet')
   check('page corrected behind', (await has(SNOW)) && !(await has(RAIN)))
-  check('the Carnet’s question', /Et dans ton carnet/.test(await dialog.innerText()) && (await dialog.locator('.pair').count()) === 2 && /Tu avais ajouté 雨が降る et 雨 depuis cette bulle/.test(await dialog.innerText()) && /repart à «.nouveau.» au quiz/.test(await dialog.innerText()))
+  check('the Carnet’s question', /Et dans ton carnet/.test(await dialog.innerText()) && (await dialog.locator('.swap').count()) === 2 && /Tu avais ajouté 雨が降る et 雨 depuis cette bulle/.test(await dialog.innerText()) && /repart à «.nouveau.» au quiz/.test(await dialog.innerText()))
   check('nothing changed there before the answer', (await all('words')).some((w) => w.word === '雨が降る'))
   await dialog.getByRole('button', { name: 'Tout remplacer' }).click(); await shut()
   const words = await all('words'), kanji = await all('kanji')
@@ -152,7 +152,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(72), ok ? 
 
   // Kept as it is in the Carnet.
   await open(); await swap('雨', '雪'); await main.click()
-  await dialog.locator('.pair').first().waitFor()
+  await dialog.locator('.swap').first().waitFor()
   await dialog.getByRole('button', { name: 'Garder comme avant' }).click(); await shut()
   check('« Garder comme avant »: the Carnet keeps 雨', (await all('words')).some((w) => w.word === '雨が降る') && (await has(SNOW)))
 

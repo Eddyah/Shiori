@@ -70,12 +70,11 @@
   }
   .list button > :global(svg) { flex: none; color: var(--shu); }
   .c { flex: none; width: 33px; }
-  .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 17.5px/1.38 var(--ui); }
+  .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--f-row); }
   .t.none { color: var(--ink2); }
   .new { display: flex; gap: 8px; }
   .new input {
-    flex: 1; min-width: 0; height: 46px; padding: 0 14px;
+    flex: 1; min-width: 0; height: 50px; padding: 0 14px;
   }
-  .new .btn { display: inline-flex; align-items: center; gap: 6px; min-height: 46px; padding: 0 16px; font-size: 18px; }
-  .new .btn:disabled { opacity: 0.5; }
+  .new .btn { gap: 6px; padding: 0 16px; }
 </style>

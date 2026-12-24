@@ -6,6 +6,9 @@
   // « Ouvrir la caméra ».
   import { fade, ms, push } from '../lib/motion'
   import { swipeOff } from '../lib/swipeBack'
+  import Icon from '../lib/Icon.svelte'
+  import Seal from '../lib/sheets/Seal.svelte'
+  import Stamp from '../lib/sheets/Stamp.svelte'
 
   // slides: opened from Réglages, it slides over it as its other pages do, and
   // off it when its first screen is swiped to the right.
@@ -39,6 +42,19 @@
   const TOUCH: Piece[][] = [
     [{ t: '駅前', r: 'えきまえ', touched: true }, { t: 'の' }, { t: '本屋', r: 'ほんや' }, { t: 'で' }],
     [{ t: '小説', r: 'しょうせつ' }, { t: 'を' }, { t: '買', r: 'か' }, { t: 'った。' }],
+  ]
+
+  // The panel and the Carnet, drawn as they are in the app (redrawn on 2026-12-24,
+  // they had kept the first version's look).
+  const LINES = [
+    { w: '駅前', r: 'えきまえ', en: 'in front of the station' },
+    { w: '本屋', r: 'ほんや', en: 'bookshop' },
+    { w: '小説', r: 'しょうせつ', en: 'novel' },
+  ]
+  const MINE = [
+    { w: '駅前', r: 'えきまえ', level: null, pc: 80 },
+    { w: '小説', r: 'しょうせつ', level: 4, pc: 40 },
+    { w: '本', r: 'ほん', level: 5, pc: 100 },
   ]
 
   let step = $state(0)
@@ -115,7 +131,7 @@
   <div class="top">
     <span class="count" aria-hidden="true">{step + 1} / {STEPS.length}</span>
     {#if !last}
-      <button type="button" class="skip" onclick={onclose}>Passer</button>
+      <button type="button" class="link" onclick={onclose}>Passer</button>
     {/if}
   </div>
 
@@ -144,16 +160,24 @@
             <!-- A touched word and its line in the bottom panel. -->
             <div class="page small" lang="ja">{@render columns(TOUCH)}</div>
             <div class="panel">
-              <div class="line on"><span lang="ja">駅前 (えきまえ)</span> : in front of the station<span class="chev">›</span></div>
-              <div class="line"><span lang="ja">本屋 (ほんや)</span> : bookshop<span class="chev">›</span></div>
-              <div class="line"><span lang="ja">小説 (しょうせつ)</span> : novel<span class="chev">›</span></div>
+              <div class="grip"></div>
+              {#each LINES as l, k (l.w)}
+                <div class={['line', { on: !k }]}><span lang="ja">{l.w}</span> ({l.r}) : {l.en}<Icon name="chevron" size={14} /></div>
+              {/each}
             </div>
           {:else}
-            <!-- The carnet with mastery. -->
-            <div class="carnet">
-              <div class="row"><span class="w" lang="ja">駅前</span><span class="r" lang="ja">えきまえ</span><span class="bar"><i style="width: 80%"></i></span><span class="pc">80 %</span></div>
-              <div class="row"><span class="w" lang="ja">小説</span><span class="r" lang="ja">しょうせつ</span><span class="bar"><i style="width: 40%"></i></span><span class="pc">40 %</span></div>
-              <div class="row"><span class="w" lang="ja">本</span><span class="r" lang="ja">ほん · ホン</span><span class="bar"><i style="width: 100%"></i></span><span class="pc">100 %</span></div>
+            <!-- The carnet with mastery, as its list looks. -->
+            <div class="card carnet">
+              {#each MINE as m (m.w)}
+                <div class="row">
+                  <span class="main"><span class="w" lang="ja">{m.w}</span><span class="r" lang="ja">{m.r}</span></span>
+                  <span class={['side', { done: m.pc === 100 }]}>
+                    {#if m.pc === 100}<Seal />{/if}
+                    <Stamp level={m.level} size={30} />
+                    {#if m.pc < 100}<span class="pc"><span class="bar"><i style:width="{m.pc}%"></i></span>{m.pc} %</span>{/if}
+                  </span>
+                </div>
+              {/each}
             </div>
           {/if}
         </div>
@@ -180,8 +204,7 @@
     padding: max(12px, env(safe-area-inset-top)) 0 max(20px, var(--safe-bottom));
   }
   .top { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 20px; }
-  .count { color: var(--mute); font-variant-numeric: tabular-nums; font: 400 15.5px/1.38 var(--ui); }
-  .skip { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--shu); font: 400 19.5px/1.3 var(--head); }
+  .count { color: var(--mute); font-variant-numeric: tabular-nums; font: var(--f-help); }
   .track { flex: 1; display: flex; min-height: 0; touch-action: pan-y; }
   .slide {
     flex: 0 0 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -220,31 +243,30 @@
     background: rgba(28, 28, 28, 0.82); color: #ede6d6; font: 400 13.5px/1.38 var(--ui); white-space: nowrap;
   }
   .panel {
-    position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 12px; border-radius: 14px 14px 10px 10px;
-    background: var(--card); box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.25); text-align: left; font-size: 13px;
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 7px 12px 8px; border-radius: 22px;
+    background: var(--bg); box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.4), 0 0 0 1px var(--line); text-align: left;
   }
-  .line { display: flex; align-items: center; gap: 4px; padding: 6px 6px; border-radius: 8px; color: var(--ink2); white-space: nowrap; overflow: hidden; }
-  .line span[lang] { color: var(--ink); font-family: var(--jp); font-weight: 600; }
-  .line.on { background: color-mix(in srgb, var(--seal) 18%, transparent); }
-  .chev { margin-left: auto; color: var(--mute); }
-  .carnet {
-    position: absolute; inset: 10px 0; display: flex; flex-direction: column; justify-content: center; gap: 8px;
-    text-align: left;
-  }
-  .row {
-    display: grid; grid-template-columns: auto 1fr 64px auto; align-items: center; gap: 10px;
-    padding: 10px 14px; border-radius: 12px; background: var(--card);
-  }
-  .row .w { font: 600 22px/1 var(--jp); }
-  .row .r { color: var(--shu); font-size: 13px; font-family: var(--jp); }
-  .bar { height: 5px; border-radius: 3px; background: var(--chip); overflow: hidden; }
-  .bar i { display: block; height: 100%; background: var(--ok); }
-  .pc { color: var(--mute); font-variant-numeric: tabular-nums; min-width: 38px; text-align: right; font: 400 13px/1.38 var(--ui); }
+  .grip { width: 34px; height: 4px; margin: 0 auto 6px; border-radius: 2px; background: var(--line); }
+  .line { position: relative; padding: 5px 18px 5px 4px; border-radius: 8px; color: var(--ink2); font: 400 13px/1.38 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .line span { color: var(--ink); font: 700 14px var(--jp); }
+  .line.on { padding-left: 10px; background: rgba(229, 113, 95, 0.16); box-shadow: inset 3px 0 0 #e5715f; }
+  .line :global(svg) { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); color: var(--mute); }
+  .carnet { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: left; }
+  .row { display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 8px 14px; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .main { flex: 1; display: flex; align-items: center; gap: 8px; }
+  .w { font: 800 23px/1.2 var(--jp); }
+  .r { color: var(--shu); font: 700 14px var(--jp); }
+  .side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .side.done { flex-direction: row; align-items: center; gap: 8px; }
+  .pc { display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); font: 400 13.5px/1.38 var(--ui); }
+  .bar { width: 38px; height: 6px; border-radius: 3px; background: var(--deep); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--ink); }
 
   .bottom { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 24px 0; }
   .dots { display: flex; gap: 2px; }
   .dots button { width: 28px; height: 28px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
   .dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--line); transition: background 0.2s, transform 0.2s; }
   .dots button[aria-selected='true'] span { background: var(--seal); transform: scale(1.25); }
-  .next { width: 100%; max-width: 380px; min-height: 54px; }
+  .next { width: 100%; max-width: 380px; }
 </style>

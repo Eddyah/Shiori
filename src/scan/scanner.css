@@ -1,8 +1,8 @@
 /* Scan screen. The camera view stays dark in both themes; the bottom panel
    and the word card follow the theme. */
 #stage { position: fixed; inset: 0; background: #000; color: #f4eee1; }
-/* Over the camera image, the buttons stay dark and plain. */
-#stage .round { background: var(--card); color: var(--ink); box-shadow: none; }
+/* Over the camera image, the buttons stay dark and plain (not in the panel). */
+#stage .round:not(.tight) { background: var(--card); color: var(--ink); box-shadow: none; }
 /* Hidden once the next screen has faded in over it (lib/motion.ts). */
 #stage.inactive { visibility: hidden; transition: visibility 0s linear 0.4s; }
 #video, #still, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform 0.25s ease; }
@@ -60,7 +60,7 @@
 #freeze {
   min-width: 132px; height: 56px; padding: 0 24px; border-radius: 28px; border: 0; background: #f4eee1; color: #1e1b18;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
-  font: 400 20px/1.3 var(--head);
+  font: var(--f-part);
 }
 
 /* Frozen image or photo: full screen, close at the top left. */
@@ -72,7 +72,7 @@
 #topbar .pill {
   display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 17px;
   background: #1c1c1c; color: #ede6d6;
-  font: 400 15px/1.38 var(--ui);
+  font: var(--f-small);
 }
 #stage[data-mode='frozen'] #topbar, #stage[data-mode='photo'] #topbar { display: flex; }
 #stage[data-mode='picking'] #bar { display: none; }
@@ -95,10 +95,6 @@
 #sheet .grip { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 6px; flex: none; }
 #sheet .row { display: flex; align-items: center; gap: 10px; }
 #sheet h2 { flex: 1 1 auto; min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 400 19px/1.2 var(--head); color: var(--ink2); }
-#sheet .small-round { width: 36px; height: 36px; }
-/* Copy and pencil: easier to touch than they look. */
-#sheet-copy, #sheet-fix { position: relative; }
-#sheet-copy::after, #sheet-fix::after { content: ''; position: absolute; inset: -5px; }
 #sheet-copy[hidden], #sheet-fix[hidden] { display: none; }
 /* Narrow screens: no room left for the title (collapsed, it is the panel's
    only line and stays). */
@@ -106,9 +102,11 @@
   #sheet:not(.peek) h2 { display: none; }
   #sheet:not(.peek) #sheet-mode { margin-right: auto; }
 }
-#sheet-mode { flex: none; display: flex; min-height: 34px; padding: 3px; border-radius: 10px; border: 0; background: var(--deep); }
-#sheet-mode span { padding: 4px 10px; border-radius: 8px; color: var(--mute); font: 400 16.5px/1.3 var(--head); }
-#sheet-mode span.on { background: var(--card); color: var(--ink); }
+/* One button that switches between the two, so easier to touch than it looks. */
+#sheet-mode { position: relative; flex: none; padding: 0; border: 0; background: none; }
+#sheet-mode::after { content: ''; position: absolute; inset: -4px 0; }
+#sheet-mode span { display: flex; align-items: center; height: 36px; padding: 0 12px; color: var(--ink2); font: 400 17px/1 var(--head); }
+#sheet-mode span.on { color: var(--p-ink); }
 #sheet-text { overflow: auto; overscroll-behavior: contain; flex: 1 1 auto; }
 #sheet-text .entry { margin: 4px 0 0; word-break: break-all; padding: 6px 8px 2px; border-radius: 12px; border-top: 1px solid var(--line); }
 #sheet-text .entry:first-child { border-top: 0; }
@@ -127,7 +125,7 @@
 #sheet-text .line { white-space: pre-line; font: 700 20px/2.1 var(--jp); margin: 0; }
 /* Text searched in Historique. */
 #sheet-text mark { background: rgba(229, 113, 95, 0.3); color: inherit; border-radius: 4px; box-shadow: 0 0 0 1px rgba(229, 113, 95, 0.55); }
-#sheet-text .words { list-style: none; margin: 0 0 8px; padding: 0 0 0 4px; font: 14px/1.45 var(--ui); word-break: normal; }
+#sheet-text .words { list-style: none; margin: 0 0 8px; padding: 0 0 0 4px; font: 15px/1.45 var(--ui); word-break: normal; }
 #sheet-text .words li { position: relative; padding: 5px 22px 5px 0; color: var(--ink2); border-radius: 8px; cursor: pointer; }
 #sheet-text .words li:active { background: var(--card); }
 /* The word touched on the page (or here). */

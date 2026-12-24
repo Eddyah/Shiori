@@ -1,12 +1,11 @@
 <script lang="ts">
   // What a finger held on a book of « Par livre » opens (asked by the user on
-  // 2026-12-23: « Supprimer » was only behind « … » on the book's own page):
-  // Renommer and Supprimer le livre, each done in the sheet itself.
+  // 2026-12-23), and « … » on the book's own page since 2026-12-24 (a small menu
+  // before): Renommer and Supprimer le livre, each done in the sheet itself.
   import { flushSync } from 'svelte'
   import BookCover from './BookCover.svelte'
   import BottomSheet from './BottomSheet.svelte'
   import Icon from './Icon.svelte'
-  import { fold } from './motion'
   import type { Book } from '../books'
 
   let { book, meta, onrename, ondelete, onclose }: { book: Book; meta: string; onrename: (title: string) => void; ondelete: () => void; onclose: () => void } = $props()
@@ -31,8 +30,14 @@
 </script>
 
 {#snippet lead()}<span class="c"><BookCover title={book.title} look={book.look} mini /></span>{/snippet}
-{#snippet sub()}{meta}{/snippet}
-<BottomSheet title={book.title} {sub} {lead} typing={doing === 'rename'} {onclose}>
+{#snippet sub()}{doing === 'delete' ? book.title : meta}{/snippet}
+{#snippet ask()}
+  <div class="pair">
+    <button type="button" class="btn" onclick={() => (doing = '')}>Annuler</button>
+    <button type="button" class="btn seal" onclick={ondelete}>Supprimer</button>
+  </div>
+{/snippet}
+<BottomSheet title={doing === 'delete' ? 'Supprimer ce livre\u00a0?' : book.title} {sub} {lead} foot={doing === 'delete' ? ask : undefined} typing={doing === 'rename'} {onclose}>
   <div class="booksheet">
     {#if doing === 'rename'}
       <form onsubmit={save}>
@@ -40,11 +45,7 @@
         <button type="submit" class="btn seal">OK</button>
       </form>
     {:else if doing === 'delete'}
-      <div class="ask" in:fold>
-        <p>Supprimer ce livre ? Ses scans et ses mots restent, sans livre.</p>
-        <button type="button" class="btn ghost" onclick={() => (doing = '')}>Annuler</button>
-        <button type="button" class="btn seal" onclick={ondelete}>Supprimer</button>
-      </div>
+      <p class="asks">Ses scans et ses mots restent, sans livre.</p>
     {:else}
       <div class="card">
         <button type="button" onclick={rename}><Icon name="pencil" size={20} />Renommer</button>
@@ -58,12 +59,10 @@
   .c { flex: none; align-self: flex-start; width: 42px; }
   .card button {
     width: 100%; display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 0 16px; border: 0; background: none; color: var(--ink);
-    text-align: left; font: 400 17.5px/1.38 var(--ui);
+    text-align: left; font: var(--f-row);
   }
   .card .del { border-top: 1px solid var(--line); color: var(--shu); }
   form { display: flex; gap: 8px; }
   .field { flex: 1; min-width: 0; height: 50px; padding: 0 14px; }
-  form .btn { min-height: 50px; padding: 0 20px; }
-  .ask { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .ask p { grid-column: 1 / -1; margin: 0 2px 4px; color: var(--ink2); font: 400 16px/1.38 var(--ui); }
+  form .btn { padding: 0 20px; }
 </style>

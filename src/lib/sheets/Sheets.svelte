@@ -128,7 +128,7 @@
     <div class="grip" aria-hidden="true"></div>
     <div class="bar">
       {#if $sheets.length > 1}
-        <button type="button" class="round sm" aria-label="Retour" onclick={popSheet}><Icon name="back" size={20} /></button>
+        <button type="button" class="round tight" aria-label="Retour" onclick={popSheet}><Icon name="back" size={20} /></button>
       {/if}
       <div class="where">
         {#if top.kind === 'kanji' && top.from && siblings.length > 1}
@@ -141,10 +141,10 @@
         {/if}
       </div>
       {#if siblings.length > 1}
-        <button type="button" class="round sm" aria-label="Kanji précédent" onclick={() => goSibling(-1)}><Icon name="back" size={18} /></button>
-        <button type="button" class="round sm" aria-label="Kanji suivant" onclick={() => goSibling(1)}><Icon name="chevron" size={18} /></button>
+        <button type="button" class="round tight" aria-label="Kanji précédent" onclick={() => goSibling(-1)}><Icon name="back" size={18} /></button>
+        <button type="button" class="round tight" aria-label="Kanji suivant" onclick={() => goSibling(1)}><Icon name="chevron" size={18} /></button>
       {/if}
-      <button type="button" class="round sm" aria-label="Fermer" onclick={closeSheets}><Icon name="close" size={20} /></button>
+      <button type="button" class="round tight" aria-label="Fermer" onclick={closeSheets}><Icon name="close" size={20} /></button>
     </div>
     <div class="scroll" bind:this={scroller}>
       {#key top}
@@ -174,9 +174,8 @@
   .sheet.settling { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1); }
   .grip { position: absolute; top: 6px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: var(--line); }
   .bar { touch-action: none; display: flex; align-items: center; gap: 8px; padding: 12px 14px 6px 18px; }
-  .where { flex: 1 1 auto; color: var(--mute); font: 400 16px/1.38 var(--ui); }
+  .where { flex: 1 1 auto; color: var(--mute); font: var(--f-text); }
   h2 { margin: 0; color: var(--ink); font: 400 25px/1.2 var(--head); }
   h2 [lang='ja'] { font: 700 0.9em var(--jp); }
-  .round.sm { flex: none; width: 36px; height: 36px; }
   .scroll { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px max(24px, var(--safe-bottom)); }
 </style>

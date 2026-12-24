@@ -77,14 +77,14 @@
   <div class="row">
     <span class="badge" lang="ja">音</span>
     <span class="rds" lang="ja">{k.on.join('、')}</span>
-    {#if canSpeak()}<button type="button" class="round sm" aria-label="Écouter les lectures on" onclick={sayOn}><Icon name="speaker" size={18} /></button>{/if}
+    {#if canSpeak()}<button type="button" class="round" aria-label="Écouter les lectures on" onclick={sayOn}><Icon name="speaker" size={20} /></button>{/if}
   </div>
 {/if}
 {#if k?.kun?.length}
   <div class="row">
     <span class="badge" lang="ja">訓</span>
     <span class="rds" lang="ja">{#each k.kun as r, i (i)}{i ? '、' : ''}{splitKun(r).stem}<span class="oku">{splitKun(r).oku}</span>{/each}</span>
-    {#if canSpeak()}<button type="button" class="round sm" aria-label="Écouter les lectures kun" onclick={sayKun}><Icon name="speaker" size={18} /></button>{/if}
+    {#if canSpeak()}<button type="button" class="round" aria-label="Écouter les lectures kun" onclick={sayKun}><Icon name="speaker" size={20} /></button>{/if}
   </div>
 {/if}
 
@@ -119,21 +119,17 @@
   }
   /* Slipped into the card: sticks out at the top. */
   .level { position: absolute; z-index: 1; top: -9px; right: 18px; }
-  /* On the cream paper of both themes. */
-  .copy { position: absolute; top: 12px; left: 12px; width: 42px; height: 42px; background: rgba(30, 27, 24, 0.08); color: var(--p-ink2); box-shadow: none; }
+  .copy { position: absolute; top: 12px; left: 12px; }
   .seal { position: absolute; top: 146px; right: 20px; }
   .mean { margin: 12px 0 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
-  .facts { margin: 4px 0 0; color: var(--p-ink2); font: 400 15.5px/1.38 var(--ui); }
+  .facts { margin: 4px 0 0; color: var(--p-ink2); font: var(--f-help); }
   .addrow { display: grid; margin-top: 12px; }
-  .addrow :global(.add) { height: 50px; justify-content: center; font-size: 20px; }
+  .addrow :global(.add) { height: 50px; justify-content: center; font-size: 19px; }
+  .addrow :global(.add.seal) { font-size: 21px; }
   .row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
-  .badge {
-    flex: none; width: 26px; height: 26px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;
-    background: var(--seal); color: var(--on-seal); font-size: 15px;
-  }
+  .badge { flex: none; color: var(--shu); font: 700 17px/1.5 var(--jp); }
   .rds { flex: 1 1 auto; font-size: 17px; line-height: 1.5; }
   .oku { color: var(--mute); }
-  .round.sm { width: 36px; height: 36px; }
   .sep { display: flex; align-items: center; gap: 10px; margin: 24px 0 12px; }
   .sep .line { flex: 1; height: 1px; background: var(--line); }
   .chip {
@@ -145,7 +141,7 @@
     column-gap: 10px; padding: 10px 2px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); text-align: left;
   }
   .w { grid-area: w; font: 700 19px var(--jp); }
-  .r { grid-area: r; font-size: 14px; color: var(--shu); }
-  .s { grid-area: s; font-size: 14px; color: var(--ink2); }
+  .r { grid-area: r; font-size: 15px; color: var(--shu); }
+  .s { grid-area: s; font-size: 15px; color: var(--ink2); }
   .words :global(svg) { grid-area: c; align-self: center; color: var(--mute); }
 </style>

@@ -160,7 +160,7 @@
       {:else}
         <button type="button" class="btn" onclick={close}>Annuler</button>
       {/if}
-      <button type="button" class="btn seal" disabled={!changed || saving} onclick={save}>Corriger</button>
+      <button type="button" class="btn seal half" disabled={!changed || saving} onclick={save}>Corriger</button>
     </div>
   {/if}
 {/snippet}
@@ -175,7 +175,7 @@
   {#if done}
     <p class="tx">Tu avais ajouté {#each done.gone as g, i (g)}{i ? (i === done.gone.length - 1 ? ' et ' : ', ') : ''}<span lang="ja">{g.old.text}</span>{/each} depuis cette {name}.</p>
     {#each done.gone as g (g)}
-      <div class="pair">
+      <div class="swap">
         <div class="pc paper old"><i lang="ja">{g.old.reading}</i><b lang="ja" class={{ long: g.old.text.length > 3 }}>{g.old.text}</b><small lang="en">{short(g.old.sense)}</small></div>
         {#if g.now}
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6" /></svg>
@@ -256,7 +256,7 @@
           {/if}
         </div>
       {/if}
-      <button type="button" class="whole" onclick={retype}>Il en manque un&nbsp;? Retaper la {name}</button>
+      <button type="button" class="link whole" onclick={retype}>Il en manque un&nbsp;? Retaper la {name}</button>
     {/if}
     {#if failed}<p class="tx" role="alert">La page a changé entre-temps, rien n’a été corrigé.</p>{/if}
   {/if}
@@ -269,7 +269,7 @@
   .look { display: flex; gap: 14px; align-items: flex-start; }
   .crop { flex: none; width: 118px; height: 212px; border-radius: 4px; background: #fff; box-shadow: 0 0 0 1px var(--line), 0 3px 10px rgba(0, 0, 0, 0.35); }
   .say { flex: 1; min-width: 0; }
-  .say p { margin: 0 0 6px; font: 400 16px/1.35 var(--ui); color: var(--ink2); }
+  .say p { margin: 0 0 6px; font: var(--f-text); color: var(--ink2); }
   .signs { display: flex; flex-wrap: wrap; gap: 5px; max-height: 230px; overflow-y: auto; overscroll-behavior: contain; }
   .signs i { flex-basis: 100%; height: 0; }
   .signs button { width: 44px; height: 46px; padding: 0; border: 0; border-radius: 3px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font: 700 24px/1 var(--jp); white-space: nowrap; overflow: hidden; }
@@ -288,14 +288,14 @@
   .readings { display: grid; gap: 7px; }
   .readings button { min-height: 48px; padding: 0 14px; border: 0; border-radius: 3px; text-align: left; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font: 700 19px/1.3 var(--jp); }
   .readings [aria-pressed='true'] { box-shadow: inset 0 0 0 2.5px var(--ok); }
-  .res { min-height: 58px; margin-top: 10px; padding: 8px 14px; border-radius: 4px; background: var(--card); font: 400 16px/1.4 var(--ui); color: var(--ink2); display: flex; align-items: center; }
+  .res { min-height: 58px; margin-top: 10px; padding: 8px 14px; border-radius: 4px; background: var(--card); font: var(--f-text); color: var(--ink2); display: flex; align-items: center; }
   .res b { font: 700 19px/1.3 var(--jp); color: var(--ink); }
-  .whole { display: block; min-height: 44px; margin: 6px auto -6px; padding: 0 4px; border: 0; background: none; color: var(--shu); font: 400 18px/1.3 var(--head); }
+  .whole { display: flex; margin: 6px auto -6px; }
   .ft { display: flex; gap: 10px; }
-  .ft .btn { flex: none; min-height: 50px; }
+  .ft .btn { flex: none; }
   .ft .seal { flex: 1; white-space: nowrap; }
   .tx { margin: 8px 2px 10px; font: 400 16.5px/1.45 var(--ui); color: var(--ink2); }
-  .pair { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 8px 0 14px; }
+  .swap { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 8px 0 14px; }
   .pc { flex: 1; max-width: 150px; padding: 14px 6px 12px; border-radius: 3px; text-align: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }
   .pc b { display: block; font: 800 34px/1.15 var(--jp); }
   .pc b.long { font-size: 24px; line-height: 1.6; }
@@ -309,9 +309,8 @@
     .crop { width: 100px; height: 180px; }
     .look { gap: 10px; }
     .signs button { width: 40px; }
-    .ft .btn { padding: 0 12px; font-size: 18px; }
+    .ft .btn { padding: 0 12px; }
     .others button { height: 52px; font-size: 26px; }
     .others { min-height: 52px; }
-    .whole { font-size: 17px; }
   }
 </style>

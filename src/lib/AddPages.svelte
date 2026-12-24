@@ -40,7 +40,7 @@
   {#each days as d (d.key)}
     <div class="day">
       <h3 class="lbl">{d.label}</h3>
-      <button type="button" aria-label={`${full(d.list) ? 'Tout décocher' : 'Tout cocher'} : ${d.label}`} onclick={() => toggle(d.list, !full(d.list))}>{full(d.list) ? 'Tout décocher' : 'Tout cocher'}</button>
+      <button type="button" class="link" aria-label={`${full(d.list) ? 'Tout décocher' : 'Tout cocher'} : ${d.label}`} onclick={() => toggle(d.list, !full(d.list))}>{full(d.list) ? 'Tout décocher' : 'Tout cocher'}</button>
     </div>
     <ul class="card list">
       {#each d.list as e (e.id)}
@@ -63,13 +63,10 @@
   .c { flex: none; width: 33px; }
   .day { display: flex; align-items: center; justify-content: space-between; margin: 4px 2px 2px; }
   .day h3 { margin: 0; }
-  .day button { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--shu); font: 400 17.5px/1.3 var(--head); }
   .list { list-style: none; margin: 0; padding: 0; }
   .list li + li { border-top: 1px solid var(--line); }
   .list button { width: 100%; display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 0; background: none; color: var(--ink); text-align: left; }
-  .list button.picked { background: rgba(229, 113, 95, 0.12); }
-  .check { flex: none; width: 24px; height: 24px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--mute); display: flex; align-items: center; justify-content: center; }
-  .picked .check { background: var(--seal); color: var(--on-seal); box-shadow: none; }
-  .only { margin: 14px 4px 0; color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
+  .list button.picked { background: var(--picked); }
+  .only { margin: 14px 4px 0; color: var(--mute); font: var(--f-help); }
   .add { width: 100%; }
 </style>

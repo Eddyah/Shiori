@@ -59,7 +59,7 @@
     <p class="reading" lang="ja">{w.reading}</p>
     <div class="word">
       <h2 lang="ja">{w.word}</h2>
-      <button type="button" class="round copy" aria-label="Copier le mot" onclick={() => copyText(w.word)}><CopyIcon text={w.word} size={20} /></button>
+      <button type="button" class="round" aria-label="Copier le mot" onclick={() => copyText(w.word)}><CopyIcon text={w.word} size={20} /></button>
     </div>
   </div>
   <Stamp {level} />
@@ -75,12 +75,12 @@
 
 <div class="actions">
   {#if canSpeak()}
-    <button type="button" class="btn ghost" onclick={() => speak(w.reading || w.word)}><Icon name="speaker" size={20} /> Écouter</button>
+    <button type="button" class="btn half" onclick={() => speak(w.reading || w.word)}><Icon name="speaker" size={20} /> Écouter</button>
   {/if}
   {#if saved}
-    <button type="button" class="btn ghost added" aria-pressed="true" onclick={toggle}><Icon name="check" size={18} /> Dans le carnet</button>
+    <button type="button" class="btn half" aria-pressed="true" onclick={toggle}><Icon name="check" size={18} /> Dans le carnet</button>
   {:else}
-    <button type="button" class="btn seal" aria-pressed="false" onclick={toggle}><Icon name="bookmark" size={17} filled /> Ajouter au carnet</button>
+    <button type="button" class="btn seal half" aria-pressed="false" onclick={toggle}><Icon name="bookmark" size={17} filled /> Ajouter au carnet</button>
   {/if}
 </div>
 {#if mine && onpages}<SeePage item={mine} {onpages} />{/if}
@@ -103,7 +103,7 @@
       </button>
       <div class="foot">
         <AddKanji {ch} info={infos[ch]} from={w.word} context={w.context} book={w.book} scan={w.scan} />
-        <button type="button" class="more" onclick={() => onkanji(ch)}>Fiche complète <Icon name="chevron" size={14} /></button>
+        <button type="button" class="link" onclick={() => onkanji(ch)}>Fiche complète <Icon name="chevron" size={16} /></button>
       </div>
     </div>
   {/each}
@@ -117,14 +117,14 @@
   .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .reading { margin: 0; font-size: 16px; letter-spacing: 0.12em; color: var(--shu); }
   .word { display: flex; align-items: center; gap: 14px; }
-  .copy { flex: none; width: 42px; height: 42px; }
   h2 { min-width: 0; margin: 2px 0 0; font: 800 48px/1.1 var(--jp); word-break: break-all; }
   .senses { margin: 14px 0 0; padding-left: 22px; font-size: 16px; line-height: 1.45; color: var(--ink2); }
   .senses li { margin: 3px 0; }
   .senses.single { list-style: none; padding-left: 0; }
   .actions { display: flex; gap: 10px; margin: 18px 0 4px; }
-  .actions .btn { flex: 1 1 0; padding: 0 10px; white-space: nowrap; font-size: 19px; }
-  @media (max-width: 400px) { .actions .btn { gap: 5px; padding: 0 6px; font-size: 16px; } }
+  .actions .btn { flex: 1 1 0; white-space: nowrap; }
+  @media (max-width: 400px) { .actions .btn { flex-basis: auto; gap: 5px; } }
+  @media (max-width: 340px) { .actions .btn { padding: 0 6px; font-size: 17px; } }
   .sep { display: flex; align-items: center; gap: 10px; margin: 22px 0 12px; }
   .sep .line { flex: 1; height: 1px; background: var(--line); }
   .kanji { padding: 14px 14px 8px; margin-bottom: 10px; color: var(--ink); }
@@ -132,13 +132,12 @@
     width: 100%; display: flex; align-items: flex-start; gap: 14px; padding: 0 0 10px; border: 0; background: none;
     text-align: left; color: inherit;
   }
-  .strokes { margin-top: 4px; color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
-  .hint { margin: 4px 0 0; text-wrap: balance; text-align: center; color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
+  .strokes { margin-top: 4px; color: var(--mute); font: var(--f-help); }
+  .hint { margin: 4px 0 0; text-wrap: balance; text-align: center; color: var(--mute); font: var(--f-help); }
   .body { flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px; }
   .mean { font-size: 16px; font-weight: 700; }
-  .rd { font-size: 14.5px; color: var(--ink2); }
+  .rd { font-size: 15px; color: var(--ink2); }
   .rd b { color: var(--shu); font-family: var(--jp); margin-right: 2px; }
   .oku { color: var(--mute); }
-  .foot { display: flex; justify-content: space-between; align-items: center; padding-top: 8px; border-top: 1px solid var(--line); }
-  .more { display: inline-flex; align-items: center; gap: 2px; padding: 8px 0; border: 0; background: none; color: var(--shu); font: 400 18px/1.3 var(--head); }
+  .foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding-top: 8px; border-top: 1px solid var(--line); }
 </style>

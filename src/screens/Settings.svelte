@@ -186,7 +186,7 @@
         <button type="button" class="btn seal" disabled={!!busy} onclick={() => doExport(true)}>
           {busy === 'export' ? 'Préparation…' : `Avec les images (${mb(exportSize(true))})`}
         </button>
-        <button type="button" class="btn ghost" disabled={!!busy} onclick={() => doExport(false)}>Sans les images ({mb(exportSize(false))})</button>
+        <button type="button" class="btn" disabled={!!busy} onclick={() => doExport(false)}>Sans les images ({mb(exportSize(false))})</button>
       </div>
     {/if}
     <label class={['row', { dis: !!busy }]}>
@@ -239,9 +239,9 @@
   <div class="at" transition:fold|global>
     <span>Maîtrisé à partir de</span>
     <div class="step">
-      <button type="button" aria-label="Baisser le seuil ({what})" disabled={$settings[key] <= 50} onclick={() => step(key, -10)}><span>−</span></button>
+      <button type="button" aria-label="Baisser le seuil ({what})" disabled={$settings[key] <= 50} onclick={() => step(key, -10)}><span class="edge">−</span></button>
       <output aria-live="polite">{$settings[key]} %</output>
-      <button type="button" aria-label="Monter le seuil ({what})" disabled={$settings[key] >= 100} onclick={() => step(key, 10)}><span>+</span></button>
+      <button type="button" aria-label="Monter le seuil ({what})" disabled={$settings[key] >= 100} onclick={() => step(key, 10)}><span class="edge">+</span></button>
     </div>
   </div>
 {/snippet}
@@ -258,7 +258,7 @@
   .settings { z-index: 25; padding-bottom: max(40px, var(--safe-bottom)); }
   .top { display: flex; align-items: center; gap: 14px; min-height: 60px; }
   .top h2 { margin: 0; font: 400 34px/1.05 var(--head); }
-  h3 { font: 400 22px/1.2 var(--head); margin: 24px 2px 8px; }
+  h3 { font: var(--f-part); margin: 24px 2px 8px; }
   /* Plain cards: this screen stays sober (her words, 2026-12-21). */
   .card { background: var(--card); }
   h3.first { margin-top: 8px; }
@@ -268,15 +268,15 @@
   }
   .card > :first-child { border-top: 0; }
   .row > span:not(.chev):not(.ok) { flex: 1; min-width: 0; }
-  .row b, .block > b { display: block; font: 400 17px/1.38 var(--ui); }
-  small { display: block; color: var(--mute); margin-top: 2px; font: 400 15px/1.43 var(--ui); }
+  .row b, .block > b { display: block; font: var(--f-row); }
+  small { display: block; color: var(--mute); margin-top: 2px; font: var(--f-small); }
   .row :global(svg) { flex: none; }
   .chev { display: inline-flex; color: var(--mute); transition: transform 0.34s ease; }
   [aria-expanded='true'] .chev { transform: rotate(90deg); }
   .row:disabled, .row.dis { opacity: 0.5; cursor: default; }
   .row.off-line { flex-wrap: wrap; cursor: default; }
   .row.off-line > span.val { flex: none; display: inline-flex; align-items: center; gap: 6px; }
-  .off-line .val b { font: 400 16px/1.38 var(--ui); }
+  .off-line .val b { font: var(--f-text); }
   .off-line .ok { display: inline-flex; color: var(--shu); }
   .off-line .bar { flex: 0 0 calc(100% - 34px); margin: 0 0 6px 34px; height: 4px; border-radius: 2px; background: var(--deep); overflow: hidden; }
   .off-line .bar i { display: block; height: 100%; border-radius: 2px; background: var(--seal); transition: width 0.3s; }
@@ -284,22 +284,20 @@
   .block { padding: 12px 16px 14px; border-top: 1px solid var(--line); }
   .seg { margin-top: 10px; }
   @media (max-width: 400px) { .seg button { gap: 6px; font-size: 16px; } }
-  .at { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 8px 16px; margin-top: -4px; color: var(--ink2); font: 400 15.5px/1.38 var(--ui); }
+  .at { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 8px 16px; margin-top: -4px; color: var(--ink2); font: var(--f-help); }
   .step { display: flex; align-items: center; }
   .step button { width: 44px; height: 44px; border: 0; background: none; padding: 6px; color: var(--ink); }
-  .step button span { display: grid; place-items: center; height: 32px; border-radius: 16px; background: var(--sel); font-size: 20px; line-height: 1; }
-  :global(:root[data-theme='light']) .step button span { background: var(--deep); }
+  .step button span { display: grid; place-items: center; height: 32px; font-size: 20px; line-height: 1; }
   .step button:disabled { opacity: 0.35; cursor: default; }
-  .step output { width: 56px; text-align: center; color: var(--ink); font-variant-numeric: tabular-nums; font: 400 16px/1.38 var(--ui); }
+  .step output { width: 56px; text-align: center; color: var(--ink); font-variant-numeric: tabular-nums; font: var(--f-text); }
   .pick .row > :global(svg:first-child) { color: var(--mute); }
   .pick [aria-checked='true'] > :global(svg:first-child) { color: var(--shu); }
   .pick .ok { display: inline-flex; color: var(--shu); visibility: hidden; }
   .pick [aria-checked='true'] .ok { visibility: visible; }
   .exp { display: grid; gap: 10px; padding: 0 16px 16px; }
   .exp .btn { width: 100%; }
-  .note { color: var(--mute); margin: 8px 4px 0; font: 400 15.5px/1.38 var(--ui); }
-  .note.error { color: #ff8a75; }
-  :global(:root[data-theme='light']) .note.error { color: #a3261a; }
+  .note { color: var(--mute); margin: 8px 4px 0; font: var(--f-help); }
+  .note.error { color: var(--error); }
   .row.id { cursor: default; padding: 16px; gap: 16px; border-top: 0; color: var(--p-ink); background: url('../assets/patterns/washi-cream.svg') 0 0 / 320px, var(--paper); }
   .id small { color: var(--p-ink2); }
   .id img { border-radius: 10px; flex: none; }

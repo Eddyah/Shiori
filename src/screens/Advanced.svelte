@@ -118,7 +118,7 @@
     <dl>
       {#each rows as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}
     </dl>
-    <div class="exp"><button type="button" class="btn seal" onclick={copy}>{copied}</button></div>
+    <div class="exp"><button type="button" class="btn" onclick={copy}>{copied}</button></div>
     <div class="block">
       <b>Dernier texte lu</b>
       <p class="last" lang="ja">{lastText || '—'}</p>
@@ -130,7 +130,7 @@
   .advanced { z-index: 26; padding-bottom: max(40px, var(--safe-bottom)); }
   .top { display: flex; align-items: center; gap: 14px; min-height: 60px; }
   .top h2 { margin: 0; font: 400 34px/1.05 var(--head); }
-  h3 { font: 400 22px/1.2 var(--head); margin: 24px 2px 8px; }
+  h3 { font: var(--f-part); margin: 24px 2px 8px; }
   /* Plain cards: this screen stays sober (her words, 2026-12-21). */
   .card { background: var(--card); }
   .card.second { margin-top: 12px; }
@@ -140,17 +140,17 @@
   }
   .card > :first-child { border-top: 0; }
   .txt { flex: 1; min-width: 0; }
-  .row b, .block > b { display: block; font: 400 17px/1.38 var(--ui); }
+  .row b, .block > b { display: block; font: var(--f-row); }
   .shu { color: var(--shu); }
-  small { display: block; color: var(--mute); margin-top: 2px; font: 400 15px/1.43 var(--ui); }
-  .val { white-space: nowrap; color: var(--mute); text-align: right; max-width: 48%; overflow: hidden; text-overflow: ellipsis; font: 400 15.5px/1.38 var(--ui); }
+  small { display: block; color: var(--mute); margin-top: 2px; font: var(--f-small); }
+  .val { white-space: nowrap; color: var(--mute); text-align: right; max-width: 48%; overflow: hidden; text-overflow: ellipsis; font: var(--f-help); }
   .val.mod { color: var(--shu); }
   .chev { display: inline-flex; color: var(--mute); }
   .row select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
   .row:focus-within:has(select) { outline: 2px solid var(--shu); outline-offset: -2px; }
-  .note { color: var(--mute); margin: 8px 4px 0; font: 400 15.5px/1.38 var(--ui); }
+  .note { color: var(--mute); margin: 8px 4px 0; font: var(--f-help); }
   .note.first { margin: 0 2px; }
-  dl { display: grid; grid-template-columns: minmax(42%, 1fr) auto; gap: 8px 12px; margin: 0; padding: 16px; color: var(--ink2); font: 400 15px/1.38 var(--ui); }
+  dl { display: grid; grid-template-columns: minmax(42%, 1fr) auto; gap: 8px 12px; margin: 0; padding: 16px; color: var(--ink2); font: var(--f-small); }
   dd { margin: 0; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; max-width: 46vw; overflow-wrap: anywhere; }
   .exp { display: grid; padding: 0 16px 16px; }
   .exp .btn { width: 100%; }

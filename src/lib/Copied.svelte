@@ -17,7 +17,7 @@
   .copied {
     position: fixed; z-index: 63; left: 14px; right: 14px; bottom: max(10px, var(--safe-bottom)); min-height: 72px; display: flex; align-items: center;
     padding: 6px 18px; border: 0; border-radius: 5px; background: var(--card); color: var(--ink); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-    text-align: left; font: 400 16px/1.38 var(--ui);
+    text-align: left; font: var(--f-text);
   }
   .copied > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 </style>

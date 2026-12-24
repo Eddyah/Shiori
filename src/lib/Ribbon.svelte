@@ -50,7 +50,7 @@
   /* Folded over the top edge of the cover. */
   .count { color: #8d7f63; --cloth: url('../assets/patterns/washi-cream.svg') 0 0 / 200px, #e9e0cd; --petal: var(--c); --edge: #e9e0cd; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.5)); }
   .count .cloth { border-radius: 3px 3px 0 0; background: linear-gradient(#fff3, #0000 5px, #0007 8px, #0000 16px), var(--cloth); }
-  .count .sign { color: #f6efe0; font-size: 14px; }
+  .count .sign { color: var(--on-seal); font-size: 14px; }
   .count .sign.l { font-size: 11.5px; }
   .count .sign.xl { font-size: 9.5px; }
 </style>

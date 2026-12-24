@@ -78,15 +78,15 @@
   {#snippet foot()}
     <div class="acts">
       {#if any}<button type="button" class="btn" onclick={() => onchange(NO_FILTERS)}>Tout enlever</button>{/if}
-      <button type="button" class="btn seal" onclick={onclose}>{shown ? `Voir ${count(shown)}` : 'Fermer'}</button>
+      <button type="button" class={['btn seal', { half: any }]} onclick={onclose}>{shown ? `Voir ${count(shown)}` : 'Fermer'}</button>
     </div>
   {/snippet}
 </BottomSheet>
 
 <style>
-  h3 { margin: 18px 2px 8px; font: 400 19px/1.2 var(--head); color: var(--ink2); }
+  h3 { margin: 18px 2px 8px; font: var(--f-part); }
   h3:first-child { margin-top: 0; }
-  .how { margin: 8px 2px 0; color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
+  .how { margin: 8px 2px 0; color: var(--mute); font: var(--f-help); }
   .lv { margin-top: 0; }
   .rows button {
     width: 100%; min-height: 54px; display: flex; align-items: center; gap: 14px; padding: 8px 14px; border: 0; background: none; color: var(--ink);
@@ -95,12 +95,12 @@
   .rows button + button { border-top: 1px solid var(--line); }
   .rows button > :global(svg) { flex: none; color: var(--shu); }
   .t { flex: 1; min-width: 0; font: 400 18px/1.38 var(--ui); }
-  .t small { display: block; color: var(--mute); font: 400 15.5px/1.38 var(--ui); }
+  .t small { display: block; color: var(--mute); font: var(--f-help); }
   .t.none { color: var(--ink2); }
   .t.one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .c { flex: none; width: 33px; }
   .acts { display: flex; gap: 10px; }
-  .acts .btn { flex: none; min-height: 50px; padding: 0 18px; white-space: nowrap; }
+  .acts .btn { flex: none; padding: 0 18px; white-space: nowrap; }
   .acts .seal { flex: 1; }
-  @media (max-width: 400px) { .acts .btn { padding: 0 13px; font-size: 17px; } }
+  @media (max-width: 400px) { .acts .btn { padding: 0 13px; } }
 </style>

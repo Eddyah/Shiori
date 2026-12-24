@@ -10,7 +10,7 @@ const URL = process.argv[2]
 const theme = process.argv[3] === 'light' ? 'light' : 'dark'
 const WIDTH = Number(process.argv[4] ?? 430)
 // Where the title font may be, where it must be, and what keeps a font of its own.
-const MAY = 'h1, h2, h3, h4, .lbl, .gh, button, label, a, b, .rl, .bt, .booktitle, .verdict, .quiz, .skip, .num, .name, .n'
+const MAY = 'h1, h2, h3, h4, .lbl, .gh, button, label, a, b, .rl, .bt, .booktitle, .verdict, .quiz, .num, .name, .n'
 const MUST = 'h1, h2, h3, h4, .btn, .label:not(.choice), .tabbar .tab, .tabs button, .seg button'
 const OWN = '.stamp, .bookmark, .slip, .ribbon, [lang="ja"], .strip, svg'
 let bad = 0
@@ -119,7 +119,7 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(66), ok ? 
 
   await tab('Historique'); await look('Historique')
   await p.getByRole('button', { name: 'Sélectionner' }).click(); await p.locator('.list .open').first().click(); await look('selection')
-  await p.getByRole('button', { name: 'Tout effacer' }).click(); await look('erase all?')
+  await p.getByRole('button', { name: 'Tout supprimer' }).click(); await look('delete all?')
   await p.getByRole('button', { name: 'Annuler' }).first().click(); await p.waitForTimeout(500)
   if (await p.getByRole('button', { name: 'OK', exact: true }).count()) await p.getByRole('button', { name: 'OK', exact: true }).click()
   await p.getByRole('tab', { name: /Par livre/ }).click(); await look('books')
@@ -129,11 +129,12 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(66), ok ? 
   await p.locator('.shelfbar .label').click(); await look('select books')
   await p.locator('.books button').first().click()
   await p.locator('.erase .seal').click(); await look('delete the books?')
+  await p.locator('.bottom button[aria-label="Fermer"]').click(); await p.waitForTimeout(500)
   await p.locator('.shelfbar .label').click(); await p.waitForTimeout(500)
   await p.locator('.books button').first().click(); await look('book')
-  await p.locator('.more button').first().click(); await look('book menu')
-  await p.locator('.menu .del').click(); await look('delete the book?')
-  await p.getByRole('button', { name: 'Annuler' }).first().click(); await p.waitForTimeout(500)
+  await p.getByRole('button', { name: 'Renommer ou supprimer le livre' }).click(); await look('book sheet')
+  await p.locator('.booksheet .del').click(); await look('delete the book?')
+  await p.locator('.bottom button[aria-label="Fermer"]').click(); await p.waitForTimeout(500)
   await p.getByRole('button', { name: 'Ajouter des pages' }).click(); await look('add pages')
   await p.locator('.bottom button[aria-label="Fermer"]').click(); await p.waitForTimeout(500)
 

@@ -1287,6 +1287,8 @@ function bubbleAt(x: number, y: number) {
 // all). Only redraws of the overlay. (A pulse on the touched bubble was
 // removed at the user's request on 2026-12-21.)
 const REVEAL_FADE = 140
+// Frames and numbers on the page: the red of the seal, as in the panel (--seal).
+const RED = '#b83a2a'
 let reveal: { t0: number; idx: Map<Bubble, number>; step: number } | null = null
 let drawA = 1 // reveal of the bubble being drawn, 0 to 1
 let animFrame = 0
@@ -1361,7 +1363,7 @@ function draw() {
   const taken: { x: number; y: number }[] = []
   for (const b of bubbles) {
     if (settings.boxes) {
-      ctx.strokeStyle = 'rgba(232, 84, 58, 0.8)'
+      ctx.strokeStyle = RED
       ctx.lineWidth = 1
       for (const p of b.members) ctx.strokeRect(p.r.x, p.r.y, p.r.w, p.r.h)
     }
@@ -1452,7 +1454,7 @@ function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean, ta
   const p1 = m.transformPoint({ x: b.r.x + b.r.w, y: b.r.y + b.r.h })
   if (p1.x / d < 0 || p1.y / d < 0 || p0.x / d > overlay.clientWidth || p0.y / d > overlay.clientHeight) return
   ctx.save()
-  ctx.strokeStyle = '#e8543a'
+  ctx.strokeStyle = RED
   ctx.lineWidth = focused ? 2.5 : 1.5
   ctx.setLineDash(focused ? [] : [5, 4])
   const bent = bentOutline(b, pad)
@@ -1472,7 +1474,7 @@ function drawMark(ctx: CanvasRenderingContext2D, b: Bubble, focused: boolean, ta
     ctx.setTransform(dpr * k, 0, 0, dpr * k, cx * dpr * (1 - k), cy * dpr * (1 - k))
     ctx.setLineDash([])
     ctx.globalAlpha = alpha * drawA
-    ctx.fillStyle = '#e8543a'
+    ctx.fillStyle = RED
     ctx.beginPath()
     ctx.arc(cx, cy, rad, 0, Math.PI * 2)
     ctx.fill()
@@ -1566,7 +1568,7 @@ function drawSentence(ctx: CanvasRenderingContext2D, s: Bubble, focused: boolean
   const spans = s.spans!
   if (focused) {
     ctx.save()
-    ctx.fillStyle = 'rgba(232, 84, 58, 0.3)'
+    ctx.fillStyle = 'rgba(184, 58, 42, 0.3)'
     for (const r of spans) {
       ctx.beginPath()
       ctx.roundRect(r.x - 2, r.y - 1, r.w + 4, r.h + 2, 3)
@@ -1620,7 +1622,7 @@ function drawSentence(ctx: CanvasRenderingContext2D, s: Bubble, focused: boolean
   const k = pop(drawA)
   ctx.setTransform(dpr * k, 0, 0, dpr * k, cx * dpr * (1 - k), cy * dpr * (1 - k))
   ctx.globalAlpha = drawA
-  ctx.fillStyle = focused ? '#e8543a' : 'rgba(232, 84, 58, 0.78)'
+  ctx.fillStyle = RED
   if (tick) ctx.fillRect(tick.x - 1, tick.y, 2, tick.h)
   ctx.beginPath()
   ctx.arc(cx, cy, rad, 0, Math.PI * 2)
@@ -2174,7 +2176,7 @@ function cropFix(canvas: HTMLCanvasElement, k: number | null) {
   ctx.drawImage(sc.src.el, W / 2 - cx * s, H / 2 - cy * s, sc.src.w * s, sc.src.h * s)
   if (!at) return
   const d = at.size * 1.2 * s
-  ctx.strokeStyle = '#c8402e'
+  ctx.strokeStyle = RED
   ctx.lineWidth = 2.5
   ctx.strokeRect((W - d) / 2, (H - d) / 2, d, d)
 }
@@ -4424,8 +4426,8 @@ function drawWordBox(ctx: CanvasRenderingContext2D, touched: { p: Placed; from: 
     r.x = 0
     r.y = 0
   }
-  ctx.fillStyle = 'rgba(229, 113, 95, 0.28)'
-  ctx.strokeStyle = '#e5715f'
+  ctx.fillStyle = 'rgba(184, 58, 42, 0.28)'
+  ctx.strokeStyle = RED
   ctx.lineWidth = 2
   ctx.beginPath()
   ctx.roundRect(r.x, r.y, r.w, r.h, 4)

@@ -79,7 +79,7 @@ const TITLES = ['山田くんと夏', '雪国', 'こころ', '銀河鉄道の夜
     const START = await all()
     if (motion) await shot('shelf')
     const bar = await p.evaluate(() => [...document.querySelectorAll('.shelfbar button')].map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.height, r.left, r.right, e.scrollWidth - e.clientWidth] }))
-    check(`${tag}« Nouveau livre » and « Sélectionner » on one line`, bar.length === 2 && Math.abs(bar[0][0] - bar[1][0]) < 1 && bar[0][1] === bar[1][1] && bar[0][3] < bar[1][2] && bar.every((x) => x[4] <= 0) && !(await wide()), JSON.stringify(bar))
+    check(`${tag}« Nouveau livre » and « Sélectionner » on one line`, bar.length === 2 && Math.abs(bar[0][0] - bar[1][0]) < 1 && bar.every((x) => x[1] === 44) && bar[0][3] < bar[1][2] && bar.every((x) => x[4] <= 0) && !(await wide()), JSON.stringify(bar))
 
     // Held: the sheet, and nothing behind it.
     await hold('雪国')
@@ -137,7 +137,7 @@ const TITLES = ['山田くんと夏', '雪国', 'こころ', '銀河鉄道の夜
     check(`${tag}ticked and unticked: 3 books`, (await p.locator('.books button[aria-pressed=true]').count()) === 3 && (await p.locator('.erase .seal').innerText()).trim() === 'Supprimer 3 livres' && (await sheet.count()) === 0)
     if (motion) await shot('select')
     await p.locator('.erase .seal').click(); await p.waitForTimeout(250)
-    check(`${tag}it asks first`, /Supprimer ces 3 livres \? Leurs scans et leurs mots restent, sans livre\./.test(await p.locator('.erase').innerText()) && same(await all(), BEFORE))
+    check(`${tag}it asks first`, /Supprimer ces 3 livres\s\?\s[\s\S]*Leurs scans et leurs mots restent, sans livre\./.test(await p.locator('.bottom').innerText()) && same(await all(), BEFORE))
     if (motion) await shot('confirm')
     // Frame by frame: the covers left move to their places.
     const film = await p.evaluate(() => new Promise((res) => {
@@ -147,7 +147,7 @@ const TITLES = ['山田くんと夏', '雪国', 'こころ', '銀河鉄道の夜
         out.push([Math.round(performance.now() - t0), Math.round(r.left), Math.round(r.top)])
         if (performance.now() - t0 < 700) requestAnimationFrame(step); else res(out)
       }
-      document.querySelector('.erase .btn.seal').click(); step()
+      document.querySelector('.bottom .btn.seal').click(); step()
     }))
     const steps = new Set(film.map((s) => `${s[1]},${s[2]}`)).size
     check(`${tag}the covers left ${motion ? 'slide' : 'go at once'} to their places`, motion ? steps > 6 : steps <= 2, JSON.stringify(film))
@@ -165,13 +165,16 @@ const TITLES = ['山田くんと夏', '雪国', 'こころ', '銀河鉄道の夜
 
     // Every book, then a page filed elsewhere before « Annuler ».
     if (motion && width === 430) {
-      await p.locator('.erase .btn', { hasText: 'Tout cocher' }).click(); await p.waitForTimeout(150)
+      await p.locator('.shelfbar .link', { hasText: 'Tout cocher' }).click(); await p.waitForTimeout(150)
       check('« Tout cocher »: 5 books', /Supprimer 5 livres/.test(await p.locator('.erase').innerText()))
-      await p.locator('.erase .btn', { hasText: 'Tout décocher' }).click()
+      await p.locator('.shelfbar .link', { hasText: 'Tout décocher' }).click()
       await tile('山田').tap()
-      await p.locator('.erase .seal').click(); await p.waitForTimeout(150)
-      check('one book: « ce livre »', /Supprimer ce livre \? Ses scans/.test(await p.locator('.erase').innerText()))
-      await p.locator('.erase .seal').click(); await p.waitForTimeout(500)
+      await p.locator('.erase .seal').click(); await p.waitForTimeout(450)
+      check('one book: « ce livre »', /Supprimer ce livre\s\?\s[\s\S]*Ses scans/.test(await p.locator('.bottom').innerText()))
+      await p.locator('.bottom').getByRole('button', { name: 'Annuler' }).click(); await p.waitForTimeout(400)
+      check('« Annuler »: still ticked, nothing deleted', /Supprimer 1 livre/.test(await p.locator('.erase').innerText()) && (await all()).books.length === 5)
+      await p.locator('.erase .seal').click(); await p.waitForTimeout(450)
+      await p.locator('.bottom .btn.seal').click(); await p.waitForTimeout(500)
       const id = START.scans.find((s) => / b0$/.test(s)).split(' ')[0]
       await p.locator('.tabs [role=tab]', { hasText: 'Par jour' }).click(); await p.waitForTimeout(700)
       await p.locator('.list .mark').first().click(); await p.waitForTimeout(500)
@@ -186,15 +189,15 @@ const TITLES = ['山田くんと夏', '雪国', 'こころ', '銀河鉄道の夜
       const then = await all()
       await p.getByRole('button', { name: 'Renommer ou supprimer le livre' }).click()
       await p.getByRole('button', { name: 'Supprimer le livre', exact: true }).click(); await p.waitForTimeout(450)
-      await p.locator('.confirm').getByRole('button', { name: 'Supprimer' }).click(); await p.waitForTimeout(600)
+      await p.locator('.bottom').getByRole('button', { name: 'Supprimer', exact: true }).click(); await p.waitForTimeout(600)
       check('from « … »: deleted, back on the books', (await all()).books.length === 4 && (await p.locator('.books li').count()) === 5)
       await p.locator('.undo button').click(); await p.waitForTimeout(600)
       check('« Annuler » brings it back', same(await all(), then))
       // None left.
       await pick.click(); await p.waitForTimeout(400)
-      await p.locator('.erase .btn', { hasText: 'Tout cocher' }).click()
-      await p.locator('.erase .seal').click(); await p.waitForTimeout(150)
-      await p.locator('.erase .seal').click(); await p.waitForTimeout(700)
+      await p.locator('.shelfbar .link', { hasText: 'Tout cocher' }).click()
+      await p.locator('.erase .seal').click(); await p.waitForTimeout(450)
+      await p.locator('.bottom .btn.seal').click(); await p.waitForTimeout(700)
       check('every book deleted: « Aucun livre », no « Sélectionner »', /Aucun livre pour l’instant/.test(await p.locator('.shelved').innerText()) && (await pick.count()) === 0)
       await p.waitForTimeout(6800)
       check('« Annuler » goes away after 7 s', (await p.locator('.undo').count()) === 0)
