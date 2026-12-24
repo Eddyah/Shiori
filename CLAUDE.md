@@ -25,9 +25,16 @@ does not count as her asking for a detail nobody pointed out to her.
   without touching the live version, which is built from `main`.
 - When a version passes the regression tests it is pushed to `main`, and
   `main` is what goes live. Claude may push directly to `main` here.
-- Once a version is merged into `main` and live, delete the work branches
-  that are already merged into `main` (asked by the user on 2026-12-20).
-  **Never delete `main`** (a GitHub ruleset also protects it).
+- Merged work branches delete themselves (asked by the user on 2026-12-24):
+  once the site is published, the `cleanup` job of `deploy.yml` runs
+  `scripts/delete-merged-branches.sh`, which deletes the `claude/…` branches
+  whose every commit is in the version just released. Nothing to delete by
+  hand, nor to ask the user. A branch with a commit that is not released
+  stays (a rebased or cherry-picked one too: its commits are not the same). A
+  thread whose branch went away while it works only has to push it again.
+  Test: `sh scripts/test/delete-merged-branches.sh`.
+- **Never delete `main`, `prototype` or `v1`** (the user keeps `v1`,
+  2026-12-24). A GitHub ruleset protects the three.
 
 ### Version 1 (started 2026-12-20)
 
@@ -44,10 +51,8 @@ does not count as her asking for a detail nobody pointed out to her.
 - From now on, work goes to `main` (directly or through a `claude/…`
   branch), after the regression tests (see « Regression tests »: all of
   them, 100 reads included, when reading is touched; the interface tests
-  otherwise). `prototype` is frozen. The cloud proxy refuses tag pushes and
-  branch deletions: the user does those on GitHub (she may protect
-  `prototype` in her ruleset, and delete `v1` once she no longer uses the
-  /v1/ home-screen app).
+  otherwise). `prototype` is frozen, and `v1` stays online. The cloud proxy
+  refuses tag pushes and branch deletions.
 - A home-screen app on iOS has its own storage, apart from Safari's (and,
   as far as we know, from the site's other home-screen apps): the Carnet
   and the history of the /v1/ app may not appear in the root app. To move them:
@@ -1375,8 +1380,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
 
 After the release: wait for the CI, check that the live site shows the new
 version (`version.json`), then tell the user what was tested and what still
-needs checking on her iPhone (WebGPU). Then delete the merged work branches
-(never `main`).
+needs checking on her iPhone (WebGPU). The merged work branches are deleted by
+the workflow (see « Branches »).
 
 ### Photos and screenshots: never in the repo
 

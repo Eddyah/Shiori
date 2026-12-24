@@ -12,7 +12,8 @@ on:
     branches: [main, v1]
   workflow_dispatch:
 
-# Minimal permissions: only the deploy job can publish to Pages.
+# Minimal permissions: only the deploy job can publish to Pages, only the
+# cleanup job can write to the repo (to delete merged branches).
 permissions:
   contents: read
 
@@ -24,11 +25,16 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      main: ${{ steps.main.outputs.commit }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
           path: site/main
+      # The commit of main that goes live, for the cleanup job.
+      - id: main
+        run: echo "commit=$(git -C site/main rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       # Branch v1 may not exist (before it is created, or after it is merged).
       - uses: actions/checkout@v4
         continue-on-error: true
@@ -118,3 +124,18 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # Once the site is published, the claude/... branches whose every commit is
+  # in that version are deleted. Never main, v1 or prototype.
+  cleanup:
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.main }}
+          fetch-depth: 0
+          filter: blob:none
+      - run: sh scripts/delete-merged-branches.sh "${{ needs.build.outputs.main }}"
