@@ -4,7 +4,7 @@
 // new request. Usage, after a build (npm run build, npx vite preview --port
 // 5200), generated pages (python3 scripts/test/gen-pages.py /tmp/synth) and the
 // fake camera clip of again.cjs (/tmp/vid/page.mjpeg):
-//   node scripts/test/camera.cjs http://localhost:5200/
+//   node scripts/test/camera.cjs http://localhost:5200/   (test build, VITE_TEST=1)
 // Counts the getUserMedia calls: Figer then Reprendre, another
 // tab and back, a scan reopened from the history then ✕ and the Scanner tab:
 // no new call, the same track comes back and frames play. Parked, the stream
@@ -217,6 +217,36 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(60), ok ? 
   await tab('Scanner')
   await p.waitForTimeout(700)
   check('tab left meanwhile: home screen on return', await off())
+
+  // The camera cannot open, asked from a photo with its panel open: the home
+  // screen says so, without the panel over it, and nothing runs (2026-12-24).
+  await p.setInputFiles('#photo-intro', '/tmp/synth/sparse.jpg')
+  await p.waitForFunction(() => window.__bubbles().some((b) => !b.tight), null, { timeout: 60000 })
+  await p.waitForTimeout(1500)
+  if (await p.isVisible('#sheet')) await p.click('#sheet-close')
+  await p.waitForTimeout(500)
+  const at = await p.evaluate(() => { const r = window.__bubbles().find((b) => !b.tight).members[0].r, o = document.getElementById('overlay').getBoundingClientRect(); return [o.left + r.x + r.w / 2, o.top + r.y + r.h - 3] })
+  await p.mouse.click(...at)
+  await p.waitForTimeout(700)
+  // A kanji touched opens its word sheet over the panel.
+  const word = p.getByRole('dialog', { name: 'Fiche du mot' })
+  if (await word.count()) await word.getByRole('button', { name: 'Fermer' }).first().click()
+  await p.waitForTimeout(500)
+  check('refused: a bubble touched on the photo, panel open', (await mode()) === 'photo' && (await p.isVisible('#sheet')))
+  await p.evaluate(() => {
+    const md = navigator.mediaDevices
+    window.__open = md.getUserMedia
+    md.getUserMedia = async () => { throw new DOMException('The operation was aborted.', 'AbortError') }
+    document.getElementById('freeze').click()
+  })
+  await p.waitForTimeout(1000)
+  const said = await p.locator('#intro-error').innerText()
+  check(`refused: said on the home screen (${said.slice(0, 60)}…)`, (await off()) && (await p.isVisible('#intro-error')) && /aborted\. Vérifie/.test(said))
+  check('refused: panel closed, camera off', !(await p.isVisible('#sheet')) && (await lastEnded()))
+  await p.evaluate(() => { navigator.mediaDevices.getUserMedia = window.__open })
+  await p.click('#start')
+  check('refused: opens the next time', (await playing()) && (await mode()) === 'live' && !(await p.isVisible('#intro-error')))
+  await p.waitForTimeout(500)
 
   // « Animations » off: at once.
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('shiori1.settings')); window.__off = JSON.stringify({ ...s, motion: false }) })

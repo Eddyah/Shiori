@@ -112,7 +112,16 @@ does not count as her asking for a detail nobody pointed out to her.
   A photo or a frozen image closed onto the home screen (camera off), and a page
   opened from the home screen, go the same way (`goDark`; « ça va trop vite » for
   the user, 2026-12-23: black for two frames, then the home screen).
-  Test: `scripts/test/camera.cjs` (counts the `getUserMedia` calls).
+  Only the latest opening may act (`liveTurn` in `backToLive`; the user's iPhone,
+  2026-12-24: « Impossible d'ouvrir la caméra : The operation was aborted » on the
+  home screen, the camera running, the last page's panel over it). « Reprendre »
+  touched again before the camera was ready froze it and gave that opening up;
+  its `play()` then waited on an empty video, and WebKit aborted it when the next
+  stream came. A touch before the camera is ready now does nothing (`liveTrack`),
+  and going back to the camera closes the panel, that of a touched bubble too.
+  Tests: `scripts/test/camera.cjs` (counts the `getUserMedia` calls) and
+  `scripts/test/webkit-camera.py` (WebKitGTK and its mock camera: Chromium does not
+  abort that `play()`).
 - Home screen (`src/scan/Home.svelte`, `#intro`; the user found the logo with two
   explanations « moche d'avoir ça en permanence », 2026-12-22; mockups
   « Accueil v1 » and « v2 » in `/mnt/project-files/design/accueil/vN/`, her
@@ -1275,7 +1284,7 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
    work several times in a row (`scripts/test/again.cjs`; v1 had lost these
    buttons, reported by the user on 2026-12-20). Going back to the camera
    reuses the parked stream, no new permission request
-   (`scripts/test/camera.cjs`). Every control of the
+   (`scripts/test/camera.cjs`, and in WebKit `scripts/test/webkit-camera.py`). Every control of the
    prototype is still there and labelled (`scripts/test/controls.cjs`, which
    lists them): v1 had also hidden « Tourner » behind an unlabelled icon.
 10. **Word and kanji sheets**: tapping a kanji with furigana opens the word

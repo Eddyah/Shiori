@@ -4074,7 +4074,13 @@ rotateBtn.addEventListener('click', async () => {
   }
 })
 
+// Each opening has its number: one given up on the way (another tab, a photo,
+// « Éteindre »), then asked again, must not touch the newer one. Its error used
+// to replace the camera with the home screen (the user's iPhone, 2026-12-24).
+let liveTurn = 0
 async function backToLive() {
+  const turn = ++liveTurn
+  const current = () => mode === 'live' && turn === liveTurn
   const fromHome = !$('intro').hidden
   log(mode === 'intro' ? 'ouverture de la caméra' : 'retour à la caméra')
   leaveHome()
@@ -4090,7 +4096,9 @@ async function backToLive() {
   photoBitmap = null
   frozenBitmap?.close()
   frozenBitmap = null
-  // The furigana of the photo or frozen image no longer apply to the video.
+  // The furigana of the photo or frozen image no longer apply to the video, nor
+  // its panel (that of a touched bubble used to stay open).
+  closeSheet(false)
   scene = null
   anchor = null
   prevFrame = null
@@ -4101,10 +4109,14 @@ async function backToLive() {
   setStatus('Ouverture de la caméra…')
   try {
     await startCamera()
+    // Given up: no play() on an empty video, WebKit keeps it waiting and
+    // aborts it when the next stream comes.
+    if (!current()) return
     await video.play()
   } catch (e) {
-    if (mode === 'live') releaseStill()
-    if (mode !== 'live') return
+    if (!current()) return
+    releaseStill()
+    stopCamera() // its stream may be there already
     setMode('off')
     freezeBtn.textContent = 'Caméra'
     freezeBtn.classList.add('on')
@@ -4112,12 +4124,10 @@ async function backToLive() {
     setStatus('')
     const err = $('intro-error')
     err.hidden = false
-    err.textContent = `Impossible d\u2019ouvrir la caméra : ${e instanceof Error ? e.message : e}. Vérifie que Safari a le droit d\u2019utiliser la caméra.`
+    err.textContent = `Impossible d\u2019ouvrir la caméra : ${(e instanceof Error ? e.message : String(e)).replace(/\.$/, '')}. Vérifie que Safari a le droit d\u2019utiliser la caméra.`
     return
   }
-  if (mode !== 'live') return
-  // Stopped while it opened, then asked again: that newer start is still going.
-  if (openingFromHome && !cameraLive()) return
+  if (!current()) return
   openingFromHome = false
   syncHome()
   // Fade from the frozen image to the video (already sharp and at the right zoom).
@@ -4151,8 +4161,9 @@ freezeBtn.addEventListener('click', async () => {
   if (now - lastFreezeClick < 500) return
   lastFreezeClick = now
   if (mode === 'live') {
-    // Camera not open yet: nothing to freeze.
-    if (!cameraLive() || !video.videoWidth) return
+    // Camera not ready yet (its image is still hidden): nothing to freeze, and
+    // the start would be lost.
+    if (!cameraLive() || !video.videoWidth || !liveTrack) return
     const how = freezeFrame()
     // On a frozen image, take the time to read at a better resolution.
     while (busy) await new Promise((r) => setTimeout(r, 50))
