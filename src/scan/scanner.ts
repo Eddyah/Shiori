@@ -890,7 +890,10 @@ function proseBubble(members: Placed[], vertical: boolean): Bubble {
 // as in manga mode).
 function otherPage(ps: Placed[], items: OcrItem[]): Set<Placed> {
   const out = new Set<Placed>()
-  const blocks = proseBlocks(ps, items, false).filter((g) => g.filter((p) => p.orient === 'v').length * 2 >= g.length)
+  const prose = proseBlocks(ps, items, false)
+  // Manga: no block of text to start from, the reader looked for the binding.
+  if (!prose.length) return new Set(ps.filter((p) => items[p.i].facing))
+  const blocks = prose.filter((g) => g.filter((p) => p.orient === 'v').length * 2 >= g.length)
   if (!blocks.length) return out
   const inBlock = new Set(blocks.flat())
   for (const g of blocks) {
@@ -4531,7 +4534,7 @@ if (import.meta.env.DEV || import.meta.env.VITE_TEST) {
     }),
     __sentences: () => tightBubbles.map((b) => ({ num: b.num, text: b.text, spans: b.spans?.map((r) => [r.x, r.y, r.w, r.h].map(Math.round)) })),
     __blocks: () => bubbles.filter((b) => b.sentences).map((b) => ({ vertical: b.vertical, lines: b.members.length, breaks: b.members.filter((p) => b.breaks?.has(p)).map((p) => scene?.items[p.i].text) })),
-    __raw: () => scene?.items.map((it, i) => [i, it.text.slice(0, 12), Math.round(it.box.x), Math.round(it.box.y), Math.round(it.box.width), Math.round(it.box.height), +it.confidence.toFixed(2), it.walls ?? [], it.ink ? [it.ink.x, it.ink.y, it.ink.width, it.ink.height].map(Math.round) : null]),
+    __raw: () => scene?.items.map((it, i) => [i, it.text.slice(0, 12), Math.round(it.box.x), Math.round(it.box.y), Math.round(it.box.width), Math.round(it.box.height), +it.confidence.toFixed(2), it.walls ?? [], it.ink ? [it.ink.x, it.ink.y, it.ink.width, it.ink.height].map(Math.round) : null, !!it.facing]),
     __shiori: () => ({ still: still_, mode, running, busy, trackingLost, view, hold: !!hold, sinceMotion: performance.now() - lastMotionAt, sinceRead: performance.now() - lastReadAt, scene: !!scene, ref: !!scene?.ref }),
   })
 }

@@ -128,6 +128,43 @@ export function wallBetween(rgba: Uint8ClampedArray, w: number, h: number, verti
   return hit >= len * 0.85
 }
 
+/**
+ * Does a stroke run through that area from one end to the other (`vertical`:
+ * from top to bottom, else from left to right), whatever way it goes and even
+ * with characters on both sides of it? Unlike wallBetween, for two pieces of
+ * text with no empty band between them: a word of the scenery whose foot is
+ * hidden by a bubble, right above the text of that bubble (menu on a wall,
+ * 2026-12-24). The area must be wider than the characters: none of their own
+ * strokes goes from one end to the other.
+ */
+export function strokeThrough(rgba: Uint8ClampedArray, w: number, h: number, vertical: boolean): boolean {
+  const len = vertical ? h : w
+  const across = vertical ? w : h
+  if (len < 8 || across < 3) return false
+  const bg = background(rgba)
+  const dark = new Uint8Array(len * across)
+  let n = 0
+  for (let i = 0; i < len; i++)
+    for (let j = 0; j < across; j++) {
+      const p = (vertical ? i * w + j : j * w + i) * 4
+      if (bg - ((rgba[p] * 77 + rgba[p + 1] * 150 + rgba[p + 2] * 29) >> 8) > 50) n += dark[i * across + j] = 1
+    }
+  // A dark or densely hatched drawing: nothing can be told.
+  if (n > 0.45 * len * across) return false
+  // Way through with the fewest light pixels, two pixels aside at most at each step.
+  let cost = new Float32Array(across)
+  for (let i = 0; i < len; i++) {
+    const next = new Float32Array(across)
+    for (let j = 0; j < across; j++) {
+      let best = Infinity
+      for (let k = Math.max(0, j - 2); k <= Math.min(across - 1, j + 2); k++) best = Math.min(best, cost[k])
+      next[j] = best + 1 - dark[i * across + j]
+    }
+    cost = next
+  }
+  return Math.min(...cost) <= 0.06 * len
+}
+
 /** Most frequent brightness: the background (bubble paper). */
 export function background(rgba: Uint8ClampedArray): number {
   const hist = new Uint32Array(256)

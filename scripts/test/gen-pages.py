@@ -102,3 +102,52 @@ slanted('slant1', 11, [(-60, -20), (60, 1940), (1400, 1940), (1520, -20)])
 slanted('slant2', 12, [(90, -20), (-70, 1940), (1500, 1900), (1380, 20)])
 slanted('slantbook', 13, [(-40, -10), (70, 1930), (1400, 1930), (1500, -10)], facing=True)
 print('pages written to', out)
+# Manga in an open book (the user's page, 2026-12-24), regression test 3:
+# a strip of the facing page beyond the binding, with a bubble cut by the edge of
+# the photo, and a menu on a wall whose words go down behind a bubble. The pages
+# sink into the binding, as seen from a little below. Beside each page, a .txt:
+# the bubbles, one per line, "!" for the facing page, "~" for the scenery.
+def bubble(d, cx, y, cols, size=40, margin=52):
+    font = ImageFont.truetype(FONT, size); n = max(map(len, cols)); pitch = size + 4
+    w = len(cols) * (size + 14); top = y + margin
+    d.ellipse((cx - w / 2 - 98 + margin, y, cx + w / 2 + 98 - margin, top + n * pitch + margin), fill=(255, 255, 255), outline=(20, 20, 20), width=4)
+    for c, col in enumerate(cols):
+        x = cx + w / 2 - (c + 1) * (size + 14) + 7
+        for k, ch in enumerate(col): d.text((x, top + k * pitch), ch, font=font, fill=(15, 15, 15))
+def panels(w, h, rows):
+    img = Image.new('RGB', (w, h), (236, 232, 222)); d = ImageDraw.Draw(img)
+    for y0, y1, cuts in rows:
+        xs = [36] + cuts + [w - 36]
+        for a, b in zip(xs, xs[1:]): d.rectangle((a + 8, y0, b - 8, y1), outline=(20, 20, 20), width=5)
+    return img, d
+def main_page(w, h):
+    img, d = panels(w, h, [(50, 560, [w * 3 // 5]), (590, 1130, []), (1160, h - 60, [w // 2])]); lines = []
+    def say(cx, y, *cols): bubble(d, cx, y, cols); lines.append(''.join(cols))
+    say(w - 220, 90, '寂しいん', 'ですか'); say(200, 110, '最初は冷たい', '人だったのに')
+    # The menu on the wall: a rail, slats, and words that the bubble hides.
+    menu = ImageFont.truetype(FONT, 44); right = w // 2 + 8
+    d.line((right, 1230, w - 44, 1230), fill=(30, 30, 30), width=4)
+    for k, word in enumerate(['味噌ラーメン', '豚骨ラーメン', '五目ラーメン']):
+        x = w - 165 - k * 58
+        d.line((x + 51, 1230, x + 51, h - 64), fill=(60, 60, 60), width=3)
+        for j, ch in enumerate(word): d.text((x, 1250 + j * 47), ch, font=menu, fill=(20, 20, 20))
+    bubble(d, w - 230, 1344, ['今日麺食うの', '下手なんです'], margin=32); lines.append('今日麺食うの下手なんです')
+    say(200, 1200, '昼間も麺', 'だったんだ'); say(w // 2, 640, '遊んでくれない', 'って落ち込んで')
+    return img, lines + ['~味噌', '~豚骨', '~五目']
+def openbook(name, binding, w=1440, h=1920):
+    # The page aimed at is the wider one, on either side of the binding.
+    import numpy as np
+    page, lines = main_page(max(binding, w - binding), h); left = binding > w / 2
+    other, d = panels(1000, h, [(70, 700, [420]), (730, 1250, [560]), (1280, h - 40, [])])
+    edge = (lambda x: x) if left else (lambda x: 1000 - x)
+    bubble(d, edge(96), 130, ['絶対夜は', '起きた時から']); bubble(d, edge(130), 800, ['そうやって', '逃げるんだ'])
+    lines += ['!絶対夜は起きた時から', '!そうやって逃げるんだ']
+    flat = np.concatenate([np.asarray(page), np.asarray(other)[:, :w - binding]] if left else [np.asarray(other)[:, 1000 - binding:], np.asarray(page)], axis=1).copy()
+    flat[:, binding - 3:binding + 3] = 70
+    img = np.full_like(flat, 90)
+    for x in range(w):
+        far = abs(x - binding); down = int(70 * np.exp(-far / 170)); shade = 1 - 0.35 * np.exp(-far / 26)
+        img[down:, x] = flat[:h - down, x] * shade
+    Image.fromarray(img).save(f'{out}/{name}.jpg', quality=90)
+    with open(f'{out}/{name}.txt', 'w') as f: f.write('\n'.join(lines))
+openbook('facing', 170); openbook('facingright', 1270); openbook('both', 620)

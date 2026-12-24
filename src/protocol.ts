@@ -11,8 +11,9 @@ export type Box = { x: number; y: number; width: number; height: number }
 // (x0, y0, x1, y1…), angle its mean slope in degrees. See src/bend.ts.
 // alts: for each character of the text, the other signs the reader hesitated
 // on, most likely first (none in the scans kept before 2026-12-22). fixed: a
-// line corrected by hand (src/scan/fix.ts), never dropped as noise.
-export type OcrItem = { text: string; box: Box; confidence: number; ink?: Box; walls?: number[]; angle?: number; path?: number[]; alts?: string[]; fixed?: true }
+// line corrected by hand (src/scan/fix.ts), never dropped as noise. facing:
+// beyond the binding, on the facing page of a manga (src/binding.ts).
+export type OcrItem = { text: string; box: Box; confidence: number; ink?: Box; walls?: number[]; angle?: number; path?: number[]; alts?: string[]; fixed?: true; facing?: true }
 
 export type OcrRequest =
   | { type: 'init'; model: ModelId; backend: Backend; detThresh?: number; detPixels?: number }

@@ -11,7 +11,8 @@ import {
   isWebGpuAvailable,
 } from 'ppu-paddle-ocr/web'
 import type { Box, ModelId, OcrItem, OcrRequest, OcrResponse } from './protocol'
-import { background, inkBox, wallBetween } from './ink'
+import { BINDING_WIDTH, findBinding, type Rect, STRIP } from './binding'
+import { background, inkBox, strokeThrough, wallBetween } from './ink'
 import { localSkew } from './deskew'
 
 const PRESETS: Record<ModelId, { detection: string; recognition: string; charactersDictionary: string }> = {
@@ -286,6 +287,11 @@ function findWalls(ctx: OffscreenCanvasRenderingContext2D, items: OcrItem[]) {
   }
   for (let i = 0; i < items.length; i++) {
     for (let j = i + 1; j < items.length; j++) {
+      if (cutColumn(ctx, items[i], items[j])) {
+        ;(items[i].walls ??= []).push(j)
+        ;(items[j].walls ??= []).push(i)
+        continue
+      }
       if (items[i].path || items[j].path) {
         if (bentWall(ctx, items[i], items[j])) {
           ;(items[i].walls ??= []).push(j)
@@ -329,6 +335,44 @@ function findWalls(ctx: OffscreenCanvasRenderingContext2D, items: OcrItem[]) {
       }
     }
   }
+}
+
+// Centre of a column at height y, along its centre line if it is bent.
+function columnAt(it: OcrItem, y: number): number {
+  const p = it.path
+  if (!p) return (it.ink ?? it.box).x + (it.ink ?? it.box).width / 2
+  let k = 2
+  while (k < p.length - 2 && p[k + 1] < y) k += 2
+  const t = (y - p[k - 1]) / Math.max(1, p[k + 1] - p[k - 1])
+  return p[k - 2] + (p[k] - p[k - 2]) * Math.min(1, Math.max(0, t))
+}
+
+// Two columns one above the other, close enough to be taken for a single one
+// cut in two: does the edge of a bubble pass between them? Above it, a word of
+// the scenery (the user, 2026-12-24: the menu on the wall of a restaurant was
+// mixed with the bubble in front of it).
+function cutColumn(ctx: OffscreenCanvasRenderingContext2D, a: OcrItem, b: OcrItem): boolean {
+  const column = (it: OcrItem) => {
+    const n = [...it.text].length
+    if (n < 2 || it.box.height <= it.box.width * 1.4) return null
+    const { y, height } = it.path ? it.box : (it.ink ?? it.box)
+    return { it, y0: y, y1: y + height, char: Math.min(it.box.width, height / n) }
+  }
+  const A = column(a)
+  const B = column(b)
+  if (!A || !B) return false
+  const [U, L] = A.y0 + A.y1 <= B.y0 + B.y1 ? [A, B] : [B, A]
+  const char = Math.max(U.char, L.char)
+  // Only where they are one above the other, or nearly.
+  if (L.y0 - U.y1 > char || U.y1 - L.y0 > 1.5 * char || L.y1 < U.y1) return false
+  const x = (columnAt(U.it, U.y1) + columnAt(L.it, L.y0)) / 2
+  if (Math.abs(columnAt(U.it, U.y1) - columnAt(L.it, L.y0)) > 0.8 * char) return false
+  const x0 = Math.max(0, Math.round(x - 0.8 * char))
+  const x1 = Math.min(ctx.canvas.width, Math.round(x + 0.8 * char))
+  const y0 = Math.max(0, Math.round(Math.min(U.y1, L.y0) - 0.8 * char))
+  const y1 = Math.min(ctx.canvas.height, Math.round(Math.max(U.y1, L.y0) + 0.8 * char))
+  if (x1 - x0 < 8 || y1 - y0 < 4) return false
+  return strokeThrough(ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data, x1 - x0, y1 - y0, false)
 }
 
 // The same for two columns of which one at least is slanted or curved (`path`):
@@ -384,6 +428,48 @@ function bentWall(ctx: OffscreenCanvasRenderingContext2D, a: OcrItem, b: OcrItem
     }
   }
   return hit >= (y1 - y0) * 0.85
+}
+
+// Manga page of an open book: the text of the facing page, beyond the binding
+// (src/binding.ts), is marked. src/scan/scanner.ts leaves it out, unless the
+// page is running text, which has its own rule.
+function markFacing(ctx: OffscreenCanvasRenderingContext2D, items: OcrItem[]) {
+  const signs = (it: OcrItem) => it.text.match(JP)?.length ?? 0
+  const read = items.filter((it) => signs(it) >= 2)
+  if (read.filter((it) => it.box.height > it.box.width * 1.4).length * 2 < read.length) return
+  const { width: W, height: H } = ctx.canvas
+  const mid = (it: OcrItem) => it.box.x + it.box.width / 2
+  const sides = (['left', 'right'] as const).filter((side) => read.some((it) => (side === 'left' ? mid(it) < W * STRIP : mid(it) > W * (1 - STRIP))))
+  if (!sides.length || read.length < 3) return
+  const k = BINDING_WIDTH / W
+  const small = new OffscreenCanvas(BINDING_WIDTH, Math.max(1, Math.round(H * k)))
+  const sctx = small.getContext('2d', { willReadFrequently: true })!
+  sctx.imageSmoothingQuality = 'high'
+  sctx.drawImage(ctx.canvas, 0, 0, small.width, small.height)
+  const rgba = sctx.getImageData(0, 0, small.width, small.height).data
+  const data = new Uint8Array(small.width * small.height)
+  for (let p = 0; p < data.length; p++) data[p] = (rgba[p * 4] * 77 + rgba[p * 4 + 1] * 150 + rgba[p * 4 + 2] * 29) >> 8
+  const img = { data, w: small.width, h: small.height }
+  // Text the binding cannot run through: read for sure, piece by piece if bent.
+  const texts: Rect[] = read.filter((it) => signs(it) >= 3 && it.confidence >= 0.85).flatMap((it) => {
+    const { x, y, width, height } = it.ink ?? it.box
+    const p = it.path
+    if (!p || height < width) return [{ x: x * k, y: y * k, width: width * k, height: height * k }]
+    const w = width / 1.8 // the box of a bent line is wider than its characters
+    return Array.from({ length: p.length / 2 - 1 }, (_, i) => ({ x: ((p[2 * i] + p[2 * i + 2]) / 2 - w / 2) * k, y: p[2 * i + 1] * k, width: w * k, height: (p[2 * i + 3] - p[2 * i + 1]) * k }))
+  })
+  for (const side of sides) {
+    const binding = findBinding(img, side, texts)
+    if (!binding) continue
+    const beyond = items.filter((it) => {
+      const at = binding[Math.min(img.h - 1, Math.max(0, Math.round((it.box.y + it.box.height / 2) * k)))]
+      return side === 'left' ? mid(it) * k < at : mid(it) * k > at
+    })
+    // The page aimed at is the one with most of the text.
+    const there = beyond.reduce((n, it) => n + signs(it), 0)
+    if (there * 2 < read.reduce((n, it) => n + signs(it), 0)) for (const it of beyond) it.facing = true
+  }
+  small.width = small.height = 0
 }
 
 // Tilted zones (2026-12-20). On a page shot in perspective or curved,
@@ -865,7 +951,10 @@ async function run(id: number, bitmap: ImageBitmap) {
   if (import.meta.env.DEV && tilted.length) console.log('tilted zones reread: ' + tilted.join(', '))
   heard.__hesitations = []
   findWalls(ctx, items)
+  const t1 = performance.now()
+  markFacing(ctx, items)
   if (import.meta.env.DEV) {
+    console.log(`facing page: ${items.filter((it) => it.facing).length} lines, looked for in ${Math.round(performance.now() - t1)} ms`)
     const mb = (n: number) => Math.round(n / 1048576)
     const kept = mb((globalThis as { __ortFree?: number }).__ortFree ?? 0)
     const shapes = (globalThis as { __recShapes?: Set<string> }).__recShapes

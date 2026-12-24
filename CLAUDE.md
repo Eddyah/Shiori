@@ -959,7 +959,11 @@ would reset the user's settings).
   (rows: 30 % of the shorter one): two bubbles one above the other only touch
   at a corner (2026-12-20). The gap between two columns of a bubble is at
   most 0.55 column width (`VGAP`). A column split into two pieces one above
-  the other stays one column (read top to bottom, `sortColumns`). Bubble
+  the other stays one column (read top to bottom, `sortColumns`), unless the edge
+  of a bubble passes between them (`cutColumn` in the worker, `strokeThrough` in
+  `src/ink.ts`; the user, 2026-12-24: « ça a pris le décor derrière mixé à la
+  bulle », a menu on a wall going down behind a bubble). The scenery is still
+  read, as a bubble of its own. Bubble
   order on a manga page (`readingOrder`): bands separated by a gap across
   the whole width, top to bottom; otherwise a gutter (right part first);
   otherwise right to left. A bubble's number stays on screen even if the
@@ -1042,6 +1046,17 @@ would reset the user's settings).
   least 4 long lines (8 signs) on the main side: everything in the strip is
   dropped. Known limit: near the binding, bent columns stick together in
   detection and are misread or lost, even reread at full resolution.
+  Manga (the user, 2026-12-24: « la bulle 1 est celle de l'autre page c'est
+  confusant »): no block of text to start from, so the worker looks for the
+  binding itself (`markFacing`, `src/binding.ts`, on an image 480 px wide). The
+  pages sink into it: the printed lines (panel edges) go down to it on its left
+  and up again on its right. The text beyond is marked `facing` and `otherPage`
+  leaves it out; it stays in the scan. Nothing is left out when both pages are
+  meant (the facing one is a strip, 35 % of the width at most, with less than half
+  of the signs), nor when the binding is not sure: seen from right above, the lines
+  do not bend and the facing page is still read (Claude's choice, rather than
+  lose a bubble of the page aimed at: 2 of about 3000 in simulated photos). Scans
+  kept before that still have it. Test: `scripts/test/facing.cjs`.
 - Text mode panel: one card per sentence. On the photo: no frame, a small
   number per sentence: above the first character of a column; for a row, in
   the left margin at the height of the line where the sentence starts, with
@@ -1269,6 +1284,8 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
    mixed, printed furigana dropped, tight bubbles numbered and listed in the
    panel, word meanings under each bubble. Text mode must not trigger there
    (small bubbles).
+   Open book: the facing page left out, both pages kept when both are meant, a
+   bubble never mixed with the scenery behind it: `scripts/test/facing.cjs`.
 4. **Novel (vertical text)**: the columns of a block read as one text, right
    to left; one card per sentence; a sentence spanning two columns joined;
    paragraph ends respected; printed furigana do not scramble the reading;
