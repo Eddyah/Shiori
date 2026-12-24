@@ -2,7 +2,7 @@
    and the word card follow the theme. */
 #stage { position: fixed; inset: 0; background: #000; color: #f4eee1; }
 /* Over the camera image, the buttons stay dark and plain (not in the panel). */
-#stage .round:not(.tight) { background: var(--card); color: var(--ink); box-shadow: none; }
+#stage .round:where(:not(.tight)) { background: #2a2927; color: #ede6d6; box-shadow: none; } /* :where: the rules of the two bars below win */
 /* Hidden once the next screen has faded in over it (lib/motion.ts). */
 #stage.inactive { visibility: hidden; transition: visibility 0s linear 0.4s; }
 #video, #still, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform 0.25s ease; }

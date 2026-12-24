@@ -43,6 +43,9 @@ const URL = process.argv[2]
       }
       check(`cut-viewport class = ${standalone}`, (await p.evaluate(() => document.documentElement.classList.contains('cut-viewport'))) === standalone)
       await read('#photo-intro', '/tmp/synth/manga1.jpg'); await flush('imported photo')
+      // Dark over the image in both themes, like « Photo » and « Tourner » (white in the light theme for a few hours on 2026-12-24).
+      const colours = await p.evaluate(() => ['#close', '#bar .tool .round'].map((s) => getComputedStyle(document.querySelector(s)).backgroundColor))
+      check('imported photo: ✕ as dark as the other buttons', colours[0] === colours[1])
       await p.screenshot({ path: `/tmp/shots/layout-${tag}-photo.png` })
       await read('#photo', '/tmp/synth/h2.jpg'); await flush('second photo')
       await p.click('#freeze'); await p.waitForTimeout(4000)
