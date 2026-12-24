@@ -286,7 +286,13 @@ function findWalls(ctx: OffscreenCanvasRenderingContext2D, items: OcrItem[]) {
   }
   for (let i = 0; i < items.length; i++) {
     for (let j = i + 1; j < items.length; j++) {
-      if (items[i].path || items[j].path) continue
+      if (items[i].path || items[j].path) {
+        if (bentWall(ctx, items[i], items[j])) {
+          ;(items[i].walls ??= []).push(j)
+          ;(items[j].walls ??= []).push(i)
+        }
+        continue
+      }
       const oa = orient(items[i])
       const ob = orient(items[j])
       if (oa !== '?' && ob !== '?' && oa !== ob) continue
@@ -323,6 +329,61 @@ function findWalls(ctx: OffscreenCanvasRenderingContext2D, items: OcrItem[]) {
       }
     }
   }
+}
+
+// The same for two columns of which one at least is slanted or curved (`path`):
+// the band between them follows them. Without it, the facing page of a book
+// photographed at an angle would be read (otherPage in src/scan/scanner.ts).
+function bentWall(ctx: OffscreenCanvasRenderingContext2D, a: OcrItem, b: OcrItem): boolean {
+  // A column: its extent, its thickness and its centre at height y.
+  const column = (it: OcrItem) => {
+    if (!it.path) {
+      const { x, y, width, height } = it.ink ?? it.box
+      const tall = [...it.text].length > 1 && it.box.height > it.box.width * 1.4
+      return tall ? { y0: y, y1: y + height, thick: width, at: () => x + width / 2 } : null
+    }
+    if (it.box.height <= it.box.width) return null
+    const p = it.path
+    const at = (y: number) => {
+      let k = 2
+      while (k < p.length - 2 && p[k + 1] < y) k += 2
+      const t = (y - p[k - 1]) / Math.max(1, p[k + 1] - p[k - 1])
+      return p[k - 2] + (p[k] - p[k - 2]) * t
+    }
+    return { y0: p[1], y1: p[p.length - 1], thick: it.box.width, at }
+  }
+  const A = column(a)
+  const B = column(b)
+  if (!A || !B) return false
+  const y0 = Math.max(0, Math.round(Math.max(A.y0, B.y0)))
+  const y1 = Math.min(ctx.canvas.height, Math.round(Math.min(A.y1, B.y1)))
+  const thick = Math.max(A.thick, B.thick)
+  // Beside a few characters only (printed furigana), the band means nothing.
+  if (y1 - y0 < 4 * thick) return false
+  const mid = (y0 + y1) / 2
+  const [L, R] = A.at(mid) <= B.at(mid) ? [A, B] : [B, A]
+  const from = (y: number) => Math.round(L.at(y) + L.thick / 2)
+  const to = (y: number) => Math.round(R.at(y) - R.thick / 2)
+  const gap = to(mid) - from(mid)
+  // Only neighbours, as in findWalls.
+  if (gap < 2 || gap > thick * 2) return false
+  const x0 = Math.max(0, Math.round(Math.min(L.at(y0), L.at(y1)) - L.thick / 2))
+  const x1 = Math.min(ctx.canvas.width, Math.round(Math.max(R.at(y0), R.at(y1)) + R.thick / 2))
+  if (x1 - x0 < 4) return false
+  const w = x1 - x0
+  const rgba = ctx.getImageData(x0, y0, w, y1 - y0).data
+  const bg = background(rgba)
+  let hit = 0
+  for (let y = y0; y < y1; y++) {
+    for (let x = Math.max(x0, from(y)); x < Math.min(x1, to(y)); x++) {
+      const p = ((y - y0) * w + x - x0) * 4
+      if (Math.abs(((rgba[p] * 77 + rgba[p + 1] * 150 + rgba[p + 2] * 29) >> 8) - bg) > 70) {
+        hit++
+        break
+      }
+    }
+  }
+  return hit >= (y1 - y0) * 0.85
 }
 
 // Tilted zones (2026-12-20). On a page shot in perspective or curved,
@@ -638,6 +699,9 @@ function slantedLines(map: NonNullable<typeof lastMap>): Slant[] {
 }
 
 const MAX_SLANT_STRIP = 2_000_000 // pixels of a strip of lines reread in one go
+// ppu-paddle-ocr shrinks an image with a longer side before cropping its boxes
+// (`maxCropSourceSideLength`).
+const MAX_STRIP_SIDE = 2000
 async function rereadSlanted(ctx: OffscreenCanvasRenderingContext2D, items: OcrItem[], map: typeof lastMap) {
   if (!service || !map) return
   const lines = slantedLines(map)
@@ -647,27 +711,38 @@ async function rereadSlanted(ctx: OffscreenCanvasRenderingContext2D, items: OcrI
   // ppu-paddle-ocr margins: 0.6 thickness at both ends, 0.4 across.
   const padA = (l: Slant) => 0.6 * l.thick
   const halfB = (l: Slant) => 0.9 * l.thick
+  // Columns are cut out wider: filling the whole height given to the reader,
+  // their small っ was often read as つ.
+  const cutB = (l: Slant) => (l.vertical ? 1.25 * l.thick : halfB(l))
   const crops = lines.map((l) => {
     const along = Math.ceil(l.u1 - l.u0 + 2 * padA(l))
-    const across = Math.ceil(2 * halfB(l))
+    const across = Math.ceil(2 * cutB(l))
     return { l, cw: l.vertical ? across : along, ch: l.vertical ? along : across }
   })
   const read: { l: Slant; text: string; confidence: number }[] = []
   for (let i = 0; i < crops.length; ) {
-    // Lines stacked in a strip, read in a single call.
+    // Lines put together in a strip, read in a single call: rows one above the
+    // other, columns side by side. (Columns used to be stacked too: a strip
+    // 30,000 px tall, shrunk to 2,000 by the library, so that every slanted
+    // column of a novel was read as "..." and its time lost, 2026-12-24.)
+    const cols = crops[i].l.vertical
     let n = 0
     let bw = 0
     let bh = 0
-    while (i + n < crops.length && (n === 0 || Math.max(bw, crops[i + n].cw) * (bh + crops[i + n].ch + 4) <= MAX_SLANT_STRIP)) {
-      bw = Math.max(bw, crops[i + n].cw)
-      bh += crops[i + n].ch + 4
-      n++
+    for (; i + n < crops.length && crops[i + n].l.vertical === cols; n++) {
+      const { cw, ch } = crops[i + n]
+      const w = cols ? bw + cw + 4 : Math.max(bw, cw)
+      const h = cols ? Math.max(bh, ch) : bh + ch + 4
+      if (n > 0 && (w * h > MAX_SLANT_STRIP || Math.max(w, h) > MAX_STRIP_SIDE)) break
+      bw = w
+      bh = h
     }
     const strip = new OffscreenCanvas(bw, bh)
     const sctx = strip.getContext('2d')!
     sctx.fillStyle = '#fff'
     sctx.fillRect(0, 0, bw, bh)
     const boxes: Box[] = []
+    let ox = 0
     let oy = 0
     for (const c of crops.slice(i, i + n)) {
       // Line straightened slice by slice, each rotated by the
@@ -678,11 +753,11 @@ async function rereadSlanted(ctx: OffscreenCanvasRenderingContext2D, items: OcrI
       for (let a = 0; a < along; a += step) {
         const u = Math.min(l.u1 + padA(l), Math.max(l.u0 - padA(l), l.u0 - padA(l) + a + step / 2))
         const pt = slantAt(l, u)
-        const sx = l.vertical ? c.cw / 2 : a + step / 2
-        const sy = oy + (l.vertical ? a + step / 2 : c.ch / 2)
+        const sx = l.vertical ? ox + c.cw / 2 : a + step / 2
+        const sy = l.vertical ? a + step / 2 : oy + c.ch / 2
         sctx.save()
         sctx.beginPath()
-        if (l.vertical) sctx.rect(0, oy + a, c.cw, step + 1)
+        if (l.vertical) sctx.rect(ox, a, c.cw, step + 1)
         else sctx.rect(a, oy, step + 1, c.ch)
         sctx.clip()
         sctx.translate(sx, sy)
@@ -690,8 +765,9 @@ async function rereadSlanted(ctx: OffscreenCanvasRenderingContext2D, items: OcrI
         sctx.drawImage(ctx.canvas, -pt.x, -pt.y)
         sctx.restore()
       }
-      boxes.push({ x: 0, y: oy, width: c.cw, height: c.ch })
-      oy += c.ch + 4
+      boxes.push({ x: ox, y: oy, width: c.cw, height: c.ch })
+      if (cols) ox += c.cw + 4
+      else oy += c.ch + 4
     }
     const res = await service.recognizeBoxes(strip, boxes)
     res.forEach((r, k) => read.push({ l: crops[i + k].l, text: r.text.trim(), confidence: r.confidence }))
@@ -713,7 +789,13 @@ async function rereadSlanted(ctx: OffscreenCanvasRenderingContext2D, items: OcrI
     // Old reads of the same line: their centre is inside the line's
     // band. Printed furigana (smaller, above) are not.
     const old = items.filter((it) => !gone.has(it) && within(l, ...center(it.box), 0))
-    if (worth([r]) <= worth(old)) continue
+    // The upright box had already read that line well: its text is kept (it
+    // tells っ from つ a little better), at the place found here. Left as a
+    // thick box, it would be taken for glued lines (rereadTilted).
+    const count = (t: string) => t.match(JP)?.length ?? 0
+    const [first] = old
+    const good = l.vertical && old.length === 1 && r.confidence >= 0.9 && first.confidence >= 0.97 && Math.abs(count(first.text) - count(r.text)) <= 1 ? first : null
+    if (!good && worth([r]) <= worth(old)) continue
     old.forEach((it) => gone.add(it))
     // Centre line (one point per line thickness) and upright box of the same
     // length, centred on the middle of the line: see src/bend.ts.
@@ -737,7 +819,8 @@ async function rereadSlanted(ctx: OffscreenCanvasRenderingContext2D, items: OcrI
     const across = 2 * halfB(l)
     const box = l.vertical ? { x: mid.x - across / 2, y: mid.y - toMid, width: across, height: arc } : { x: mid.x - toMid, y: mid.y - across / 2, width: arc, height: across }
     const tilt = l.vertical ? l.theta - Math.PI / 2 : l.theta
-    fresh.push({ text: r.text, box, confidence: r.confidence, angle: (tilt * 180) / Math.PI, path, alts: altsOf(r.text, r.confidence) })
+    const said = good ?? { text: r.text, confidence: r.confidence, alts: altsOf(r.text, r.confidence) }
+    fresh.push({ text: said.text, box, confidence: said.confidence, angle: (tilt * 180) / Math.PI, path, alts: said.alts })
   }
   if (!fresh.length) return
   // An old fat box covering several reread lines (lines glued

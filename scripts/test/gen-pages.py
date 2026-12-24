@@ -81,4 +81,24 @@ img = Image.new('RGB', (1080, 1440), 'white'); d = ImageDraw.Draw(img); f48 = Im
 for x, col in ((800, '今日は学校へ行く'), (500, '駅前で友達に会った')):
     for k, ch in enumerate(col): d.text((x, 300 + k * 56), ch, font=f48, fill='black')
 img.save(f'{out}/sparse.jpg', quality=92)
+# Novel pages photographed at an angle: columns that fan out, each leaning by
+# another angle (scripts/test/slanted.cjs). `facing`: two columns of the facing
+# page (隣頁…, never in the text) behind the binding. The printed columns are
+# written beside, one per line.
+def slanted(name, seed, quad, facing=False, size=42, step=76, w=1440, h=1920):
+    font = ImageFont.truetype(FONT, size); img = Image.new('RGB', (w, h), (238, 233, 220)); d = ImageDraw.Draw(img)
+    def column(x, t):
+        for k, ch in enumerate(t): d.text((x, 170 + k * (size + 3)), ch, font=font, fill=(35, 32, 30))
+    n = 34; last = 378 if facing else 130; count = (w - 140 - last) // step + 1
+    t = text(seed, 200); cols = [t[k * n:(k + 1) * n] for k in range(count)]
+    for k, c in enumerate(cols): column(last + step * (count - 1 - k), c)
+    if facing:
+        d.line((345, 0, 345, h), fill=(70, 62, 55), width=7)
+        for x in (345 - size - 30, 345 - size - 30 - step): column(x, ('隣頁文字別頁不読' * 9)[:n])
+    # quad: the corners of the photo on the page (top left, bottom left, bottom right, top right).
+    img.transform((w, h), Image.QUAD, [v for c in quad for v in c], Image.BICUBIC, fillcolor=(60, 55, 50)).save(f'{out}/{name}.jpg', quality=88)
+    open(f'{out}/{name}.txt', 'w').write('\n'.join(cols))
+slanted('slant1', 11, [(-60, -20), (60, 1940), (1400, 1940), (1520, -20)])
+slanted('slant2', 12, [(90, -20), (-70, 1940), (1500, 1900), (1380, 20)])
+slanted('slantbook', 13, [(-40, -10), (70, 1930), (1400, 1930), (1500, -10)], facing=True)
 print('pages written to', out)

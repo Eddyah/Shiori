@@ -790,9 +790,20 @@ const median_ = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1] 
 
 function proseBlocks(ps: Placed[], items: OcrItem[], force: boolean): Placed[][] {
   const lines = ps.filter((p) => p.orient !== '?')
+  // A stroke is only looked for between neighbours, but a column may be linked
+  // over the next one (below): on a slanted page, whose columns are wider, the
+  // facing page was then joined over the binding.
+  const strokes = lines.filter((p) => p.orient === 'v').flatMap((p) =>
+    lines.filter((q) => q.orient === 'v' && lineAcross(p) < lineAcross(q) && items[p.i].walls?.includes(q.i)).map((q) => [p, q]),
+  )
+  const parted = (a: Placed, b: Placed) => {
+    if (a.orient !== 'v' || !(a.bend || b.bend)) return false
+    const [l, r] = lineAcross(a) < lineAcross(b) ? [a, b] : [b, a]
+    return strokes.some(([p, q]) => lineAcross(l) <= lineAcross(p) && lineAcross(q) <= lineAcross(r))
+  }
   const link = (a: Placed, b: Placed) => {
     if (a.orient !== b.orient) return false
-    if (items[a.i].walls?.includes(b.i) || items[b.i].walls?.includes(a.i)) return false
+    if (items[a.i].walls?.includes(b.i) || items[b.i].walls?.includes(a.i) || parted(a, b)) return false
     const pa = linePitch(a)
     const pb = linePitch(b)
     const long = a.n >= 6 && b.n >= 6
@@ -4498,6 +4509,7 @@ startOcrWorker()
 if (import.meta.env.DEV || import.meta.env.VITE_TEST) {
   Object.assign(window, {
     __found: () => searched?.found.map((f) => ({ bubble: f.b.text, pieces: f.pieces.map((q) => ({ text: [...(scene?.items[q.p.i].text ?? '')].slice(q.from, q.to).join(''), r: q.p.r })) })) ?? [],
+    __runs: () => runs,
     __passages: () => get(scans).map((e) => passages(e).map((x) => x.text)),
     __touched: () => touched && { text: scene?.items[touched.p.i].text, from: touched.from, to: touched.to, id: touched.id },
     __bubbles: () =>

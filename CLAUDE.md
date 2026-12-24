@@ -986,8 +986,22 @@ would reset the user's settings).
   item gets an upright box (the straight line, same centre) plus `path`,
   its real centre line: in `main.ts` only furigana, bubble outline
   (`bentOutline`) and taps (`charAt`) use it, through `src/bend.ts`. No
-  `findWalls` for these lines. Costs about 4 s more per read in WASM on such
+  `findWalls` for these lines (`bentWall` instead). Costs about 4 s more per read in WASM on such
   photos.
+  Fixed on 2026-12-24 (the user: « Le panneau prend un peu plus de temps à
+  s'afficher », a novel page shot askew): slanted **columns** were stacked one
+  above the other in a strip up to 30,000 px tall, which ppu-paddle-ocr shrinks to
+  2000 px a side: every column came back as « … », for nothing, and the fat boxes
+  left were then read again by `rereadTilted`, the slowest part. Since then a strip
+  has one orientation, rows one above the other, columns side by side, never over
+  2000 px a side (`MAX_STRIP_SIDE`). On five generated pages, in WASM: 2 times
+  faster, and 99 % of the text instead of 35 to 97 % (whole sentences were
+  missing). A column already well read by the main pass keeps its text and only
+  takes the straightened geometry (`good`), so it no longer looks like a fat box.
+  A bent column has no upright side to look for the binding along: `bentWall`
+  looks for a stroke following the two columns, and `parted` (`proseBlocks` in
+  `scanner.ts`) does not join two bent columns over it, else the facing page came
+  in. Test: `scripts/test/slanted.cjs`.
 - Tilted zones (2026-12-20, `rereadTilted` in the worker): on a page in
   perspective, detection glued 4 slanted columns of a corner into one box
   (read as gibberish, the others lost). A box thicker than 1.6 characters
@@ -1265,7 +1279,9 @@ user's photos happen outside the repo (`/tmp`), then the photos are deleted
 6. **Tilted pages**: a page tilted by a single angle (1 to 6°) is
    straightened and reads better; a straight, curved or perspective page is
    not rotated (`page redressée de …°` in the journal only when needed).
-   Compare with `dev.noDeskew`.
+   Compare with `dev.noDeskew`. Pages in perspective, columns fanning out:
+   `scripts/test/slanted.cjs` (nearly all the text in order, nothing from the
+   facing page, no zone read a second time).
 7. **Sentence and bubble numbers**: hide no character, do not overlap, stay
    on screen (look at enlarged screenshots). Bubble numbers (chosen with the
    user on 2026-12-20, after numbers hid characters of neighbouring bubbles
