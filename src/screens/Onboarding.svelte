@@ -149,12 +149,11 @@
               <div class="line"><span lang="ja">小説 (しょうせつ)</span> : novel<span class="chev">›</span></div>
             </div>
           {:else}
-            <!-- The carnet with mastery, and the quiz. -->
+            <!-- The carnet with mastery. -->
             <div class="carnet">
               <div class="row"><span class="w" lang="ja">駅前</span><span class="r" lang="ja">えきまえ</span><span class="bar"><i style="width: 80%"></i></span><span class="pc">80 %</span></div>
               <div class="row"><span class="w" lang="ja">小説</span><span class="r" lang="ja">しょうせつ</span><span class="bar"><i style="width: 40%"></i></span><span class="pc">40 %</span></div>
               <div class="row"><span class="w" lang="ja">本</span><span class="r" lang="ja">ほん · ホン</span><span class="bar"><i style="width: 100%"></i></span><span class="pc">100 %</span></div>
-              <div class="quiz">Lancer un quiz</div>
             </div>
           {/if}
         </div>
@@ -241,11 +240,6 @@
   .bar { height: 5px; border-radius: 3px; background: var(--chip); overflow: hidden; }
   .bar i { display: block; height: 100%; background: var(--ok); }
   .pc { color: var(--mute); font-variant-numeric: tabular-nums; min-width: 38px; text-align: right; font: 400 13px/1.38 var(--ui); }
-  .quiz {
-    align-self: center; margin-top: 6px; padding: 10px 22px; border-radius: 999px;
-    background: var(--seal); color: var(--on-seal);
-    font: 400 18px/1.3 var(--head);
-  }
 
   .bottom { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 24px 0; }
   .dots { display: flex; gap: 2px; }

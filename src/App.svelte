@@ -160,7 +160,7 @@
 <!-- Each tab's screen slides in beside the previous one (see lib/motion.ts). -->
 {#if tab === 'words'}
   <div class={["view", "pushed", { under: settingsOpen }]} in:comes={{ own: 'words' }} out:goes={{ own: 'words' }}>
-    <Words onsettings={openSettings} onquiz={() => (tab = 'quiz')} resume={resumed === 'words'} />
+    <Words onsettings={openSettings} resume={resumed === 'words'} />
   </div>
 {:else if tab === 'quiz'}
   <div class={["view", "pushed", { under: settingsOpen }]} in:comes={{ own: 'quiz' }} out:goes={{ own: 'quiz' }}>

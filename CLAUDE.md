@@ -206,7 +206,11 @@ does not count as her asking for a detail nobody pointed out to her.
   « Ajouté ». Panel lines of saved words end with a vermilion bookmark.
   `src/screens/Words.svelte`: tabs Mots / Kanji, search (word, kana,
   English), order and filters (« Trier et filtrer » below); each line shows its mastery (small bar and %, « nouveau » if never
-  asked); a « Lancer un quiz » banner. Test: `scripts/test/mywords.cjs`.
+  asked). No quiz banner over the list any more (« un peu chargé » for the user,
+  2026-12-23): the count is in the Quiz tab and on the home screen. Not chosen
+  (mockups « Carnet v2 » to « v4 », `/mnt/project-files/design/carnet/vN/`): a
+  slimmer banner, the quiz's card in its red, its pattern on « Commencer ».
+  Test: `scripts/test/mywords.cjs`.
 - « Trier et filtrer » (mockup « Carnet v1 », option A, chosen by the user on
   2026-12-22, `/mnt/project-files/design/carnet/v1/`): one button next to the
   search opens `src/lib/CarnetSheet.svelte`: order (Date, Maîtrise, Niveau;
@@ -240,7 +244,8 @@ does not count as her asking for a detail nobody pointed out to her.
   user disliked; plan validated by her): tab « Quiz »
   (`src/screens/Quiz.svelte`, logic in `src/quiz.ts`). Start screen: how many
   words and how many kanji (0, 5, 10, 20, Tous; the least mastered first,
-  then those never asked, then the rest, with a little chance), and how
+  then those never asked, then the rest, with a little chance; the screen no longer says
+  « Les moins maîtrisés d'abord », the user, 2026-12-23), and how
   readings are answered: « QCM » (4 choices), « À taper » or « Mélange »
   (at random per question); meanings are always 4 choices (a typed English
   meaning cannot be graded). The choices are remembered (`quizWords`,
@@ -366,7 +371,7 @@ does not count as her asking for a detail nobody pointed out to her.
     tiles of the Carnet, stroke frames, card of the kanji sheet, quiz card,
     foot of Réglages; the sheets have faint fibres (`--washi`);
   - asanoha filigree (`.asanoha`) behind the titles of the Carnet, the quiz
-    and Réglages, and in the « Lancer un quiz » banner;
+    and Réglages;
   - Carnet (« light » version): same lists; the mastery bar is in the text
     colour, and at 100 % the seal 合格 (`Seal.svelte`) replaces it;
   - kanji sheet (« decorated » version): large centred kanji on a paper card,

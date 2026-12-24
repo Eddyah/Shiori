@@ -14,8 +14,8 @@
   // one button for the order and the filters (CarnetSheet.svelte; mockup
   // « Carnet v1 », option A, 2026-12-22), the list under headings that follow
   // the order. Touching a line opens its sheet; each line shows its mastery.
-  // Look validated on 2026-12-22: asanoha behind the title and in the quiz
-  // banner, kanji on cream paper, levels in their colours, seal at 100 %.
+  // Look validated on 2026-12-22: asanoha behind the title, kanji on cream
+  // paper, levels in their colours, seal at 100 %.
   import { onDestroy, onMount, untrack } from 'svelte'
   import Icon from '../lib/Icon.svelte'
   import SearchField from '../lib/SearchField.svelte'
@@ -33,7 +33,7 @@
   import { books, loadBooks } from '../books'
   import { isWeak, mastery, toWorkOn, withWords } from '../quiz'
 
-  let { onsettings, onquiz, resume = false }: { onsettings: () => void; onquiz: () => void; resume?: boolean } = $props()
+  let { onsettings, resume = false }: { onsettings: () => void; resume?: boolean } = $props()
 
   // Back from the page of a word (« Voir la page »): the same tab, search,
   // filters and place in the list.
@@ -66,7 +66,6 @@
   const toWork = $derived(toWorkOn($myWords, $myKanji))
   const weakWords = $derived(toWork.words.length)
   const weakKanji = $derived(toWork.kanji.length)
-  const weakAll = $derived(weakWords + weakKanji)
   const any = $derived(words.length + kanji.length > 0)
 
   // Search in kana too: katakana typed or read match their hiragana.
@@ -169,7 +168,7 @@
   const LEVELS = [5, 4, 3, 2, 1] as const
 </script>
 
-<section class={['screen', { 'has-banner': any }]} aria-labelledby="words-title" bind:this={screenEl} onscroll={() => (top = screenEl?.scrollTop ?? 0)}>
+<section class="screen" aria-labelledby="words-title" bind:this={screenEl} onscroll={() => (top = screenEl?.scrollTop ?? 0)}>
   <div class="asanoha" aria-hidden="true"></div>
   <div class="screen-head">
     <div>
@@ -319,13 +318,6 @@
   {/if}
 </section>
 
-{#if any}
-  <div class="banner">
-    <span><b>{weakAll ? `${weakAll} à travailler` : 'Tout est maîtrisé'}</b><br /><small>Lectures et sens, en quiz</small></span>
-    <button type="button" class="label" onclick={onquiz}>Lancer un quiz</button>
-  </div>
-{/if}
-
 {#if sorting}
   <CarnetSheet {filters} {weak} total={tab === 'words' ? words.length : kanji.length} shown={tab === 'words' ? shownWords.length : shownKanji.length} {count} onchange={(f) => (filters = f)} onclose={() => (sorting = false)} />
 {/if}
@@ -355,7 +347,6 @@
 {/snippet}
 
 <style>
-  .has-banner { padding-bottom: calc(var(--tabbar-h) + 100px); }
   .srow { display: flex; gap: 10px; margin-bottom: 14px; }
   .srow :global(.search) { flex: 1; min-width: 0; margin: 0; }
   .sort { flex: none; width: 50px; height: 46px; padding: 0; display: grid; place-items: center; }
@@ -394,20 +385,6 @@
   .empty { padding: 18px; color: var(--ink2); font: 400 16px/1.46 var(--ui); }
   .empty p { margin: 0 0 8px; }
   .empty b { color: var(--ink); font: 400 20px/1.3 var(--head); }
-  .banner {
-    position: fixed; z-index: 11; left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + 10px); display: flex; align-items: center; gap: 12px;
-    padding: 14px 18px 14px 22px; background: var(--seal); color: var(--on-seal); isolation: isolate; -webkit-mask-box-image: var(--m-label);
-  }
-  /* Asanoha on the right half, away from the text. */
-  .banner::before {
-    content: ''; position: absolute; z-index: -1; inset: 0 0 0 38%; background: linear-gradient(90deg, transparent, currentColor 60%); opacity: 0.34;
-    -webkit-mask: url('../assets/patterns/asanoha.svg') center top / 30px; mask: url('../assets/patterns/asanoha.svg') center top / 30px;
-  }
-  .banner::after { content: ''; position: absolute; z-index: -1; inset: 0; background: #f6efe0; -webkit-mask-box-image: var(--m-lines); }
-  .banner .label { flex: none; height: 44px; padding: 0 18px; color: var(--p-shu); --lines: #c98a72; }
-  .banner b { font: 400 21px/1.2 var(--head); }
-  .banner span { flex: 1; }
-  .banner small { opacity: 0.85; font: 400 15.5px/1.38 var(--ui); }
   .none { margin: 18px 0; text-align: center; color: var(--mute); font: 400 16px/1.38 var(--ui); }
   .sec { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; }
   .sec:first-of-type { margin-top: 4px; }

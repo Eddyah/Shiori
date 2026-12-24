@@ -282,7 +282,7 @@
       <span class="under paper" aria-hidden="true"></span><span class="under paper" aria-hidden="true"></span>
       <div class="go paper">
         <p><b>{nWords + nKanji}</b> question{nWords + nKanji > 1 ? 's' : ''} · {nWords} mot{nWords > 1 ? 's' : ''} · {nKanji} kanji</p>
-        <p class="small">Les moins maîtrisés d’abord · {weak} à travailler</p>
+        <p class="small">{weak} à travailler</p>
         <button type="button" class="btn seal" disabled={!(nWords + nKanji) || phase === 'loading'} onclick={startNew}>
           {phase === 'loading' ? 'Préparation…' : 'Commencer'}
         </button>

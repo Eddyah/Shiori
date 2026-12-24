@@ -7,7 +7,7 @@
 // with the cards. Then, with scans, books and words put in the database: last
 // page (reopened, ✕ comes back), books (a book opens, « Tout voir », the shelf beyond
 // 3: slid by the finger, kept in place), « à
-// travailler » (same number as the Carnet) and Quiz; each part gone when it has
+// travailler » (same number as the Quiz tab) and Quiz; each part gone when it has
 // nothing to show. Camera: opened from the home screen only by a tap,
 // « Éteindre » comes back to it, a refused camera and a crash say so there.
 // Screenshots in /tmp/shots/home-*.png.
@@ -191,8 +191,8 @@ const check = (what, ok) => { if (!ok) bad++; console.log(what.padEnd(74), ok ? 
   await tabbar(p, 'Scanner'); await p.waitForTimeout(500)
   await p.getByRole('button', { name: 'Tout voir' }).click(); await p.waitForTimeout(600)
   check('« Tout voir »: the 4 books in Historique', (await p.locator('.view').getByText('Vieux livre').count()) > 0 && !(await p.locator('.booktitle').count()))
-  await tabbar(p, 'Carnet'); await p.waitForTimeout(500)
-  check('same number in the Carnet', /3 à travailler/.test(await p.locator('.view').innerText()))
+  await tabbar(p, 'Quiz'); await p.waitForTimeout(500)
+  check('same number in the Quiz tab', (await p.locator('.go .small').innerText()) === '3 à travailler')
   await tabbar(p, 'Scanner'); await p.waitForTimeout(500)
   check('back on Scanner: home screen, no camera', (await home(p)) && (await p.evaluate(() => window.__gum)) === 0)
   await p.locator('#intro .work').getByRole('button', { name: 'Quiz' }).click(); await p.waitForTimeout(500)
