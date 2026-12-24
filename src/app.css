@@ -129,9 +129,10 @@ a { color: var(--shu); }
 .pushed.under { transform: translateX(-70px); transition: transform 0.54s cubic-bezier(0.35, 0, 0.3, 1) 0.11s; } /* a little later: never a gap beside the page */
 /* A page that a swipe to the right takes away (`swipeOff` in lib/swipeBack.ts). */
 .swipe-off { touch-action: pan-y; }
-.screen-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 8px 0 18px; }
+.screen-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 8px 0 18px; }
 .screen-head h2 { margin: 0; font: 400 37px/1.05 var(--head); }
-@media (max-width: 400px) { .screen-head h2 { font-size: 31px; } }
+.screen-head .round { margin-top: -5px; } /* its middle at the middle of the title's capitals (the user, 2026-12-24) */
+@media (max-width: 400px) { .screen-head h2 { font-size: 31px; } .screen-head .round { margin-top: -8px; } }
 .screen-head .sub { margin-top: 4px; color: var(--mute); font: var(--f-help); }
 /* Heading of a part of a screen or a sheet: the same everywhere. */
 .lbl { font: var(--f-part); color: var(--ink); }

@@ -136,6 +136,21 @@ const W = [
       await p.locator('.tabbar .tab', { hasText: t }).click()
       await p.waitForTimeout(400)
       check(`${theme}: only the ${t} icon is filled`, (await filled()) === t)
+      // The gear sits level with the title's capitals, not between title and subtitle.
+      const off = await p.evaluate(() => {
+        const head = [...document.querySelectorAll('.screen-head')].find((e) => e.getClientRects().length && e.querySelector('.round'))
+        if (!head) return null
+        const h2 = head.querySelector('h2'), css = getComputedStyle(h2), gear = head.querySelector('.round').getBoundingClientRect()
+        const mark = document.createElement('span')
+        mark.style.cssText = 'display: inline-block; width: 0; height: 0'
+        h2.append(mark)
+        const base = mark.getBoundingClientRect().bottom
+        mark.remove()
+        const x = document.createElement('canvas').getContext('2d')
+        x.font = `${css.fontSize} ${css.fontFamily}`
+        return Math.abs(gear.top + gear.height / 2 - (base - x.measureText('MH').actualBoundingBoxAscent / 2))
+      })
+      if (t !== 'Quiz') check(`${theme}: ${t}: gear level with the title`, off !== null && off <= 2)
       await p.locator('.tabbar').screenshot({ path: `/tmp/shots/look-tab-${t}-${theme}.png` })
     }
     // Réglages: a level lit in its own colour.

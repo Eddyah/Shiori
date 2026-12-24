@@ -27,14 +27,21 @@ async function run(b, theme, motion) {
   await p.goto(URL)
   await p.waitForTimeout(2000)
   const cdp = await ctx.newCDPSession(p)
-  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+  const touch = (type, x, y, at) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }], ...(at && { timestamp: at }) })
   async function swipe(x, y, dx, dy, { n = 12, wait = 16, hold = 120, up = true } = {}) {
-    await touch('touchStart', x, y)
-    for (let i = 1; i <= n; i++) { await touch('touchMove', x + (dx * i) / n, y + (dy * i) / n); await p.waitForTimeout(wait) }
+    // A flick (no hold) carries its own times: on a busy machine the moves arrive
+    // too far apart to be one (the app wants a move in the last 80 ms).
+    const t0 = Date.now() / 1000, at = (i) => (hold ? undefined : t0 + (i * (wait + 4)) / 1000)
+    await touch('touchStart', x, y, at(0))
+    for (let i = 1; i <= n; i++) { await touch('touchMove', x + (dx * i) / n, y + (dy * i) / n, at(i)); await p.waitForTimeout(wait) }
     if (hold) await p.waitForTimeout(hold)
-    if (up) await touch('touchEnd')
+    if (up) await touch('touchEnd', 0, 0, at(n + 1))
   }
-  const settled = () => p.waitForTimeout(800)
+  // Late frames (busy machine): also wait for the end of what still slides.
+  const settled = async () => {
+    await p.waitForTimeout(800)
+    await p.waitForFunction(() => !document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime < 2000), null, { timeout: 4000 }).catch(() => {})
+  }
   const left = (sel) => p.evaluate((sel) => { const e = document.querySelector(sel); return e && Math.round(e.getBoundingClientRect().left) }, sel)
   const clean = (sel) => p.evaluate((sel) => { const e = document.querySelector(sel); return !e.style.transform && !e.style.transition && !e.style.pointerEvents }, sel)
   // Where the page is on each frame, from the finger lifted.
